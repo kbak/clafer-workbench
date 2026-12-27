@@ -1,7 +1,16 @@
+import { analysisContext } from "../results/analysis.ts";
 import type { RunView } from "../workspace/workspace.ts";
 
 // [impl->req~optimization-session~1]
 export function optimizationSummary(run: RunView): string {
+  // [impl->req~model-data~1]
+  const imported = run.imported?.reduce((sum, batch) => sum + batch.records.length, 0) ?? 0;
+  if (run.result?.kind === "load-model") {
+    const loaded = run.result.value;
+    if (loaded.status !== "loaded") return `Model loading ${loaded.status}${loaded.message ? ` · ${loaded.message}` : ""} · previous analysis retained`;
+    return `Model loaded · no solver run · ${imported} imported${imported ? " (feasibility and optimality not verified)" : " · Add instances to analyze saved data"}`;
+  }
+  if (imported) return `Mixed analysis · ${run.session?.records.length ?? 0} solver records · ${imported} imported · combined set is not a certified front`;
   const session = run.session!, s = session.snapshot;
   if (!s) return "Preparing optimization…";
   const outcome = s.generation.outcome;
@@ -25,17 +34,17 @@ const objectiveViews = new WeakMap<HTMLElement, { key: string; summary: HTMLElem
 
 // [impl->req~optimization-session~1]
 export function renderObjectives(host: HTMLElement, run: RunView | undefined): void {
-  const metadata = run?.session?.snapshot?.generation.declarations;
+  const metadata = run ? analysisContext(run)?.declarations : null;
   const key = JSON.stringify([run?.ticket.operationId, metadata?.error, metadata?.objectives]);
   const previous = objectiveViews.get(host);
-  const summaryText = run?.session ? optimizationSummary(run) : "Optimize a static model to inspect its captured objectives.";
+  const summaryText = run && (run.session || run.result?.kind === "load-model") ? optimizationSummary(run) : "Load or optimize a static model to inspect its captured objectives.";
   // Keep open expression details and reading position while more points arrive.
   if (previous?.key === key && previous.summary.parentElement === host) { previous.summary.textContent = summaryText; return; }
   host.replaceChildren();
   const summary = document.createElement("p"); summary.className = "result-summary"; summary.textContent = summaryText;
   host.append(summary); objectiveViews.set(host, { key, summary });
   if (!metadata?.objectives) { const p = document.createElement("p"); p.textContent = metadata?.error ?? "Objective definitions are not available yet."; host.append(p); return; }
-  if (!metadata.objectives.length) { const p = document.createElement("p"); p.textContent = "This model has no objectives. Results enumerate feasible instances; no Pareto preference is inferred."; host.append(p); return; }
+  if (!metadata.objectives.length) { const p = document.createElement("p"); p.textContent = "This model has no objectives; no Pareto preference is inferred. Imported instances are not solver-verified."; host.append(p); return; }
   const list = document.createElement("ol"); list.className = "objective-list";
   for (const goal of metadata.objectives) {
     const item = document.createElement("li"), heading = document.createElement("h3"), pre = document.createElement("pre"), location = document.createElement("p"), details = document.createElement("details"), label = document.createElement("summary"), resolved = document.createElement("pre");

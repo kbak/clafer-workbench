@@ -1,3 +1,5 @@
+import { analysisRecords, canAppendData, importedOrigin } from "../results/analysis.ts";
+import { DATA_BYTES } from "../results/saved-data.ts";
 import { optimizationSummary, renderObjectives } from "./optimization-view.ts";
 import { RuntimeModelPanel, modelReportSummary } from "./model-report.ts";
 import { AssertionsPanel, checkSummary } from "./assertions-view.ts";
@@ -6,7 +8,7 @@ import { SolverSessionClient } from "../client/solver-session.ts";
 import type { AssertionDeclaration, SessionAction } from "../sessions/contract.ts";
 import "./style.css";
 import { Workspace } from "../workspace/workspace.ts";
-import type { OpenProposal, Operation, RunView } from "../workspace/workspace.ts";
+import type { OpenProposal, Operation, OperationTicket, RunView } from "../workspace/workspace.ts";
 import type { Backend, CapturedSource, CompileResult, CompilerDiagnostic, CompilerFormat, SolverSettings, Tool } from "../toolchain/contract.ts";
 import { TOOLCHAIN } from "../toolchain/contract.ts";
 import { defaults } from "../toolchain/commands.ts";
@@ -35,9 +37,9 @@ root.innerHTML = `
 <div class="source-tabs" role="group" aria-label="Source document"><button data-slot="draft" aria-pressed="true">Draft</button><button data-slot="reference" aria-pressed="false" disabled>Reference</button><span class="spacer"></span><button id="undo" aria-label="Undo source edit">Undo</button><button id="redo" aria-label="Redo source edit">Redo</button></div>
 <label id="source-file-row" class="source-file-row" hidden>File <select id="source-file"></select><span id="entry-file-label" class="muted"></span></label><div id="editor" class="editor"></div><div class="source-foot"><span id="source-state"></span><button id="source-help" class="text-button">Source help</button></div></section>
 <section class="controls" aria-label="Compiler and solver"><div class="panelhead"><strong>Compiler &amp; solver</strong><span class="spacer"></span><button id="settings">Settings…</button></div>
-<div class="control-body"><div class="control-row"><label>Backend <select id="backend"><option value="auto">Auto</option><option value="choco">Choco</option><option value="alloy">Alloy</option><option value="z3">Z3</option></select></label><button id="compile">Compile</button><button id="run" class="primary">Run</button><button id="cancel" title="Cancel compilation" disabled>Cancel</button></div>
+<div class="control-body"><div class="control-row"><label>Backend <select id="backend"><option value="auto">Auto</option><option value="choco">Choco</option><option value="alloy">Alloy</option><option value="z3">Z3</option></select></label><button id="compile">Compile</button><label id="run-optimization-label" hidden><input id="run-optimization" type="checkbox" checked>Run optimization</label><button id="run" class="primary">Run</button><button id="cancel" title="Cancel compilation or model loading" disabled>Cancel</button></div>
 <div class="control-row"><label id="scope-override-label" hidden><input id="scope-override" type="checkbox">Override scope</label><label>Scope <input id="scope" type="number" min="1" value="1"></label><button id="set-scope">Set</button><label id="scope-step-label">Step <input id="scope-step" type="number" value="1"></label><button id="inc-scope" title="Increment global scope by Step">Inc</button><label id="limit-label">Batch limit <input id="limit" type="number" min="1" value="1"></label><label id="integer-override-label" hidden><input id="integer-override" type="checkbox">Override integer</label><label id="integer-label" hidden>Max integer <input id="maxint" type="number"></label><button id="set-maxint">Set integer</button><button id="bounds">Scopes…</button></div>
-<div class="control-row" id="session-actions"><button id="next">Next</button><button id="reload-model" title="Reload the loaded source and retained solver settings; clear configurations and feature choices">Reload</button><button id="check-all">Check all</button><label id="check-line-label">Line <input id="check-line" type="number" aria-label="Native assertion line" placeholder="all"></label><button id="check-line-run">Check line</button><button id="clafer-model">Clafer Model</button><button id="stop">Stop batch</button><button id="quit">Quit</button><button id="kill">Kill</button><button id="reconnect" hidden>Reconnect</button></div>
+<div class="control-row" id="session-actions"><button id="add-instances" hidden>Add instances…</button><input id="saved-data" type="file" accept=".data,.json" hidden><button id="next">Next</button><button id="reload-model" title="Reload the loaded source and retained solver settings; clear configurations and feature choices">Reload</button><button id="check-all">Check all</button><label id="check-line-label">Line <input id="check-line" type="number" aria-label="Native assertion line" placeholder="all"></label><button id="check-line-run">Check line</button><button id="clafer-model">Clafer Model</button><button id="stop">Stop batch</button><button id="quit">Quit</button><button id="kill">Kill</button><button id="reconnect" hidden>Reconnect</button></div>
 <div id="effective-bounds" class="run-state"></div><div id="session-state" class="run-state" role="status"></div>
 <div id="run-state" class="run-state" role="status">Ready</div></div></section></div>
 <div id="source-resizer" class="resizer vertical" tabindex="0" role="separator" aria-label="Resize source and analysis" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="75" aria-valuenow="34"></div>
@@ -62,6 +64,8 @@ const select = (id: string) => element<HTMLSelectElement>(id);
 const button = (id: string) => element<HTMLButtonElement>(id);
 const workspace = new Workspace({ title: "Device.cfr", entry: "Device.cfr", files: { "Device.cfr": "Device\n  wireless ?\n" } });
 let scheduled = false, analysisView = "text", lastResultsKey = "", focusedBeforeOverlay: HTMLElement | null = null;
+const optimizeEnabled = new Map<"draft" | "reference", boolean>();
+let dataTarget: OperationTicket | null = null;
 const viewByDocument = new Map<string, string>();
 const solutionViewByDocument = new Map<string, string>();
 const diffByDocument = new Map<string, boolean>();
@@ -97,6 +101,8 @@ function safe(action: () => void | Promise<void>): void { try { Promise.resolve(
 // [impl->req~shell-console~1]
 function describe(run: RunView | undefined): string {
   if (!run) return "Ready";
+  if (run.result?.kind === "load-model") return optimizationSummary(run);
+  if (run.kind === "load-model" && run.status === "running") return "Loading model without solving…";
   if (run.session) return describeSession(run);
   if (run.status === "running") return run.kind !== "solve" ? "Compiling…" : "Solving…";
   if (run.status === "stopping") return "Cancelling…";
@@ -147,7 +153,15 @@ function describeSession(run: RunView): string {
   return `${state}${batch?.requested ? ` · Batch: ${batch.completed} of ${batch.requested}` : ""} · ${session.records.length} retained${snapshot.message || session.message ? ` · ${snapshot.message ?? session.message}` : ""}`;
 }
 // [impl->req~session-reload~1]
-function sessionRun(): RunView | undefined { const doc = workspace.document()!; return doc.runs.find(run => run.ticket.operationId === doc.activeSessionId); }
+function sessionRun(): RunView | undefined {
+  const doc = workspace.document()!;
+  if (workspace.active.tool === "optimize" && doc.activeAnalysisId !== doc.activeSessionId) return undefined;
+  return doc.runs.find(run => run.ticket.operationId === doc.activeSessionId);
+}
+function analysisRun(): RunView | undefined {
+  const doc = workspace.document()!;
+  return workspace.active.tool === "optimize" ? doc.runs.find(run => run.ticket.operationId === doc.activeAnalysisId) : sessionRun();
+}
 function pendingReload(): RunView | undefined { const doc = workspace.document()!; return doc.runs.find(run => run.ticket.operationId === doc.pendingReloadId); }
 async function startSession(operation: Operation): Promise<void> {
   let previousState = "";
@@ -183,18 +197,23 @@ function renderSessionControls(): void {
   const optimize = workspace.active.tool === "optimize", enabled = !optimize, live = liveSession(run), connected = session?.connection === "connected";
   const pending = pendingReload();
   const ready = live && connected && snapshot?.state === "ready" && !pending;
-  select("backend").disabled = live;
+  const modelOnly = optimize && optimizeEnabled.get(workspace.active.slot) === false;
+  element("run-optimization-label").hidden = !optimize;
+  input("run-optimization").checked = !modelOnly; input("run-optimization").disabled = live;
+  button("add-instances").hidden = !optimize; button("add-instances").disabled = !canAppendData(analysisRun());
+  button("add-instances").title = "Append native JSON instances to the captured model. Finish or Quit a live optimization first.";
+  select("backend").disabled = live || modelOnly;
   button("run").disabled = live || !!pending;
   button("compile").disabled = !!pending;
   element("session-actions").hidden = false;
   for (const key of ["scope", "integer"]) {
     element(`${key}-override-label`).hidden = !optimize || (key === "integer" && doc.settings.backend === "z3");
     input(`${key}-override`).checked = (key === "scope" ? doc.settings.scope : doc.settings.maxInt) !== undefined;
-    input(`${key}-override`).disabled = live;
+    input(`${key}-override`).disabled = live || modelOnly;
   }
   element("limit-label").hidden = optimize;
-  input("scope").disabled = optimize && (live || doc.settings.scope === undefined);
-  input("maxint").disabled = optimize && (live || doc.settings.maxInt === undefined);
+  input("scope").disabled = optimize && (live || modelOnly || doc.settings.scope === undefined);
+  input("maxint").disabled = optimize && (live || modelOnly || doc.settings.maxInt === undefined);
   for (const id of ["set-scope", "inc-scope", "bounds"]) { button(id).hidden = !enabled; button(id).disabled = !ready || (id !== "bounds" && !snapshot?.generation.bounds); }
   element("scope-step-label").hidden = !enabled;
   button("next").disabled = !ready;
@@ -228,11 +247,12 @@ function renderSessionControls(): void {
   const bounds = snapshot?.generation.bounds, ints = bounds?.integers;
   const requested = snapshot?.request.action;
   const detail = bounds ? `Effective: ${snapshot!.generation.backend} · scope ${bounds.defaultScope}${ints ? ` · integer ${ints.min === null ? `max ${ints.max}` : `${ints.min}…${ints.max}`}` : ""}${bounds.traceLength === undefined ? "" : ` · max trace length ${bounds.traceLength ?? "unavailable"}`} · bounds ${snapshot!.generation.boundsRevision}` : live ? "Effective bounds pending" : "";
-  const shown = optimize && run ? snapshot?.generation.requested ?? run.settings : doc.settings;
-  const overrides = optimize ? `Requested: scope ${shown.scope ?? "native/source"}${shown.backend === "z3" ? "" : ` · integer ${shown.maxInt ?? "native/source"}`} · ` : "";
+  const shown = optimize && !modelOnly && run ? snapshot?.generation.requested ?? run.settings : doc.settings;
+  const overrides = optimize ? `${modelOnly ? "Next optimization" : "Requested"}: scope ${shown.scope ?? "native/source"}${shown.backend === "z3" ? "" : ` · integer ${shown.maxInt ?? "native/source"}`} · ` : "";
   element("effective-bounds").textContent = overrides + detail + (requested && "value" in requested ? ` · requested ${requested.kind}: ${requested.value}` : "");
   element("effective-bounds").title = element("effective-bounds").textContent!;
-  element("session-state").textContent = run ? `Loaded revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · editor has newer edits"} · ${describeSession(run)}` : "No solver session loaded";
+  const displayed = optimize ? analysisRun() : run;
+  element("session-state").textContent = displayed ? `Loaded revision ${displayed.ticket.revision}${displayed.matchesCurrentSource ? "" : " · editor has newer edits"} · ${describe(displayed)}` : "No solver session loaded";
   if (pending) element("session-state").textContent += ` · Reload revision ${pending.ticket.revision}: ${pending.session?.connection === "connected" ? "preparing" : pending.session?.connection}`;
   element("session-state").title = element("session-state").textContent!;
   element("session-state").hidden = false; element("effective-bounds").hidden = false;
@@ -274,7 +294,7 @@ function render(): void {
     if (document.activeElement !== input(key)) input(key).value = value === undefined ? target.tool === "optimize" && key !== "limit" ? requestedBounds.get(doc.source.documentId)?.[key] ?? (key === "scope" ? "25" : "127") : "" : String(value);
   }
   element("integer-label").hidden = !["choco", "alloy"].includes(doc.settings.backend);
-  button("run").textContent = target.tool === "ide" ? "Run" : target.tool === "configure" ? "Generate batch" : "Optimize";
+  button("run").textContent = target.tool === "ide" ? "Run" : target.tool === "configure" ? "Generate batch" : optimizeEnabled.get(workspace.active.slot) === false ? "Load model" : "Optimize";
   const active = doc.runs.filter(run => run.kind !== "session" && (run.status === "running" || run.status === "stopping"));
   button("cancel").disabled = !active.some(run => run.status === "running");
   element("run-state").textContent = describe(active.at(-1) ?? doc.runs.at(-1));
@@ -321,7 +341,7 @@ function renderResults(runs: readonly RunView[]): void {
   const current = compilerOutput(latestCompile, format);
   const retained = runs.findLast(run => compilerOutput(run, format)?.artifact != null);
   const displayCompile = current && (current.artifact !== null || current.diagnosticArtifact) ? latestCompile : retained;
-  const run = analysisView === "compiler" ? displayCompile : sessionRun();
+  const run = analysisView === "compiler" ? displayCompile : analysisRun();
   root.querySelector<HTMLButtonElement>('[data-view="objectives"]')!.hidden = workspace.active.tool !== "optimize";
   const modelRun = sessionRun();
   root.querySelector<HTMLButtonElement>('[data-view="runtime-model"]')!.hidden = workspace.active.tool !== "ide" || !(modelRun?.session?.modelReports?.length || modelRun?.session?.snapshot?.generation.backend === "alloy");
@@ -329,7 +349,7 @@ function renderResults(runs: readonly RunView[]): void {
   const retainedAfterFailure = analysisView === "compiler" && latestCompile && run && run !== latestCompile;
   element("result-origin").textContent = run ? `${retainedAfterFailure ? "Previous successful compilation · " : ""}${run.ticket.slot} · revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · source has newer edits"}` : "No result for this document";
   element("result-origin").title = element("result-origin").textContent ?? "";
-  const records = run?.result?.kind === "solve" ? run.result.value.records : run?.session?.records.map(item => item.record) ?? [];
+  const records = run ? analysisRecords(run) : [];
   const page = run ? pagesByRun.get(run.ticket.operationId) ?? 0 : 0;
   pagedRun = run?.ticket.operationId;
   element("result-pages").hidden = analysisView !== "solutions" || records.length <= 50;
@@ -409,12 +429,14 @@ function renderResults(runs: readonly RunView[]): void {
   } else if (analysisView === "matrix") {
     const pending = document.createElement("p"); pending.className = "result-summary";
     pending.textContent = "Waiting for the captured model metadata. Raw Results and Output remain available."; host.append(pending);
-  } else if (run.result?.kind === "solve" || run.session) {
+  } else if (run.result?.kind === "solve" || run.result?.kind === "load-model" || run.session) {
     const status = document.createElement("p"); status.className = "result-summary"; status.textContent = describe(run); host.append(status);
     records.slice(page * 50, (page + 1) * 50).forEach((record, i) => {
       const section = document.createElement("section"), heading = document.createElement("h3"), pre = document.createElement("pre");
       heading.textContent = `${record.kind === "trace" ? "Trace" : "Instance"} ${page * 50 + i + 1}`;
       const captured = run.session?.records[page * 50 + i];
+      const imported = importedOrigin(run, page * 50 + i + 1);
+      if (imported) heading.textContent += ` · imported from ${imported.name} · not solver-verified`;
       if (captured) heading.textContent += ` · bounds ${captured.boundsRevision}`;
       pre.textContent = record.json; section.append(heading, pre); host.append(section);
     });
@@ -514,7 +536,8 @@ select("backend").onchange = () => safe(() => {
 });
 async function run(kind: "compile" | "solve"): Promise<void> {
   const current = workspace.document()!.settings;
-  if (!liveSession()) {
+  const modelOnly = kind === "solve" && workspace.active.tool === "optimize" && optimizeEnabled.get(workspace.active.slot) === false;
+  if (!liveSession() && !modelOnly) {
     if (workspace.active.tool === "optimize") {
       const { scope: _scope, maxInt: _maxInt, ...settings } = current;
       workspace.setSettings({ ...settings, ...(input("scope-override").checked ? { scope: input("scope").valueAsNumber } : {}),
@@ -522,7 +545,7 @@ async function run(kind: "compile" | "solve"): Promise<void> {
     } else workspace.setSettings({ ...current, scope: input("scope").valueAsNumber, limit: input("limit").valueAsNumber,
       ...(["choco", "alloy"].includes(current.backend) ? { maxInt: input("maxint").valueAsNumber } : {}) });
   }
-  const operation = workspace.begin(kind === "compile" ? "compile-all" : "session", select("format").value as CompilerFormat);
+  const operation = workspace.begin(kind === "compile" ? "compile-all" : modelOnly ? "load-model" : "session", select("format").value as CompilerFormat);
   if (kind === "compile") analysisView = operation.reloadTarget ? viewByDocument.get(operation.source.documentId) ?? (operation.ticket.tool === "ide" ? "text" : "matrix") : "compiler";
   else analysisView = operation.ticket.tool === "ide" ? solutionViewByDocument.get(operation.source.documentId) ?? "text" : "matrix";
   viewByDocument.set(operation.source.documentId, analysisView);
@@ -539,6 +562,23 @@ async function run(kind: "compile" | "solve"): Promise<void> {
   if (completed?.error || (completed?.result?.kind === "compile-all" && completed.result.value.status !== "complete")) notify(`${labels[operation.ticket.tool]} ${operation.ticket.slot}: ${describe(completed)}`);
   render();
 }
+// [impl->req~model-data~1]
+input("run-optimization").onchange = () => { optimizeEnabled.set(workspace.active.slot, input("run-optimization").checked); render(); };
+button("add-instances").onclick = () => {
+  const run = analysisRun(); if (!canAppendData(run)) return;
+  dataTarget = run!.ticket; input("saved-data").click();
+};
+input("saved-data").onchange = () => safe(async () => {
+  const file = input("saved-data").files?.[0], target = dataTarget; input("saved-data").value = ""; dataTarget = null;
+  if (!file || !target) return;
+  if (file.size > DATA_BYTES) throw new Error("Saved data exceeds the 64 MiB import limit");
+  const bytes = await file.arrayBuffer();
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { throw new Error("Saved data must be valid UTF-8; previous results are retained"); }
+  const count = workspace.appendData(target, file.name, text);
+  notify(`${labels[target.tool]} ${target.slot}: added ${count} instances from ${file.name}; feasibility and optimality were not verified.`); render();
+});
 button("compile").onclick = () => safe(() => run("compile")); button("run").onclick = () => safe(() => run("solve"));
 button("cancel").onclick = () => { workspace.document()!.runs.filter(run => run.kind !== "session").forEach(run => workspace.cancel(run.ticket)); render(); };
 // [impl->req~assertion-dock~1]
@@ -745,12 +785,13 @@ function showSourceFiles(): void {
     } finally { workspace.cancelLoad(loading.request); if (urlLoad === loading) urlLoad = undefined; }
   });
   button("cancel-url").onclick = () => { if (urlLoad) { workspace.cancelLoad(urlLoad.request); urlLoad.controller.abort(); } };
-  const compilation = doc.runs.findLast(run => run.result?.kind === "compile-all" && run.result.value.closure && run.result.value.outputs.some(output => output.format === "json" && output.artifact !== null));
+  const compilation = doc.runs.findLast(run => (run.result?.kind === "compile-all" && run.result.value.closure && run.result.value.outputs.some(output => output.format === "json" && output.artifact !== null)) || (run.result?.kind === "load-model" && run.result.value.status === "loaded"));
   const captured = element("captured-imports");
-  if (compilation?.result?.kind !== "compile-all" || !compilation.result.value.closure) captured.textContent = "Compile to capture the complete local/URL import set. Each Compile refreshes imports. Solving the same revision reuses its latest successful capture.";
+  const closure = compilation?.result?.kind === "compile-all" || compilation?.result?.kind === "load-model" ? compilation.result.value.closure : null;
+  if (!compilation || !closure) captured.textContent = "Compile or Load model to capture the complete local/URL import set. Each Compile refreshes imports. Solving the same revision reuses its latest successful capture.";
   else {
     const summary = document.createElement("p"); summary.textContent = `Captured for revision ${compilation.ticket.revision}${compilation.matchesCurrentSource ? "" : " · source has newer edits"}. Compile refreshes the imports; Run reuses this capture while the source revision matches.`; captured.append(summary);
-    appendCapturedSources(captured, compilation.result.value.closure.files);
+    appendCapturedSources(captured, closure.files);
   }
 }
 function appendCapturedSources(parent: HTMLElement, files: readonly CapturedSource[]): void {
@@ -783,8 +824,8 @@ button("run-details").onclick = () => {
   if (!runs.length) { body.textContent = "No operations have run for this document."; return; }
   [...runs].reverse().forEach(run => {
     const section = document.createElement("section"), heading = document.createElement("h3"), detail = document.createElement("p"), pre = document.createElement("pre");
-    heading.textContent = `${run.reloadFrom ? "Reload" : run.kind.startsWith("compile") ? "Compile" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}`;
-    detail.textContent = describe(run); pre.textContent = run.kind.startsWith("compile") ? `Source: ${run.source.entry}\nRepresentation: ${run.result?.kind === "compile-all" ? "All representations" : run.result?.kind === "compile" ? run.result.value.artifacts[0]?.label ?? run.result.value.format : "pending"}\nRequested scope inference: ${run.settings.scopeStrategy ?? "native / source default"}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}` : `Source: ${run.source.entry}\nRequested backend: ${run.settings.backend}\nScope: ${run.settings.scope ?? "native/source"}\n${run.ticket.tool === "optimize" ? "Search: full front at fixed bounds" : `Batch limit: ${run.settings.limit}`}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`;
+    heading.textContent = `${run.reloadFrom ? "Reload" : run.kind.startsWith("compile") ? "Compile" : run.kind === "load-model" ? "Load model" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}`;
+    detail.textContent = describe(run); pre.textContent = run.kind === "load-model" ? `Source: ${run.source.entry}\nModel-only analysis; no solver run\nToolchain: ${TOOLCHAIN.version}` : run.kind.startsWith("compile") ? `Source: ${run.source.entry}\nRepresentation: ${run.result?.kind === "compile-all" ? "All representations" : run.result?.kind === "compile" ? run.result.value.artifacts[0]?.label ?? run.result.value.format : "pending"}\nRequested scope inference: ${run.settings.scopeStrategy ?? "native / source default"}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}` : `Source: ${run.source.entry}\nRequested backend: ${run.settings.backend}\nScope: ${run.settings.scope ?? "native/source"}\n${run.ticket.tool === "optimize" ? "Search: full front at fixed bounds" : `Batch limit: ${run.settings.limit}`}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`;
     const generation = run.session?.snapshot?.generation, reload = run.session?.snapshot?.reload;
     if (run.reloadFrom) {
       const previous = runs.find(item => item.ticket.operationId === run.reloadFrom);
@@ -798,6 +839,9 @@ button("run-details").onclick = () => {
     const captured = document.createElement("details"), capturedLabel = document.createElement("summary"), capturedText = document.createElement("pre");
     capturedLabel.textContent = "Source used for this run"; capturedText.textContent = run.source.files[run.source.entry]!; captured.append(capturedLabel, capturedText);
     section.append(heading, detail, pre, raw, captured);
+    if (run.imported?.length) {
+      const data = document.createElement("p"); data.textContent = run.imported.map(batch => `${batch.name}: ${batch.records.length} imported instances; feasibility and optimality not verified`).join(" · "); section.append(data);
+    }
     if (reload?.report) {
       const report = document.createElement("details"), label = document.createElement("summary"), text = document.createElement("pre");
       label.textContent = "Scope and integer transfer";
@@ -842,7 +886,7 @@ button("settings").onclick = () => {
 function welcomeEnabled(): boolean { try { return localStorage.getItem("clafer.welcome") !== "off"; } catch { return true; } }
 function showHelp(section?: "source" | "output"): void {
   const body = showOverlay("Working with Clafer");
-  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. Turning off Replace Draft loads a file into Reference. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Reload after editing</h3><p>Compile reloads the session captured when compilation starts. Current results remain visible while scopes and integer settings are restored. Cancel reload keeps the old session; Quit or Kill also stops its pending replacement. Editing or switching documents does not redirect a reload. Run details records transferred, new and omitted scopes. Reload output includes provisional startup results. Configure resets to an empty matrix after restoration; press Get instances to generate again. Its Reload button retains the loaded source, including when the editor has newer edits; use Compile to load edits. Feature choices, removals and display state reset, while compatible value filters remain with transfer details.</p><h3>Inspect IDE solutions</h3><p>Text and Graph show the same retained solution. Diff defaults on and uses native comparison: structure between static instances, identity between consecutive trace states. Select an older solution to pause Follow latest; enable it to resume following new results. Text, DOT and SVG downloads use the selected full/Diff view. Raw Results and Output preserve native JSON and messages. Rendering cancellation does not stop enumeration.</p><h3>Temporal exploration</h3><p>For temporal models, Fork keeps the states before the chosen zero-based state; Next configuration asks for another time-invariant configuration. These commands use the active trace. When reading an older trace, Return to active trace makes that target explicit. Set length starts new bounds; previous traces retain their original bounds, and Next generates a new active trace. No alternative for a fork or configuration is separate from exhaustion of ordinary enumeration. The startup override is in Settings; static models omit trace controls.</p><h3>Check assertions</h3><p>Check all uses the loaded model, including when the editor has newer edits. Check line preserves native selection: Choco/Alloy match local spans across source files, while Z3 uses starting lines in the combined model. Blank or non-positive means all. The Assertions view retains each check and its bounds; Text/Graph opens its matching witness. Witnesses do not replace the active trace used by Fork. No counterexample within bounds is not an unbounded proof, and an infeasible model makes those results vacuous. Quit waits for a check to finish; Kill interrupts it and retains completed output.</p><h3>Loaded Clafer Model</h3><p>For a loaded Alloy IDE session, Clafer Model prints its native source lines, scopes and unsat markings in Output and retains the report in Loaded model. Reading or downloading a report does not advance search. Reports keep their original bounds after settings or source edits. Missing unsat markings do not establish feasibility; Compiler contains the separate compilation exports.</p><h3>Configure batches</h3><p>Run generates the requested batch; Get instances appends another batch to the same loaded model. Batch progress counts received records for that request. Retained totals and matching matrix variants are separate. Feature/value filters and removed variants stay in place while results append. Stop finishes the current search and keeps the solver ready; Quit waits and closes it, while Kill interrupts. Constraints copies or downloads Require/Exclude choices from the loaded model; paste them at top level, Compile and Get instances. Value filters remain separate. Ambiguous and reference-traversing paths require a manual constraint. Static configurations have no states. Temporal configuration searches at length one; an empty search does not establish infeasibility at longer lengths.</p><h3>Optimize</h3><p>Optimize searches the full static Pareto front using Auto, Choco or Z3. Override scope and integer bounds explicitly, or uncheck each override to use native/source settings. The reported effective bounds belong to the retained front. Objectives shows every native goal and its min/max direction. Stop finishes the current point; Continue resumes the same search. Quit or Kill retains completed points as a partial result unless exhaustion was already established. Models without objectives enumerate feasible instances. Compile inspects edited source without replacing an optimization; use a new Optimize run for changes.</p><h3>Bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Auto lets the native tool select a supported backend. Scope bounds object populations; an empty result is meaningful only within the effective bounds.</p><h3 id="help-output-section">Arrange the workspace</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. Reading or selecting Output pauses Follow.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
+  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. Turning off Replace Draft loads a file into Reference. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Reload after editing</h3><p>Compile reloads the session captured when compilation starts. Current results remain visible while scopes and integer settings are restored. Cancel reload keeps the old session; Quit or Kill also stops its pending replacement. Editing or switching documents does not redirect a reload. Run details records transferred, new and omitted scopes. Reload output includes provisional startup results. Configure resets to an empty matrix after restoration; press Get instances to generate again. Its Reload button retains the loaded source, including when the editor has newer edits; use Compile to load edits. Feature choices, removals and display state reset, while compatible value filters remain with transfer details.</p><h3>Inspect IDE solutions</h3><p>Text and Graph show the same retained solution. Diff defaults on and uses native comparison: structure between static instances, identity between consecutive trace states. Select an older solution to pause Follow latest; enable it to resume following new results. Text, DOT and SVG downloads use the selected full/Diff view. Raw Results and Output preserve native JSON and messages. Rendering cancellation does not stop enumeration.</p><h3>Temporal exploration</h3><p>For temporal models, Fork keeps the states before the chosen zero-based state; Next configuration asks for another time-invariant configuration. These commands use the active trace. When reading an older trace, Return to active trace makes that target explicit. Set length starts new bounds; previous traces retain their original bounds, and Next generates a new active trace. No alternative for a fork or configuration is separate from exhaustion of ordinary enumeration. The startup override is in Settings; static models omit trace controls.</p><h3>Check assertions</h3><p>Check all uses the loaded model, including when the editor has newer edits. Check line preserves native selection: Choco/Alloy match local spans across source files, while Z3 uses starting lines in the combined model. Blank or non-positive means all. The Assertions view retains each check and its bounds; Text/Graph opens its matching witness. Witnesses do not replace the active trace used by Fork. No counterexample within bounds is not an unbounded proof, and an infeasible model makes those results vacuous. Quit waits for a check to finish; Kill interrupts it and retains completed output.</p><h3>Loaded Clafer Model</h3><p>For a loaded Alloy IDE session, Clafer Model prints its native source lines, scopes and unsat markings in Output and retains the report in Loaded model. Reading or downloading a report does not advance search. Reports keep their original bounds after settings or source edits. Missing unsat markings do not establish feasibility; Compiler contains the separate compilation exports.</p><h3>Configure batches</h3><p>Run generates the requested batch; Get instances appends another batch to the same loaded model. Batch progress counts received records for that request. Retained totals and matching matrix variants are separate. Feature/value filters and removed variants stay in place while results append. Stop finishes the current search and keeps the solver ready; Quit waits and closes it, while Kill interrupts. Constraints copies or downloads Require/Exclude choices from the loaded model; paste them at top level, Compile and Get instances. Value filters remain separate. Ambiguous and reference-traversing paths require a manual constraint. Static configurations have no states. Temporal configuration searches at length one; an empty search does not establish infeasibility at longer lengths.</p><h3>Saved optimization data</h3><p>Uncheck Run optimization and use Load model to establish a static model without solving. Add instances appends native JSON .data records to that captured model, including when the editor has newer edits. Each complete file is checked before any records are added; failure keeps the previous analysis. Imported records have unknown provenance and do not establish feasibility, optimality or a complete Pareto front. Finish or Quit a live optimization before adding files.</p><h3>Optimize</h3><p>Optimize searches the full static Pareto front using Auto, Choco or Z3. Override scope and integer bounds explicitly, or uncheck each override to use native/source settings. The reported effective bounds belong to the retained front. Objectives shows every native goal and its min/max direction. Stop finishes the current point; Continue resumes the same search. Quit or Kill retains completed points as a partial result unless exhaustion was already established. Models without objectives enumerate feasible instances. Compile inspects edited source without replacing an optimization; use a new Optimize run for changes.</p><h3>Bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Auto lets the native tool select a supported backend. Scope bounds object populations; an empty result is meaningful only within the effective bounds.</p><h3 id="help-output-section">Arrange the workspace</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. Reading or selecting Output pauses Follow.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
   if (section) element(`help-${section}-section`).scrollIntoView({ block: "start" });
   input("welcome-preference").checked = welcomeEnabled();
   input("welcome-preference").onchange = () => { try { localStorage.setItem("clafer.welcome", input("welcome-preference").checked ? "on" : "off"); } catch { notify("The browser could not save this preference."); } };

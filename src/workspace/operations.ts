@@ -1,10 +1,11 @@
 import type { SolutionViewRequest, SolutionViews } from "../results/views.ts";
-import type { LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../toolchain/contract.ts";
+import type { LoadedModel, LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../toolchain/contract.ts";
 import type { Operation, OperationResult } from "./workspace.ts";
 import { Workspace } from "./workspace.ts";
 
 /** Implemented by the native adapter; an HTTP client can preserve the same correlation contract. */
 export interface AnalysisClient {
+  loadModel?(source: SourceDocument, options: ClientOptions): Promise<LoadedModel>;
   solutionViews?(request: SolutionViewRequest, options: ClientOptions): Promise<SolutionViews>;
   loadSourceUrl?(url: string, options: ClientOptions): Promise<LoadedSource>;
   compileAll?(source: SourceDocument, options: ClientOptions): Promise<CompileAllResult>;
@@ -26,7 +27,10 @@ export async function executeOperation(workspace: Workspace, client: AnalysisCli
     onOutput: event => { workspace.appendOutput(operation.ticket, event); }, ...(operation.imports ? { imports: operation.imports } : {}) };
   try {
     if (operation.kind === "compile-all" && !client.compileAll) throw new Error("This analysis service does not support complete compilation");
-    const result: OperationResult = operation.kind === "compile-all"
+    if (operation.kind === "load-model" && !client.loadModel) throw new Error("Model-only loading is unavailable");
+    const result: OperationResult = operation.kind === "load-model"
+      ? { kind: "load-model", value: await client.loadModel!(operation.source, options) }
+      : operation.kind === "compile-all"
       ? { kind: "compile-all", value: await client.compileAll!(operation.source, { ...options, compiler: operation.compiler }) }
       : operation.kind === "compile"
       ? { kind: "compile", value: await client.compile(operation.source, operation.format, { ...options, compiler: operation.compiler }) }

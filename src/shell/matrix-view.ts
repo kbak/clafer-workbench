@@ -1,3 +1,4 @@
+import { analysisContext, analysisDataset, analysisRecords, importedOrigin } from "../results/analysis.ts";
 import type { RunView } from "../workspace/workspace.ts";
 import { ResultDataset } from "../results/store.ts";
 import type { ResultNode, ResultVariant } from "../results/store.ts";
@@ -28,14 +29,7 @@ function paragraph(host: HTMLElement, label: string, value: string): void {
   const item = make("p"), strong = make("strong", `${label}: `), text = make("span", value);
   item.append(strong, text); host.append(item);
 }
-export function matrixDataset(run: RunView): ResultDataset | null {
-  const solve = run.result?.kind === "solve" ? run.result.value : null;
-  const identity = solve?.identity ?? run.session?.snapshot?.generation.identity;
-  const closure = solve?.closure ?? run.session?.closure;
-  const metadata = solve?.declarations ?? run.session?.snapshot?.generation.declarations;
-  if (!identity || !closure || !metadata) return null;
-  return new ResultDataset({ identity, closureDigest: closure.digest }, metadata);
-}
+export const matrixDataset = analysisDataset;
 
 // [impl->req~matrix-dock~1]
 // [impl->req~matrix-rows~1]
@@ -110,13 +104,12 @@ export class MatrixPanel {
   update(run: RunView): void {
     if (run.ticket.operationId !== this.#run.ticket.operationId) throw new Error("Matrix belongs to another run");
     this.#run = run;
-    const records = run.result?.kind === "solve" ? run.result.value.records : run.session?.records.map(item => item.record) ?? [];
+    const records = analysisRecords(run);
     const offset = this.model.dataset.records.length;
     if (records.length > offset) {
       try {
-        const identity = run.result?.kind === "solve" ? run.result.value.identity : run.session!.snapshot!.generation.identity!;
-        const closure = run.result?.kind === "solve" ? run.result.value.closure! : run.session!.closure!;
-        this.model.dataset.append({ identity, closureDigest: closure.digest }, records.slice(offset)); this.model.sync(); this.#error = "";
+        const context = analysisContext(run); if (!context) throw new Error("Captured model metadata is unavailable");
+        this.model.dataset.append({ identity: context.identity, closureDigest: context.closure.digest }, records.slice(offset)); this.model.sync(); this.#error = "";
       } catch (error) { this.#error = `Matrix update rejected: ${error instanceof Error ? error.message : String(error)}. Raw Results and Output remain available.`; }
     }
     this.get(".matrix-warning").hidden = !this.#error; this.get(".matrix-warning").textContent = this.#error;
@@ -250,6 +243,8 @@ export class MatrixPanel {
   private context(host: HTMLElement, variant: ResultVariant): void {
     paragraph(host, "Source", `${this.#run.ticket.tool} / ${this.#run.ticket.slot} · revision ${this.#run.ticket.revision}`);
     const record = this.#run.session?.records[variant.ordinal - 1];
+    const imported = importedOrigin(this.#run, variant.ordinal);
+    if (imported) paragraph(host, "Data origin", `${imported.name} · imported; feasibility and optimality not verified`);
     if (record) paragraph(host, "Captured bounds", `Revision ${record.boundsRevision} · scope ${record.bounds?.defaultScope ?? "unavailable"}`);
     if (variant.record.kind === "trace") paragraph(host, "Trace", `${variant.states.length} states · loop to state ${variant.loop}`);
   }

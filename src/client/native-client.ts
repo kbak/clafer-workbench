@@ -1,6 +1,6 @@
 import type { SolutionViewRequest, SolutionViews } from "../results/views.ts";
 import type { AnalysisClient, ClientOptions } from "../workspace/operations.ts";
-import type { LoadedSource, CompileAllResult, CompileResult, CompilerFormat, SolverSettings, SolveResult, SourceDocument } from "../toolchain/contract.ts";
+import type { LoadedModel, LoadedSource, CompileAllResult, CompileResult, CompilerFormat, SolverSettings, SolveResult, SourceDocument } from "../toolchain/contract.ts";
 
 // [impl->req~shell-transport~1]
 export class NativeClient implements AnalysisClient {
@@ -16,6 +16,9 @@ export class NativeClient implements AnalysisClient {
   loadSourceUrl(url: string, options: ClientOptions): Promise<LoadedSource> {
     return this.request("load-url", { url }, options) as Promise<LoadedSource>;
   }
+  loadModel(source: SourceDocument, options: ClientOptions): Promise<LoadedModel> {
+    return this.request("load-model", { source, imports: options.imports ? { inputDigest: options.imports.inputDigest, digest: options.imports.digest } : undefined }, options) as Promise<LoadedModel>;
+  }
   compileAll(source: SourceDocument, options: ClientOptions): Promise<CompileAllResult> {
     return this.request("compile-all", { source, compiler: options.compiler }, options) as Promise<CompileAllResult>;
   }
@@ -25,7 +28,7 @@ export class NativeClient implements AnalysisClient {
   solve(source: SourceDocument, settings: SolverSettings, options: ClientOptions): Promise<SolveResult> {
     return this.request("solve", { source, settings, imports: options.imports ? { inputDigest: options.imports.inputDigest, digest: options.imports.digest } : undefined }, options) as Promise<SolveResult>;
   }
-  private async request(kind: "compile" | "compile-all" | "load-url" | "solve" | "solution-views", body: object, options: ClientOptions): Promise<CompileResult | CompileAllResult | LoadedSource | SolveResult | SolutionViews> {
+  private async request(kind: "load-model" | "compile" | "compile-all" | "load-url" | "solve" | "solution-views", body: object, options: ClientOptions): Promise<LoadedModel | CompileResult | CompileAllResult | LoadedSource | SolveResult | SolutionViews> {
     const requestId = crypto.randomUUID();
     const headers = { "Content-Type": "application/json", "X-Workbench-Session": this.sessionId };
     const cancel = () => { void fetch(`${this.origin}/api/cancel`, { method: "POST", headers, body: JSON.stringify({ requestId }) }).catch(() => {}); };
@@ -40,7 +43,7 @@ export class NativeClient implements AnalysisClient {
       if (!response.body) throw new Error("The native output stream is unavailable");
       reader = response.body.getReader();
       const decoder = new TextDecoder();
-      let buffer = "", terminal: CompileResult | CompileAllResult | LoadedSource | SolveResult | SolutionViews | undefined;
+      let buffer = "", terminal: LoadedModel | CompileResult | CompileAllResult | LoadedSource | SolveResult | SolutionViews | undefined;
       while (true) {
         const { value, done } = await reader.read();
         buffer += decoder.decode(value, { stream: !done });

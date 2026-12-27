@@ -694,3 +694,24 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [legacy optimizer flags](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Backends/backends.json), [native Choco objective enumeration](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/REPL.java), [native Z3 certified points](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/z3/src/main/java/org/clafer/z3/ParetoSearch.java).
+
+
+### Load models and append saved instances without inventing solver provenance
+`req~model-data~1`
+
+Optimize offers Run optimization, enabled by default. With it off, Load model captures the complete source/import closure and native static declarations/objectives without starting a solver search. Show an empty matrix and captured objective definitions; do not label model compilation feasible or infeasible. Report source errors and reject temporal models. Failed/cancelled replacement leaves the previous analysis usable. Later Run may reuse the captured imports only for the matching source revision. Starting a new optimization supersedes a pending model-only load, preventing its late response from replacing the newer analysis.
+
+Add instances captures the established analysis identity before reading the file. Permit a successful model-only context or a closed optimization; do not append to an advancing or resumable solver. Edits and tool/Draft/Reference switches do not redirect the append. Reject a replaced model/result context. Validate the entire input and its native declaration/schema association before adding anything. A failed file leaves the current records, filters and selection unchanged. Repeated concrete IDs in different instances remain distinct variants.
+
+For native JSON `.data`, retain each exact original record, all numeric tokens and the import filename. Accept whitespace-separated static instance objects, including multiline objects and braces in strings. Decode files as strict UTF-8, rejecting invalid bytes rather than replacing string data. Reject empty files, trailing garbage, incomplete final records, duplicate JSON fields, unknown declaration identities, invalid typed values and trace envelopes. Files and combined analysis data have an explicit 64 MiB limit; JSON nesting is limited to 512. Exceeding a limit reports an error and keeps previous data. Legacy text serialization and paired/export-set round trips remain separate saved-data acceptance work.
+
+Imported batches have unknown provenance. Structural compatibility does not establish feasibility, optimality or completeness. Label model-only and mixed native/imported analysis accordingly, including inspection and raw-result views. Preserve source and Output, the original native front's records, current matrix filters and the independent Draft/Reference contexts while compatible files append. Raw-record downloads retain their current explicit working-set meaning.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+Sources: [legacy model-only and Add Instances actions](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/client.js), [legacy append preprocessing](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/utils/utils.js).

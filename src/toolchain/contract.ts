@@ -120,6 +120,15 @@ export interface CompileAllResult {
   readonly status: "complete" | "partial" | "failed" | "cancelled";
 }
 
+export interface LoadedModel {
+  readonly identity: RunIdentity;
+  readonly closure: SourceClosure | null;
+  readonly imports: ProcessResult;
+  readonly declarations: DeclarationMetadata | null;
+  readonly status: "loaded" | "failed" | "cancelled";
+  readonly message: string | null;
+}
+
 /** Raw JSON is authoritative: parsing into JS numbers would round large integers. */
 export interface SolutionRecord {
   readonly kind: "instance" | "trace";

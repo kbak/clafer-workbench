@@ -115,7 +115,7 @@ export async function startService(options: ServiceOptions) {
       catch (error) { if (error instanceof SessionError) throw error; throw new RequestError(400, error instanceof Error ? error.message : "Invalid solver session"); }
       return;
     }
-    if (!["/api/compile", "/api/compile-all", "/api/load-url", "/api/solve", "/api/solution-views", "/api/cancel"].includes(route)) throw new RequestError(404, "Not found");
+    if (!["/api/load-model", "/api/compile", "/api/compile-all", "/api/load-url", "/api/solve", "/api/solution-views", "/api/cancel"].includes(route)) throw new RequestError(404, "Not found");
     const session = identifier(req.headers["x-workbench-session"]), body = await readRequest(req);
     const requestId = identifier(body.requestId), key = `${session}:${requestId}`;
     if (route === "/api/cancel") {
@@ -137,7 +137,7 @@ export async function startService(options: ServiceOptions) {
     let imports: SourceClosure | undefined;
     if (body.imports !== undefined) {
       const ref = body.imports as Pick<SourceClosure, "inputDigest" | "digest"> | null;
-      if (route !== "/api/solve" || !ref || typeof ref !== "object" ||
+      if (!["/api/solve", "/api/load-model"].includes(route) || !ref || typeof ref !== "object" ||
         typeof ref.inputDigest !== "string" || !/^[a-f0-9]{64}$/.test(ref.inputDigest) ||
         typeof ref.digest !== "string" || !/^[a-f0-9]{64}$/.test(ref.digest)) throw new RequestError(400, "Invalid import capture reference");
       imports = captures.get(session, ref);
@@ -158,7 +158,10 @@ export async function startService(options: ServiceOptions) {
       if (route === "/api/compile-all" && !options.client.compileAll) throw new RequestError(501, "Complete compilation is unavailable");
       if (route === "/api/load-url" && !options.client.loadSourceUrl) throw new RequestError(501, "URL loading is unavailable");
       if (route === "/api/solution-views" && !options.client.solutionViews) throw new RequestError(501, "Solution rendering is unavailable");
-      const value = route === "/api/solution-views"
+      if (route === "/api/load-model" && !options.client.loadModel) throw new RequestError(501, "Model-only loading is unavailable");
+      const value = route === "/api/load-model"
+        ? await options.client.loadModel!(source!, runOptions)
+        : route === "/api/solution-views"
         ? await options.client.solutionViews!(body.view as SolutionViewRequest, runOptions)
         : route === "/api/load-url"
         ? await options.client.loadSourceUrl!(body.url as string, runOptions)

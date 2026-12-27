@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, access } from "node:fs/promise
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
-import type { LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, ProcessResult } from "../src/toolchain/contract.ts";
+import type { LoadedModel, LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, ProcessResult } from "../src/toolchain/contract.ts";
 import { compilerArguments, solverArguments, replArguments } from "../src/toolchain/commands.ts";
 import { observedBackend, readSolutions, solveOutcome } from "../src/toolchain/protocol.ts";
 import { captureImports, stagedSource, originalDiagnostics, importArguments } from "./imports.ts";
@@ -201,6 +201,22 @@ export class ClaferToolchain {
       const status = options.signal?.aborted || outputs.some(o => o.process.end === "cancelled") ? "cancelled"
         : outputs[0]?.artifact == null ? "failed" : outputs.length === 7 && outputs.every(o => o.artifact !== null) ? "complete" : "partial";
       return { identity: captured.identity, requested, closure: imports.closure, imports: imports.process, outputs, status };
+    });
+  }
+
+  // [impl->req~model-data~1]
+  async loadModel(source: SourceDocument, options: RunOptions = {}): Promise<LoadedModel> {
+    options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
+    const captured = snapshot(source); await this.verifyInstallation();
+    let sequence = 0;
+    const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
+    return withWorkspace(captured.source, async (_entry, root) => {
+      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
+      const metadata = imports.closure ? await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, "choco") : null;
+      const message = metadata?.error ?? (metadata?.temporal === true ? "Optimization analysis supports static models only; use IDE for temporal exploration" : null)
+        ?? (!imports.closure ? imports.process.error ?? (imports.process.stderr || `Import capture ${imports.process.end}`) : null);
+      const status = options.signal?.aborted ? "cancelled" : !message && metadata?.temporal === false && metadata.objectives ? "loaded" : "failed";
+      return { identity: captured.identity, closure: imports.closure, imports: imports.process, declarations: metadata, status, message };
     });
   }
 
