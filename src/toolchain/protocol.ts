@@ -26,8 +26,9 @@ export function solveOutcome(result: ProcessResult, count: number, limit: number
   if (result.end === "cancelled" || result.end === "timed-out" || result.end === "output-limit") return { kind: result.end };
   if (result.end !== "exited") return { kind: "tool-error" };
   const text = result.stdout.split(/\r?\n/).filter(line => !line.trimStart().startsWith("{")).join("\n") + "\n" + result.stderr;
-  if (result.code !== 0 && /^(?:clafersg: )?(?:Z3 search is inconclusive:|Z3 encoding (?:deadline|timeout))/im.test(text)) {
-    return { kind: "inconclusive", phase: /encoding/i.test(text) ? "encoding" : /UNKNOWN|timeout/i.test(text) ? "solving" : "unknown" };
+  if (result.code !== 0 && /^(?:clafersg: |Exception in thread "main" [\w.$]+: )?(?:Z3 search is inconclusive:|Z3 encoding (?:deadline|timeout))/im.test(text)) {
+    const encoding = /^(?:clafersg: |Exception in thread "main" [\w.$]+: )?(?:Z3 encoding (?:deadline|timeout)|Z3 search is inconclusive: encoding timeout reached)/im.test(text);
+    return { kind: "inconclusive", phase: encoding ? "encoding" : /UNKNOWN|timeout/i.test(text) ? "solving" : "unknown" };
   }
   if (result.code !== 0 || result.signal !== null) return { kind: "tool-error" };
   if (malformed) return { kind: "protocol-error" };

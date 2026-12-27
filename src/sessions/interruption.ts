@@ -22,7 +22,10 @@ export function searchInterruption(reply: CommandReply, outcome: SessionSearchOu
 // [impl->req~search-limits~1]
 export function interruptionSummary(value: SearchInterruption | null | undefined): string | null {
   if (!value) return null;
-  if (value.stage === "shutdown") return `${value.kind === "command-timeout" ? "Service command deadline" : "Output limit"} reached while closing the solver; the search keeps its reported outcome. Ask the service operator to adjust that limit`;
+  if (value.stage === "shutdown") {
+    if (value.kind === "killed" || value.kind === "cancelled") return `${value.kind === "killed" ? "Killed" : "Cancelled"} while closing the solver; the search keeps its reported outcome`;
+    return `${value.kind === "command-timeout" ? "Service command deadline" : "Output limit"} reached while closing the solver; the search keeps its reported outcome. Ask the service operator to adjust that limit`;
+  }
   const when = value.stage === "imports" ? "capturing imports" : value.stage === "startup" ? "loading the model / first search" : "searching";
   switch (value.kind) {
     case "encoding-timeout": return "Z3 encoding time limit reached; increase Encoding time limit in Settings or reduce scope, then start a new run";

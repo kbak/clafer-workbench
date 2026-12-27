@@ -884,15 +884,18 @@ button("settings").onclick = () => {
   input("startup-trace-length").max = settings.backend === "z3" ? "1000" : "2147483647";
   button("apply-settings").onclick = () => safe(() => {
     if (workspace.document(target)?.source.documentId !== id) throw new Error("This document was replaced. Reopen settings.");
-    const field = input("startup-trace-length"), value = field.value === "" ? undefined : field.valueAsNumber;
-    if (traceSettings && value !== undefined && (!field.validity.valid || !Number.isSafeInteger(value))) throw new Error("Choose a positive supported trace length, or leave it blank for the native default");
+    const field = input("startup-trace-length");
+    if (traceSettings && !field.validity.valid) throw new Error("Choose a positive supported trace length, or leave it blank for the native default");
+    const value = field.value === "" ? undefined : field.valueAsNumber;
+    if (traceSettings && value !== undefined && !Number.isSafeInteger(value)) throw new Error("Choose a positive supported trace length, or leave it blank for the native default");
     const updated = workspace.document(target)!.settings;
     if (updated.backend !== settings.backend) throw new Error("The backend changed. Reopen settings.");
     const timeLimits: { solverTimeoutMs?: number; encodingTimeoutMs?: number } = {};
     if (settings.backend === "z3") for (const [id, key] of [["solver-timeout", "solverTimeoutMs"], ["encoding-timeout", "encodingTimeoutMs"]] as const) {
       const inputField = input(id);
+      if (!inputField.validity.valid) throw new Error("Choose a positive time limit in milliseconds, or leave it blank for native/source settings");
       if (inputField.value === "") continue;
-      if (!inputField.validity.valid || !Number.isSafeInteger(inputField.valueAsNumber)) throw new Error("Choose a positive time limit in milliseconds, or leave it blank for native/source settings");
+      if (!Number.isSafeInteger(inputField.valueAsNumber)) throw new Error("Choose a positive time limit in milliseconds, or leave it blank for native/source settings");
       timeLimits[key] = inputField.valueAsNumber;
     }
     const { traceLength, solverTimeoutMs: _solver, encodingTimeoutMs: _encoding, ...current } = updated;

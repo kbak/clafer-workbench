@@ -14,6 +14,8 @@ test('Z3 time settings distinguish native defaults, captured runs and next-run c
   assert.match(await page.locator('#z3-time-settings').innerText(), /10,000 ms per solver check/);
   await page.locator('#solver-timeout').fill('0'); await page.locator('#apply-settings').click();
   assert.equal(await page.locator('#apply-settings').isVisible(), true);
+  await page.locator('#solver-timeout').click(); await page.keyboard.press('Control+a'); await page.keyboard.type('1e'); await page.locator('#apply-settings').click();
+  assert.equal(await page.locator('#apply-settings').isVisible(), true, 'unparseable number input must not clear overrides silently');
   await page.locator('#solver-timeout').fill('30000'); await page.locator('#encoding-timeout').fill('10000'); await page.locator('#apply-settings').click();
   assert.deepEqual(await boxes(page), before); await page.locator('#run').click(); await waitStatus(page, /Complete Pareto front/);
   assert.equal(requests[0].settings.solverTimeoutMs, 30000); assert.equal(requests[0].settings.encodingTimeoutMs, 10000);

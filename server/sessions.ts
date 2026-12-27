@@ -255,7 +255,7 @@ class ManagedSession {
     if (this.closedEvent) return;
     this.state = "closed"; this.closedEvent = true; this.exit = exit;
     // [impl->req~search-limits~1]
-    if (!this.generation.interruption && exit && ["timed-out", "output-limit"].includes(exit.end)) {
+    if (!this.generation.interruption && exit && ["timed-out", "output-limit", "killed", "cancelled"].includes(exit.end)) {
       this.generation = { ...this.generation, interruption: searchInterruption({ end: exit.end, stdout: "", stderr: "" }, null,
         this.closingNative ? "shutdown" : this.request.action.kind === "start" ? "startup" : "search") };
     }
