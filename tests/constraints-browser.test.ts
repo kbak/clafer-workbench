@@ -41,7 +41,8 @@ test('Configure constraints copy hidden feature choices, exclude value filters a
   await page.getByRole('combobox', { name: 'Choice for Product/feature', exact: true }).selectOption('require');
   await edit(page, model + '// Newer edit\n'); assert.equal(await constraints(page), expected);
   assert.match(await page.locator('#overlay-body').innerText(), /editor has newer changes/); await page.keyboard.press('Escape');
-  await edit(page, model + expected); await page.locator('#compile').click(); await waitStatus(page, /Search exhausted/);
+  await edit(page, model + expected); await page.locator('#compile').click(); await waitStatus(page, /Reloaded · Get instances/);
+  await page.locator('#next').click(); await waitStatus(page, /Search exhausted/);
   await page.waitForFunction(() => document.querySelector('.matrix-counts')?.textContent?.includes('2 retained'), undefined, { timeout: 30_000 });
   assert.equal(await source(page), model + expected); await anchors(page); assert.deepEqual(await boxes(page), before);
 });

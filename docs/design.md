@@ -86,12 +86,13 @@ Covers:
 ### Preserve configuration exploration
 `dsn~configure~1`
 
-Configurator batches use the persistent session service and shared matrix. Native frontend/Alloy capability determines whether launch needs a length-one trace bound. Request-local completed counts remain separate from cumulative records and filtered matrix membership. The feature-constraint exporter reads captured matrix projection identities and feature choices, checks captured namespaces, avoids reference traversal, and produces root-qualified presence constraints. The matrix overlay captures its source/revision and copy/download text together; value filters and working membership do not enter generation. Reload/reset state remains separate from ordinary batch append.
+Configurator batches use the persistent session service and shared matrix. Native frontend/Alloy capability determines whether launch needs a length-one trace bound. Request-local completed counts remain separate from cumulative records and filtered matrix membership. The feature-constraint exporter reads captured matrix projection identities and feature choices, checks captured namespaces, avoids reference traversal, and produces root-qualified presence constraints. The matrix overlay captures its source/revision and copy/download text together; value filters and working membership do not enter generation. Configure reload stops after native restoration/readback and resets to an empty generation; Get instances starts enumeration explicitly. The workspace captures the loaded source/import closure for Reload, while Compile captures edited source. Matrix value-filter transfer follows unique declaration projections and primitive reference compatibility, with explicit omissions. Failed preparation leaves the previous run and matrix intact.
 
 Covers:
 - `req~configure~1`
 - `req~configuration-batches~1`
 - `req~feature-constraints~1`
+- `req~configuration-reset~1`
 
 ### Preserve optimization and chart semantics
 `dsn~optimize~1`

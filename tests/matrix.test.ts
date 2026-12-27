@@ -141,3 +141,46 @@ test("row and variant windows reach the entire large dataset and appended record
   assert.equal(view.page, 99); assert.equal(view.rowPage, 6); assert.equal(view.matching.length, 10001); assert.equal(view.working, 10002);
   m.page(100); assert.equal(m.snapshot().variants[0]!.ordinal, 10002);
 });
+
+
+// [utest->req~configuration-reset~1]
+test("reload retains exact primitive value filters across UID shifts, resets choices, and includes hidden rows", () => {
+  const before = model([d("oldRoot", ["Product"]), valued("oldCost", "real", ["Product", "cost"], "oldRoot"), valued("oldLabel", "string", ["label"])]);
+  const cost = row(before, ["oldRoot", "oldCost"]), label = row(before, ["oldLabel"]);
+  before.setFilter(cost.key, { choice: "require", min: "9007199254740993/7", max: "9007199254740994/7" });
+  before.setFilter(label.key, { choice: "exclude", pattern: "^α$; ^beta$" });
+  before.collapseAll(); before.search("nothing"); before.showDistinct(true);
+  const next = model([d("newRoot", ["Product"]), valued("newCost", "real", ["Product", "cost"], "newRoot"), valued("newLabel", "string", ["label"])]);
+  const report = next.retainValueFilters(before);
+  assert.deepEqual(report, { retained: ["Product/cost", "label"], omitted: [] });
+  assert.deepEqual(next.filter(row(next, ["newRoot", "newCost"]).key), { choice: "any", pattern: "", min: "9007199254740993/7", max: "9007199254740994/7" });
+  assert.deepEqual(next.filter(row(next, ["newLabel"]).key), { choice: "any", pattern: "^α$; ^beta$", min: "", max: "" });
+  assert.equal(next.query, ""); assert.equal(next.distinct, false); assert.equal(next.dataset.canUndo, false); assert.equal(next.snapshot().retained, 0);
+  assert.equal(before.filter(cost.key).choice, "require", "the retained old view is not mutated");
+});
+
+// [utest->req~configuration-reset~1]
+test("reload explains removed, ambiguous, changed-type and object-identity filter omissions", () => {
+  const ref = d("ref", ["ref"], { reference: { primitive: null, targets: ["target"], set: false }, wireReference: "target" });
+  const old = model([valued("removed"), valued("ambiguous"), valued("changed"), d("target"), ref]);
+  for (const id of ["removed", "ambiguous", "changed"]) old.setFilter(row(old, [id]).key, { min: "1" });
+  old.setFilter(row(old, ["ref"]).key, { pattern: "target\\$0" });
+  const next = model([valued("a1", "int", ["ambiguous"]), valued("a2", "int", ["ambiguous"]), valued("changed", "string"), d("target"), ref]);
+  const report = next.retainValueFilters(old);
+  assert.deepEqual(report.retained, []); assert.deepEqual(report.omitted.map(x => x.path), ["removed", "ambiguous", "changed", "ref"]);
+  assert.match(report.omitted[0]!.reason, /removed/); assert.match(report.omitted[1]!.reason, /Ambiguous/);
+  assert.match(report.omitted[2]!.reason, /type changed/); assert.match(report.omitted[3]!.reason, /instance identities/);
+  assert.deepEqual(next.activeFilters(), []);
+});
+
+// [utest->req~configuration-reset~1]
+test("reload maps inherited recursive projections but rejects a projection whose inheritance changed", () => {
+  const declarations = [d("Base", ["Base"], {}, true), d("child", ["Base", "child"], { parent: "Base", super: "Base" }),
+    valued("cost", "int", ["Base", "cost"], "Base"), d("Root", ["Root"], { super: "Base" })];
+  const old = model(declarations), frontier = row(old, ["Root", "child", "child"]); old.toggle(frontier);
+  old.setFilter(row(old, ["Root", "child", "child", "cost"]).key, { min: "5" });
+  const next = model(declarations); assert.equal(next.retainValueFilters(old).retained.length, 1);
+  assert.equal(next.filter(row(next, ["Root", "child", "child", "cost"]).key).min, "5");
+  const changed = model(declarations.map(x => x.uid === "Root" ? d("Root") : x));
+  assert.match(changed.retainValueFilters(old).omitted[0]!.reason, /inheritance projection changed/);
+});

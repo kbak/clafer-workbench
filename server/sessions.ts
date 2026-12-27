@@ -7,7 +7,7 @@ import type { NativeSession, NativeSessionExit, NativeSessionReply } from "./nat
 import type { ClaferToolchain } from "./toolchain.ts";
 import type { RawOutput, RunIdentity, SolverSettings, SourceClosure, SourceDocument } from "../src/toolchain/contract.ts";
 import type { SessionTransferSeed } from "./session-transfer.ts";
-import { inspectSessionBounds, prepareTransferredSession, transferSettings, transferOptions } from "./session-transfer.ts";
+import { inspectSessionBounds, prepareTransferredSession, restoreTransferredSession, transferSettings, transferOptions } from "./session-transfer.ts";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import { replArguments } from "../src/toolchain/commands.ts";
 import type { AssertionCheck, SessionAction, SessionEvent, SessionEventPayload, SessionGeneration, SessionPoll, SessionRequestState, SessionReload, SessionSnapshot } from "../src/sessions/contract.ts";
@@ -76,7 +76,7 @@ class ManagedSession {
     if (parent) this.reload = { fromSessionId: parent.id, status: "preparing", message: null };
     this.generation = { id: randomUUID(), documentId: this.source.documentId, revision: this.source.revision, entry: this.source.entry,
       currentTrace: null, requested: this.startInput.settings, identity: null, backend: null, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
-    this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null, batch: { requested: input.settings.limit, completed: 0 } };
+    this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null, batch: { requested: parent && input.settings.tool === "configure" ? 0 : input.settings.limit, completed: 0 } };
     this.requests.set(input.requestId, { fingerprint: fingerprint(input), state: this.request });
     if (parent) parent.reserve(this);
     this.emit({ kind: "generation", generation: this.generation, source: this.source });
@@ -105,10 +105,12 @@ class ManagedSession {
       this.traceLength = this.generation.backend ? initialTraceLength(this.native, this.generation.backend, first) : undefined;
       this.generation = { ...this.generation, temporal: this.traceLength !== undefined };
       if (seed) {
-        const prepared = await prepareTransferredSession(seed, this.native);
+        // [impl->req~configuration-reset~1]
+        const prepared = this.startInput.settings.tool === "configure"
+          ? { ...await restoreTransferredSession(seed, this.native), first: null } : await prepareTransferredSession(seed, this.native);
         if (this.abort.signal.aborted || !this.parent!.canCommit(this)) throw new Error("The reload target is no longer available");
         this.generation = { ...this.generation, bounds: prepared.bounds };
-        const outcome = this.solutions(prepared.first);
+        const outcome = prepared.first ? this.solutions(prepared.first) : null;
         if (this.forcedReason) throw new Error(this.notice ?? "Reload output could not be retained");
         const reload: SessionReload = { fromSessionId: this.parent!.id, status: "committed", message: null,
           report: { scopes: prepared.mapping, adjustments: prepared.adjustments, integerChange: prepared.integerChange } };
@@ -136,6 +138,11 @@ class ManagedSession {
     const reference = (value: SessionStartReference) => ({ ...value,
       ...(value.imports ? { imports: { inputDigest: value.imports.inputDigest, digest: value.imports.digest } } : {}) });
     return canonical(reference(this.startInput)) === canonical(reference(input));
+  }
+  capturedImports(source: SourceDocument, ref: Pick<SourceClosure, "inputDigest" | "digest">): SourceClosure | null {
+    const closure = this.native?.closure;
+    return this.active && closure && canonical(source) === canonical(this.source) &&
+      ref.inputDigest === closure.inputDigest && ref.digest === closure.digest ? structuredClone(closure) : null;
   }
   private reserve(candidate: ManagedSession): void {
     if (!this.active || this.quitRequested || this.forcedReason || this.reload?.status === "preparing") throw new SessionError(409, "The reload target is closing or not yet loaded");
@@ -457,9 +464,13 @@ export class SolverSessions {
     }
     if (input.reloadFrom === input.sessionId) throw new SessionError(409, "A session cannot replace itself");
     const parent = input.reloadFrom === undefined ? null : this.get(owner, input.reloadFrom);
-    if (parent && !input.imports) throw new SessionError(409, "Reload requires the successful compilation's captured imports");
+    if (parent && !input.imports) throw new SessionError(409, "Reload requires captured imports for the source being loaded");
     const session = new ManagedSession(owner, input, this.options.client, this.options.historyBytes, parent);
     this.sessions.set(key, session); this.used.add(key); return session.snapshot();
+  }
+  // [impl->req~configuration-reset~1]
+  capturedImports(owner: string, id: string, source: SourceDocument, ref: Pick<SourceClosure, "inputDigest" | "digest">): SourceClosure | null {
+    return this.get(owner, id).capturedImports(source, ref);
   }
   // [impl->req~session-reload~1]
   retryStart(owner: string, input: SessionStartReference): SessionSnapshot | null {

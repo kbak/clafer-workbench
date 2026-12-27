@@ -525,3 +525,27 @@ test("failed, cancelled, superseded or retargeted compilations cannot replace th
     assert.equal(w.sessionEvents(candidate.ticket, sessionPage(candidate, { fromSessionId: original!.ticket.operationId, status: "committed", message: null })), false);
   }
 });
+
+
+// [utest->req~configuration-reset~1]
+test("explicit Configure Reload captures loaded source/imports across editor changes and refuses stale or overlapping targets", () => {
+  const w = new Workspace(); w.selectTool("configure"); w.editFile("model.cfr", "Loaded ?\n");
+  const original = w.begin("session"), page = sessionPage(original);
+  const closure = { entry: "model.cfr", inputDigest: identity(original).sourceDigest, digest: "loaded-imports", files: [{ id: "model.cfr", path: "model.cfr", text: "Loaded ?\n" }] };
+  const loaded = { ...page, snapshot: { ...page.snapshot, cursor: 2 }, cursor: 2,
+    events: [...page.events, { cursor: 2, kind: "imports" as const, generationId: page.snapshot.generation.id, closure }] };
+  assert.equal(w.sessionEvents(original.ticket, loaded), true); w.sessionConnection(original.ticket, "connected", null);
+  w.editFile("model.cfr", "UnsavedNewer ?\n"); w.setSettings({ ...w.document()!.settings, scopeStrategy: "none" });
+  w.selectTool("ide");
+  const reset = w.beginLoadedReload(original.ticket);
+  assert.equal(reset.source.files["model.cfr"], "Loaded ?\n"); assert.equal(reset.source.revision, original.source.revision);
+  assert.deepEqual(reset.settings, original.settings); assert.equal(reset.imports!.digest, "loaded-imports");
+  assert.equal(w.document(original.ticket)!.activeSessionId, original.ticket.operationId);
+  assert.equal(w.document(original.ticket)!.source.files["model.cfr"], "UnsavedNewer ?\n");
+  assert.equal(reset.ticket.tool, "configure"); assert.equal(w.active.tool, "ide");
+  assert.throws(() => w.beginLoadedReload(original.ticket), /captured, ready/);
+  assert.throws(() => w.beginLoadedReload({ ...original.ticket, documentId: "wrong" }), /captured, ready/);
+  const committed = sessionPage(reset, { fromSessionId: original.ticket.operationId, status: "committed", message: null });
+  assert.equal(w.sessionEvents(reset.ticket, committed), true);
+  assert.throws(() => w.beginLoadedReload(original.ticket), /captured, ready/);
+});

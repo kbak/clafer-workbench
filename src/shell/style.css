@@ -156,6 +156,7 @@ dialog p { line-height:1.7; }
 .matrix-counts { flex-shrink:0; color:#526b7b; }
 .matrix-filters { display:flex; gap:4px; }
 .matrix-filters button { max-width:260px; overflow:hidden; text-overflow:ellipsis; padding:1px 5px; min-height:20px; background:#e5f2f7; }
+.matrix-reload { padding:4px 8px; font-size:11px; border-bottom:1px solid #e1e8ed; }
 .matrix-warning { padding:5px 8px; margin:0; color:#943a20; background:#fff4e8; }
 .matrix-scroll { flex:1; min-height:40px; min-width:0; overflow:auto; position:relative; }
 .matrix-table { border-collapse:separate; border-spacing:0; table-layout:fixed; width:max-content; min-width:100%; font-size:11px; }

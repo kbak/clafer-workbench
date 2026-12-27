@@ -391,6 +391,22 @@ export class Workspace {
     compiled.reloadAttempted = true; doc.lanes.reload = ticket.operationId; doc.epoch++;
     return operation;
   }
+  // [impl->req~configuration-reset~1]
+  beginLoadedReload(captured: OperationTicket): Operation {
+    const doc = this.find(captured), previous = doc?.runs.get(captured.operationId);
+    if (captured.sessionId !== this.sessionId || captured.tool !== "configure" || !doc || doc.id !== captured.documentId ||
+      doc.lanes.session !== captured.operationId || !previous || previous.operation.ticket.revision !== captured.revision ||
+      !isActive(previous) || previous.session?.connection !== "connected" || previous.session.snapshot?.state !== "ready" ||
+      !previous.session.closure || (doc.lanes.reload && isActive(doc.runs.get(doc.lanes.reload)!))) {
+      throw new Error("Reload requires the captured, ready Configurator session");
+    }
+    const controller = new AbortController(), ticket = Object.freeze({ ...captured, operationId: crypto.randomUUID() });
+    const operation: Operation = Object.freeze({ ...previous.operation, ticket, reloadFrom: captured.operationId,
+      imports: previous.session.closure, signal: controller.signal });
+    doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null,
+      result: null, error: null, session: { closure: null, snapshot: null, connection: "connecting", message: null, cursor: 0, generationId: null, records: [] } });
+    doc.lanes.reload = ticket.operationId; doc.epoch++; return operation;
+  }
   claimOperation(operation: Operation): boolean {
     const pending = this.running(operation.ticket);
     if (!pending || pending.run.operation !== operation || pending.run.dispatched) return false;
