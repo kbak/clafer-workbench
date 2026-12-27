@@ -1,5 +1,6 @@
 import { ResultDataset } from "../src/results/store.ts";
 import { assertionCheck } from "./assertions.ts";
+import { runtimeModelReport } from "./model-report.ts";
 import { initialTraceLength, changeTraceLength, temporalSolutions, traceShape } from "./temporal.ts";
 import { randomUUID, createHash } from "node:crypto";
 import type { NativeSession, NativeSessionExit, NativeSessionReply } from "./native-session.ts";
@@ -326,6 +327,13 @@ class ManagedSession {
     this.generation = { ...this.generation, records: this.generation.records + records.length };
     this.feasibility = check.feasibility; this.notice = check.message;
   }
+  // [impl->req~runtime-model~1]
+  private async inspectModel(requestId: string): Promise<void> {
+    const reply = await this.reply("claferModel");
+    this.identity(reply.identity);
+    const report = runtimeModelReport(reply, requestId, this.generation.bounds, this.generation.boundsRevision);
+    if (this.emit({ kind: "model-report", generationId: this.generation.id, identity: reply.identity, report })) this.notice = report.message;
+  }
   private async enumerate(count: number): Promise<void> {
     for (let i = 0; i < count && !this.stopRequested && !this.quitRequested && this.native?.ready; i++) {
       if (this.solutions(await this.reply("n")) !== "instances") break;
@@ -342,7 +350,9 @@ class ManagedSession {
     if (action.kind === "stop" && !this.replacement && (!this.task || !["start", "next", "fork", "next-configuration"].includes(this.request.action.kind))) throw new SessionError(409, "No batch is running");
     if (!["stop", "quit", "kill"].includes(action.kind) && (this.task || this.replacement || !this.native?.ready)) throw new SessionError(409, "The solver is busy");
     let command: string | undefined;
-    if (action.kind === "check") {
+    if (action.kind === "clafer-model") {
+      if (this.startInput.settings.tool !== "ide" || this.generation.backend !== "alloy") throw new SessionError(409, "Clafer Model requires a loaded Alloy IDE session");
+    } else if (action.kind === "check") {
       if (this.startInput.settings.tool !== "ide" || !this.generation.backend) throw new SessionError(409, "Check requires a loaded IDE session");
     } else if (["fork", "next-configuration", "trace-length"].includes(action.kind)) {
       if (this.startInput.settings.tool !== "ide" || this.traceLength === undefined || !["alloy", "z3"].includes(this.generation.backend ?? "")) throw new SessionError(409, "This action requires a loaded temporal IDE session");
@@ -379,7 +389,8 @@ class ManagedSession {
     this.stopRequested = false; this.quitRequested = false; this.notice = null;
     this.request = request; this.state = "busy"; this.emit({ kind: "request", request });
     this.run(async () => {
-      if (action.kind === "check") await this.checkAssertions(requestId, action.line);
+      if (action.kind === "clafer-model") await this.inspectModel(requestId);
+      else if (action.kind === "check") await this.checkAssertions(requestId, action.line);
       else if (action.kind === "next") await this.enumerate(action.count);
       else if (action.kind === "bounds") await this.readBounds(null);
       else if (action.kind === "fork" || action.kind === "next-configuration") this.solutions(await this.reply(command!), action.kind);

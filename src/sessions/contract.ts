@@ -62,6 +62,7 @@ export interface TraceTarget {
   readonly loop: number;
 }
 export type SessionAction =
+  | { readonly kind: "clafer-model" }
   | { readonly kind: "check"; readonly line: number | null }
   | { readonly kind: "fork"; readonly state: number; readonly ordinal: number; readonly boundsRevision: number }
   | { readonly kind: "next-configuration"; readonly ordinal: number; readonly boundsRevision: number }
@@ -87,6 +88,15 @@ export interface AssertionCheck {
   readonly feasibility: "feasible" | "infeasible" | "unknown";
   readonly message: string | null;
   readonly results: readonly { readonly declaration: AssertionDeclaration; readonly status: AssertionStatus; readonly witnessOrdinal: number | null }[];
+}
+export interface RuntimeModelReport {
+  readonly requestId: string;
+  readonly boundsRevision: number;
+  readonly bounds: EffectiveBounds | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly outcome: "complete" | "cancelled" | "timed-out" | "output-limit" | "killed" | "tool-error" | "protocol-error";
+  readonly message: string | null;
 }
 export interface SessionGeneration {
   /** Loaded backend capability; native static reduction can differ from source classification. */
@@ -143,6 +153,7 @@ export interface SessionSnapshot {
   readonly cursor: number;
 }
 export type SessionEventPayload =
+  | { readonly kind: "model-report"; readonly generationId: string; readonly identity: RunIdentity; readonly report: RuntimeModelReport }
   | { readonly kind: "assertions"; readonly generationId: string; readonly identity: RunIdentity; readonly check: AssertionCheck; readonly records: readonly SolutionRecord[] }
   | { readonly kind: "reload"; readonly generationId: string; readonly reload: SessionReload }
   | { readonly kind: "generation"; readonly generation: SessionGeneration; readonly source: SourceDocument }
@@ -171,6 +182,7 @@ export interface SessionRecord {
   readonly bounds: EffectiveBounds | null;
 }
 export interface SessionView {
+  readonly modelReports?: readonly RuntimeModelReport[];
   readonly checks?: readonly AssertionCheck[];
   readonly closure: SourceClosure | null;
   readonly snapshot: SessionSnapshot | null;
