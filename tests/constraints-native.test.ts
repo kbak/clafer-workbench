@@ -92,3 +92,18 @@ test("presence choices on optional valued leaves remain presence constraints eve
   assert.deepEqual(occurrenceCounts(constrained, "number"), new Set([1])); assert.deepEqual(occurrenceCounts(constrained, "link"), new Set([0]));
   assert.equal(valueText(constrained.cell(row(constrained, "number"), constrained.dataset.records[0]!).nodes[0]!.value), "0");
 });
+
+// [utest->req~feature-constraints~1]
+test("nested clafers named ref are rejected consistently with native dereference resolution", async () => {
+  const source = "Item\n  ref ?\n";
+  const model = await load(source); model.setFilter(row(model, "Item/ref").key, { choice: "require" });
+  const report = featureConstraints(model); assert.equal(report.text, null);
+  assert.match(report.issues[0]!.message, /"ref" cannot be exported/);
+  const compiled = await native.compile({ documentId: "nested-ref", revision: 0, entry: "model.cfr", files: { "model.cfr": source + "[ some root.Item.ref ]\n" } });
+  assert.notEqual(compiled.process.code, 0);
+  const topSource = "ref ?\n";
+  const topModel = await load(topSource); topModel.setFilter(row(topModel, "ref").key, { choice: "require" });
+  const topReport = featureConstraints(topModel); assert.equal(topReport.text, "[ some root.ref ]\n");
+  const topConstrained = await load(topSource + topReport.text);
+  assert.deepEqual(occurrenceCounts(topConstrained, "ref"), new Set([1]));
+});

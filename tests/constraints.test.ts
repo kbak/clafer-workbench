@@ -54,10 +54,13 @@ test("ambiguous inheritance rejects the complete export without silently losing 
 
 // [utest->req~feature-constraints~1]
 test("unrepresentable names cannot inject constraint text", () => {
-  for (const name of ["Bad ]\n[ no Root", "root", "has space", "prefix.suffix"]) {
+  for (const name of ["Bad ]\n[ no Root", "root", "has space", "prefix.suffix", "no", "int", "bv8", "clafer"]) {
     const m = model([d("uid", [name])]); m.setFilter(key("uid"), { choice: "require" });
     assert.equal(featureConstraints(m).text, null); assert.match(featureConstraints(m).issues[0]!.message, /cannot be exported/);
   }
+  const nested = model([d("Item"), d("r", ["Item", "ref"], { parent: "Item" })]);
+  nested.setFilter(key("Item", "r"), { choice: "require" });
+  assert.equal(featureConstraints(nested).text, null); assert.match(featureConstraints(nested).issues[0]!.message, /"ref" cannot be exported/);
 });
 
 // [utest->req~feature-constraints~1]

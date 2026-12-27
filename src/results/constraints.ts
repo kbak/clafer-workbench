@@ -16,8 +16,16 @@ export interface FeatureConstraints {
 export function featureConstraints(model: MatrixModel): FeatureConstraints {
   const schema = model.dataset.schema, lines: string[] = [], issues: ConstraintIssue[] = [];
   // Names originate in native declaration metadata. Match the pinned lexer's
-  // letters/digits/apostrophes so malformed imported metadata cannot emit syntax.
+  // letters/digits/apostrophes and reject keywords/special names so exports stay valid.
   const name = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ0-9_']*$/u;
+  const reserved = new Set([
+    "root", "this", "parent", "children", "dref", "noclafer", "clafer",
+    "abstract", "all", "assert", "decimal", "disj", "double", "else", "enum", "eventually",
+    "F", "final", "G", "globally", "H", "historically", "if", "in", "initial", "int", "integer",
+    "let", "lone", "max", "min", "mux", "next", "no", "not", "O", "once", "one", "opt", "or",
+    "P", "previously", "product", "R", "real", "release", "S", "since", "some", "string", "sum",
+    "T", "then", "triggered", "U", "until", "W", "weakuntil", "X", "xor",
+  ]);
   const namespaces = new Map<string | null, readonly ResultDeclaration[]>();
   const declarationsAt = (parent: string | null): readonly ResultDeclaration[] => {
     let found = namespaces.get(parent);
@@ -37,7 +45,7 @@ export function featureConstraints(model: MatrixModel): FeatureConstraints {
       if (parent !== null && schema.reference(parent)) {
         error = `The path crosses reference-valued ${names.join("/")}; native navigation may follow its target instead of this child. Write this constraint manually or change the choice.`; break;
       }
-      if (!name.test(segment) || ["root", "this", "parent", "children", "dref", "noclafer"].includes(segment)) {
+      if (!name.test(segment) || reserved.has(segment) || /^bv[1-9][0-9]*$/u.test(segment) || (parent !== null && segment === "ref")) {
         error = `The name ${JSON.stringify(segment)} cannot be exported as a Clafer path.`; break;
       }
       const matches: readonly ResultDeclaration[] = declarationsAt(parent).filter(d => d.path.at(-1) === segment);
