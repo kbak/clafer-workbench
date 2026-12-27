@@ -1,6 +1,7 @@
+import { ObjectiveValuesPanel } from "./objective-values-view.ts";
 import { ComparisonPanel } from "./comparison-view.ts";
 import { interruptionSummary } from "../sessions/interruption.ts";
-import { analysisRecords, canAppendData, importedOrigin } from "../results/analysis.ts";
+import { analysisContext, analysisRecords, canAppendData, importedOrigin } from "../results/analysis.ts";
 import { DATA_BYTES } from "../results/saved-data.ts";
 import { optimizationSummary, renderObjectives } from "./optimization-view.ts";
 import { RuntimeModelPanel, modelReportSummary } from "./model-report.ts";
@@ -81,6 +82,7 @@ const formatByDocument = new Map<string, string>();
 const pagesByRun = new Map<string, number>();
 const matrices = new Map<string, MatrixPanel>();
 const comparisons = new Map<string, ComparisonPanel>();
+const objectivePanels = new Map<string, ObjectiveValuesPanel>();
 let pagedRun: string | undefined;
 let updateBoundsOverlay: (() => void) | null = null;
 let openRequest: string | undefined;
@@ -321,6 +323,7 @@ function render(): void {
   for (const id of assertionPanels.keys()) if (!retainedRuns.has(id)) assertionPanels.delete(id);
   for (const id of modelPanels.keys()) if (!retainedRuns.has(id)) modelPanels.delete(id);
   for (const [id, panel] of comparisons) if (!retainedRuns.has(id)) { panel.dispose(); comparisons.delete(id); }
+  for (const id of objectivePanels.keys()) if (!retainedRuns.has(id)) objectivePanels.delete(id);
   for (const id of matrices.keys()) if (!retainedRuns.has(id)) matrices.delete(id);
   renderResults(doc.runs);
   updateBoundsOverlay?.();
@@ -337,6 +340,20 @@ function diagnosticsFor(run: RunView | undefined): readonly CompilerDiagnostic[]
   return run.result.value.outputs.flatMap(output => output.diagnostics).filter(diagnostic => {
     const key = JSON.stringify(diagnostic); if (seen.has(key)) return false; seen.add(key); return true;
   });
+}
+function analysisMatrix(run: RunView): MatrixPanel | undefined {
+  let panel = matrices.get(run.ticket.operationId);
+  if (!panel) {
+    const dataset = matrixDataset(run);
+    if (dataset) {
+      panel = new MatrixPanel(run, dataset, { overlay: showOverlay, download, notify });
+      if (run.ticket.tool === "configure" && run.reloadFrom && run.session?.snapshot?.reload?.status === "committed") {
+        const previous = matrices.get(run.reloadFrom); if (previous) panel.retainValueFilters(previous);
+      }
+      matrices.set(run.ticket.operationId, panel);
+    }
+  }
+  return panel;
 }
 // [impl->req~ide-views~1]
 function renderResults(runs: readonly RunView[]): void {
@@ -367,7 +384,7 @@ function renderResults(runs: readonly RunView[]): void {
   element("result-page-label").textContent = `${page * 50 + 1}–${Math.min((page + 1) * 50, records.length)} of ${records.length} results`;
   const key = `${workspace.document()!.source.documentId}:${analysisView}:${format}:${run?.ticket.operationId}:${latestCompile?.ticket.operationId}:${page}:${records.length}:${run?.session?.snapshot?.state}:${run?.session?.snapshot?.generation.boundsRevision}:${run?.session?.snapshot?.generation.outcome}:${run?.session?.snapshot?.generation.cache?.status}:${run?.session?.snapshot?.generation.interruption?.kind}:${run?.session?.connection}`;
   if (!nativeView && activeSolutionPanel) { activeSolutionPanel.deactivate(); activeSolutionPanel = null; }
-  if (!nativeView && analysisView !== "matrix" && analysisView !== "compare" && analysisView !== "assertions" && analysisView !== "runtime-model" && key === lastResultsKey) return;
+  if (!nativeView && analysisView !== "matrix" && analysisView !== "compare" && analysisView !== "objectives" && analysisView !== "assertions" && analysisView !== "runtime-model" && key === lastResultsKey) return;
   lastResultsKey = key;
   const host = element("results");
   host.classList.toggle("matrix-host", analysisView === "matrix" || analysisView === "compare");
@@ -376,7 +393,14 @@ function renderResults(runs: readonly RunView[]): void {
   select("format").parentElement!.hidden = analysisView === "matrix" || analysisView === "compare" || nativeView || analysisView === "assertions" || analysisView === "runtime-model" || analysisView === "objectives";
   root.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === analysisView)));
   button("download-artifact").hidden = analysisView !== "compiler" || !compiled;
-  if (analysisView === "objectives") { renderObjectives(host, run); return; }
+  if (analysisView === "objectives") {
+    let values = run ? objectivePanels.get(run.ticket.operationId) : undefined;
+    if (run && !values && analysisContext(run)?.declarations.objectives?.length) {
+      try { const matrix = analysisMatrix(run); if (matrix) { values = new ObjectiveValuesPanel(matrix, run, showOverlay); objectivePanels.set(run.ticket.operationId, values); } }
+      catch { /* Native objective definitions remain available if typed records are rejected. */ }
+    }
+    if (run) values?.update(run); renderObjectives(host, run, values?.element); return;
+  }
   if (analysisView === "runtime-model" && run) {
     let panel = modelPanels.get(run.ticket.operationId);
     if (!panel) { panel = new RuntimeModelPanel(run, download); modelPanels.set(run.ticket.operationId, panel); }
@@ -400,18 +424,7 @@ function renderResults(runs: readonly RunView[]): void {
   if (!run && activeSolutionPanel) { activeSolutionPanel.deactivate(); activeSolutionPanel = null; }
   if ((analysisView === "matrix" || analysisView === "compare") && run) {
     try {
-      let panel = matrices.get(run.ticket.operationId);
-      if (!panel) {
-        const dataset = matrixDataset(run);
-        if (dataset) {
-          panel = new MatrixPanel(run, dataset, { overlay: showOverlay, download, notify });
-          if (run.ticket.tool === "configure" && run.reloadFrom && run.session?.snapshot?.reload?.status === "committed") {
-            const previous = matrices.get(run.reloadFrom);
-            if (previous) panel.retainValueFilters(previous);
-          }
-          matrices.set(run.ticket.operationId, panel);
-        }
-      }
+      const panel = analysisMatrix(run);
       if (panel) {
         if (analysisView === "compare" && panel.selection) {
           let comparison = comparisons.get(run.ticket.operationId);

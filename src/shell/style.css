@@ -263,3 +263,12 @@ dialog p { line-height:1.7; }
 .comparison-scroll thead th div { font-size:11px; font-weight:normal; }
 .comparison-paging { border-top:1px solid #e1e8ed; }
 .compare-page { width:54px; }
+
+.objective-values-panel { padding:0 10px 12px; border-bottom:1px solid #dce6ed; }
+.objective-values-panel h3 { font-size:13px; margin:6px 0; }
+.objective-values-panel p { color:#526579; font-size:12px; margin:5px 0; }
+.objective-values-scroll { overflow:auto; height:180px; }
+.objective-values { min-width:100%; width:max-content; }
+.objective-values th:first-child { width:120px; min-width:120px; max-width:120px; }
+.objective-values-paging { display:flex; align-items:center; gap:6px; padding-top:6px; }
+.objective-page { width:54px; }

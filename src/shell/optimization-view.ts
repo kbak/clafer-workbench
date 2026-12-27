@@ -1,5 +1,7 @@
 import { interruptionSummary } from "../sessions/interruption.ts";
 import { analysisContext } from "../results/analysis.ts";
+import { objectiveProjectionDiagnostic } from "../results/objectives.ts";
+import { ResultSchema } from "../results/schema.ts";
 import type { RunView } from "../workspace/workspace.ts";
 
 // [impl->req~optimization-session~1]
@@ -36,25 +38,33 @@ export function optimizationSummary(run: RunView): string {
 const objectiveViews = new WeakMap<HTMLElement, { key: string; summary: HTMLElement }>();
 
 // [impl->req~optimization-session~1]
-export function renderObjectives(host: HTMLElement, run: RunView | undefined): void {
+export function renderObjectives(host: HTMLElement, run: RunView | undefined, values?: HTMLElement): void {
   const metadata = run ? analysisContext(run)?.declarations : null;
   const key = JSON.stringify([run?.ticket.operationId, metadata?.error, metadata?.objectives]);
   const previous = objectiveViews.get(host);
   const summaryText = run && (run.session || run.result?.kind === "load-model") ? optimizationSummary(run) : "Load or optimize a static model to inspect its captured objectives.";
   // Keep open expression details and reading position while more points arrive.
-  if (previous?.key === key && previous.summary.parentElement === host) { previous.summary.textContent = summaryText; return; }
+  if (previous?.key === key && previous.summary.parentElement === host) { previous.summary.textContent = summaryText; if (values && values.parentElement !== host) previous.summary.after(values); return; }
   host.replaceChildren();
   const summary = document.createElement("p"); summary.className = "result-summary"; summary.textContent = summaryText;
   host.append(summary); objectiveViews.set(host, { key, summary });
   if (!metadata?.objectives) { const p = document.createElement("p"); p.textContent = metadata?.error ?? "Objective definitions are not available yet."; host.append(p); return; }
   if (!metadata.objectives.length) { const p = document.createElement("p"); p.textContent = "This model has no objectives; no Pareto preference is inferred. Imported instances are not solver-verified."; host.append(p); return; }
+  if (values) host.append(values);
+  let schema: ResultSchema | undefined;
+  try { if (metadata.error === null) schema = new ResultSchema(metadata.declarations); } catch { /* Schema errors are already reported on matrix/results. */ }
   const list = document.createElement("ol"); list.className = "objective-list";
   for (const goal of metadata.objectives) {
     const item = document.createElement("li"), heading = document.createElement("h3"), pre = document.createElement("pre"), location = document.createElement("p"), details = document.createElement("details"), label = document.createElement("summary"), resolved = document.createElement("pre");
     heading.textContent = goal.direction === "min" ? "Minimize" : "Maximize"; pre.textContent = goal.source;
     location.textContent = `${goal.file}:${goal.line} · captured revision ${run!.ticket.revision}`; location.className = "muted";
     label.textContent = "Resolved native expression"; resolved.textContent = goal.expression; details.append(label, resolved);
-    item.append(heading, pre, location, details); list.append(item);
+    item.append(heading, pre, location);
+    const diagnostic = objectiveProjectionDiagnostic(goal.projection, schema);
+    if (diagnostic) {
+      const note = document.createElement("p"); note.className = "muted"; note.textContent = `Objective value unavailable: ${diagnostic}`; item.append(note);
+    }
+    item.append(details); list.append(item);
   }
   host.append(list);
 }
