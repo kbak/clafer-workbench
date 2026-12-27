@@ -22,6 +22,8 @@ import { TOOLCHAIN } from "../toolchain/contract.ts";
 import { defaults } from "../toolchain/commands.ts";
 import { NativeClient } from "../client/native-client.ts";
 import { executeOperation } from "../workspace/operations.ts";
+import { catalogueFor, exampleImportDirective, exampleUrl, findExample } from "../compat/catalogues.ts";
+import { normalizeBasePath, resolveEntryRoute } from "../compat/routes.ts";
 import { renderCompiler } from "./compiler-view.ts";
 import { encodeBundle, readFolder } from "./source-bundle.ts";
 import { SourceEditor } from "./editor.ts";
@@ -37,7 +39,8 @@ root.innerHTML = `
 <div class="filebar"><button id="new-source">New</button><button id="open-source">Open model…</button><input id="file" type="file" accept=".cfr" hidden>
 <button id="open-saved-run" title="Open a paired .clafer-run.json saved run into Draft or Reference">Open saved run…</button><input id="saved-run-file" type="file" accept=".json,.clafer-run.json" hidden>
 <button id="source-files">Files &amp; imports…</button><input id="folder" type="file" webkitdirectory multiple hidden>
-<label class="check"><input id="replace-draft" type="checkbox" checked>Replace Draft</label><button id="save-source">Save source</button>
+<span class="divider"></span><select id="example-select" aria-label="Tool examples"></select><button id="load-example" disabled>Load</button><button id="copy-example-url" title="Copy selected example URL" disabled>URL</button><button id="copy-example-import" title="Copy //# OPTIONS --import directive" disabled>Import</button>
+<span class="divider"></span><label class="check"><input id="replace-draft" type="checkbox" checked>Replace Draft</label><button id="save-source">Save source</button>
 <span class="divider"></span><label>Copy source to <select id="copy-target" aria-label="Copy source destination"><option value="configure">Configure</option><option value="optimize">Optimize</option><option value="ide">IDE</option></select></label><button id="copy-source">Copy…</button>
 <span class="spacer"></span><button id="restore-layout">Restore layout</button></div>
 <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -71,8 +74,12 @@ const element = <T extends HTMLElement = HTMLElement>(id: string) => document.ge
 const input = (id: string) => element<HTMLInputElement>(id);
 const select = (id: string) => element<HTMLSelectElement>(id);
 const button = (id: string) => element<HTMLButtonElement>(id);
-const workspace = new Workspace({ title: "Device.cfr", entry: "Device.cfr", files: { "Device.cfr": "Device\n  wireless ?\n" } });
+const basePath = normalizeBasePath(document.querySelector<HTMLMetaElement>('meta[name="workbench-base"]')?.content ?? "");
+const apiBase = `${location.origin}${basePath}`;
+const initialIdeSource = Object.freeze({ title: "Device.cfr", entry: "Device.cfr", files: { "Device.cfr": "Device\n  wireless ?\n" } });
+const workspace = new Workspace(initialIdeSource);
 let scheduled = false, analysisView = "text", lastResultsKey = "", focusedBeforeOverlay: HTMLElement | null = null;
+const selectedExampleByTool = new Map<Tool, string>();
 const optimizeEnabled = new Map<"draft" | "reference", boolean>();
 const cacheEnabled = new Map<"draft" | "reference", boolean>();
 let dataTarget: OperationTicket | null = null;
@@ -102,7 +109,7 @@ const output = new OutputConsole(element("output-body"), input("follow"));
 const layout = installLayout(root);
 const solverClients = new Map<string, SolverSessionClient>();
 const requestedBounds = new Map<string, Record<string, string>>();
-const client = new NativeClient(location.origin, workspace.sessionId, schedule);
+const client = new NativeClient(apiBase, workspace.sessionId, schedule);
 const labels: Record<Tool, string> = { ide: "IDE", configure: "Configure", optimize: "Optimize" };
 function notify(message: string): void { element("notice").textContent = message; }
 function schedule(): void { if (!scheduled) { scheduled = true; requestAnimationFrame(() => { scheduled = false; render(); }); } }
@@ -110,7 +117,7 @@ function writeRoute(replace = false): void {
   if (location.hash !== workspace.route()) history[replace ? "replaceState" : "pushState"]({}, "", workspace.route());
 }
 function changeTool(tool: Tool): void { workspace.selectTool(tool); closeOverlay(); writeRoute(); lastResultsKey = ""; render(); }
-function safe(action: () => void | Promise<void>): void { try { Promise.resolve(action()).catch(error => notify(error instanceof Error ? error.message : String(error))); } catch (error) { notify(error instanceof Error ? error.message : String(error)); } }
+function safe(action: () => unknown): void { try { Promise.resolve(action()).catch(error => notify(error instanceof Error ? error.message : String(error))); } catch (error) { notify(error instanceof Error ? error.message : String(error)); } }
 
 // [impl->req~shell-layout~1]
 // [impl->req~shell-console~1]
@@ -217,7 +224,7 @@ function buildSavedRun(run: RunView, membership: ExportMembership, records: read
 function pendingReload(): RunView | undefined { const doc = workspace.document()!; return doc.runs.find(run => run.ticket.operationId === doc.pendingReloadId); }
 async function startSession(operation: Operation): Promise<void> {
   let previousState = "";
-  const session = new SolverSessionClient(location.origin, workspace, operation, () => {
+  const session = new SolverSessionClient(apiBase, workspace, operation, () => {
     const candidate = workspace.document(operation.ticket)?.runs.find(run => run.ticket.operationId === operation.ticket.operationId);
     const state = `${candidate?.session?.snapshot?.reload?.status}:${candidate?.status}`;
     if (operation.reloadFrom && state !== previousState) {
@@ -325,6 +332,21 @@ function render(): void {
   analysisView = viewByDocument.get(doc.source.documentId) ?? (target.tool === "ide" ? "text" : "matrix");
   select("format").value = formatByDocument.get(doc.source.documentId) ?? "json";
   root.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tool === target.tool)));
+  // [impl->req~catalogues-routes~1]
+  const exampleSelect = select("example-select");
+  if (exampleSelect.dataset.catalogueTool !== target.tool) {
+    exampleSelect.replaceChildren();
+    const blankOpt = document.createElement("option"); blankOpt.value = ""; blankOpt.textContent = "Choose example…"; exampleSelect.append(blankOpt);
+    for (const entry of catalogueFor(target.tool)) {
+      const opt = document.createElement("option"); opt.value = entry.file; opt.textContent = entry.label; exampleSelect.append(opt);
+    }
+    exampleSelect.dataset.catalogueTool = target.tool;
+    exampleSelect.value = selectedExampleByTool.get(target.tool) ?? "";
+  }
+  const chosenExample = findExample(target.tool, exampleSelect.value);
+  button("load-example").disabled = !chosenExample;
+  button("copy-example-url").disabled = !chosenExample;
+  button("copy-example-import").disabled = !chosenExample || chosenExample.kind !== "model";
   root.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach(b => {
     b.setAttribute("aria-pressed", String(b.dataset.slot === target.slot));
     b.disabled = b.dataset.slot === "reference" && !workspace.document({ tool: target.tool, slot: "reference" });
@@ -551,17 +573,88 @@ async function confirmAction(title: string, message: string, action = "Replace")
   button("confirm-accept").textContent = action; dialog.returnValue = "cancel"; dialog.showModal();
   return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true }));
 }
-async function acceptOpen(proposal: OpenProposal): Promise<void> {
+async function acceptOpen(proposal: OpenProposal): Promise<boolean> {
   const { destination } = proposal;
   if (proposal.requiresConfirmation && !await confirmAction(`Replace ${labels[destination.tool]} ${destination.slot}?`,
     `Open ${proposal.title} here? The destination's source history and results will be replaced, and its active work will be cancelled.`)) {
-    workspace.cancelOpen(proposal.id); return;
+    workspace.cancelOpen(proposal.id); return false;
   }
   const opened = workspace.open(proposal.id, proposal.requiresConfirmation);
-  if (opened === "stale") { notify("The destination changed while confirmation was open. Open or copy the model again."); return; }
+  if (opened === "stale") { notify("The destination changed while confirmation was open. Open or copy the model again."); return false; }
   notify(`Opened ${proposal.title} in ${labels[destination.tool]} ${destination.slot}.`);
   writeRoute(); lastResultsKey = ""; render();
+  return true;
 }
+
+// [impl->req~catalogues-routes~1]
+async function copyClipboardText(text: string, label: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify(`${label} copied: ${text}`);
+  } catch {
+    notify(`${label}: ${text}`);
+  }
+}
+
+select("example-select").onchange = () => {
+  selectedExampleByTool.set(workspace.active.tool, select("example-select").value);
+  render();
+};
+button("copy-example-url").onclick = () => safe(async () => {
+  const tool = workspace.active.tool, file = select("example-select").value;
+  if (!file) return;
+  await copyClipboardText(exampleUrl(location.origin, basePath, tool, file), "Example URL");
+});
+button("copy-example-import").onclick = () => safe(async () => {
+  const tool = workspace.active.tool, file = select("example-select").value;
+  if (!file) return;
+  await copyClipboardText(exampleImportDirective(tool, file), "Import directive");
+});
+let exampleRequest: string | undefined;
+button("load-example").onclick = () => safe(async () => {
+  const tool = workspace.active.tool, file = select("example-select").value;
+  const entry = findExample(tool, file);
+  if (!entry) return;
+  if (exampleRequest) workspace.cancelLoad(exampleRequest);
+  const slot = input("replace-draft").checked ? "draft" : "reference";
+  const request = workspace.prepareOpen({ tool, slot });
+  exampleRequest = request;
+  notify(`Loading ${entry.label}…`);
+  try {
+    const fetchText = async (targetFile: string): Promise<string> => {
+      const response = await fetch(exampleUrl(location.origin, basePath, tool, targetFile));
+      if (!response.ok) throw new Error(`Could not load example ${targetFile} (${response.status})`);
+      return response.text();
+    };
+    if (entry.kind === "model") {
+      const text = await fetchText(entry.file);
+      const proposal = workspace.proposeLoaded(request, { title: entry.file, entry: entry.file, files: { [entry.file]: text } });
+      if (!proposal) { notify("The destination changed while the example was loading. Load the example again."); return; }
+      await acceptOpen(proposal);
+      return;
+    }
+    const paired = entry.pairedModel!;
+    const [modelText, dataText] = await Promise.all([fetchText(paired), fetchText(entry.file)]);
+    const proposal = workspace.proposeLoaded(request, { title: paired, entry: paired, files: { [paired]: modelText } });
+    if (!proposal) { notify("The destination changed while the dataset was loading. Load the example again."); return; }
+    if (!await acceptOpen(proposal)) return;
+    optimizeEnabled.set(slot, false);
+    const operation = workspace.begin("load-model", "json");
+    viewByDocument.set(operation.source.documentId, "matrix");
+    lastResultsKey = ""; render();
+    const ok = await executeOperation(workspace, client, operation);
+    const loaded = workspace.document(operation.ticket)?.runs.find(r => r.ticket.operationId === operation.ticket.operationId);
+    if (!ok || loaded?.result?.kind !== "load-model" || loaded.result.value.status !== "loaded") {
+      throw new Error(loaded?.error ?? (loaded?.result?.kind === "load-model" ? loaded.result.value.message : null) ?? "Could not load paired model metadata");
+    }
+    const count = workspace.appendData(operation.ticket, entry.file, dataText);
+    notify(`Loaded ${paired} and appended ${count} instances from ${entry.file}; feasibility and optimality were not verified.`);
+    lastResultsKey = ""; render();
+  } finally {
+    workspace.cancelLoad(request);
+    if (exampleRequest === request) exampleRequest = undefined;
+  }
+});
 
 // [impl->req~shell-editor~1]
 root.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b => b.addEventListener("click", () => changeTool(b.dataset.tool as Tool)));
@@ -1044,8 +1137,69 @@ function restoreRoute(): void {
   if (result !== "restored") { if (location.hash) notify(result === "missing-reference" ? "This session has no Reference for that route. Open the model again." : "Unknown workspace route."); writeRoute(true); }
   lastResultsKey = ""; render();
 }
+// [impl->req~catalogues-routes~1]
+function isUntouchedStartupDraft(tool: Tool): boolean {
+  const doc = workspace.document({ tool, slot: "draft" });
+  if (!doc || doc.dirty || doc.source.revision !== 0 || doc.runs.length > 0) return false;
+  const entries = Object.entries(doc.source.files);
+  if (entries.length !== 1) return false;
+  const [name, text] = entries[0]!;
+  if (tool === "ide") return name === initialIdeSource.entry && text === initialIdeSource.files[initialIdeSource.entry];
+  return text === "";
+}
+async function loadIncomingModelLink(rawUrl: string, targetTool: Tool): Promise<void> {
+  const resolvedUrl = new URL(rawUrl, location.href).href;
+  const untouched = isUntouchedStartupDraft(targetTool);
+  const initialSlot: "draft" | "reference" = untouched ? "draft" : "reference";
+  const controller = new AbortController();
+  const request = workspace.prepareOpen({ tool: targetTool, slot: initialSlot });
+  urlLoad = { controller, request };
+  notify(`Loading linked model from ${resolvedUrl}…`);
+  try {
+    const loaded = await client.loadSourceUrl(resolvedUrl, { signal: controller.signal, onOutput: () => {} });
+    const proposal = workspace.proposeLoaded(request, loaded);
+    if (proposal) {
+      if (initialSlot === "draft" && untouched) {
+        const result = workspace.open(proposal.id, true);
+        if (result === "opened") {
+          notify(`Opened linked model ${loaded.title} from ${resolvedUrl} in ${labels[targetTool]} draft.`);
+          writeRoute(true); lastResultsKey = ""; render();
+          return;
+        }
+      } else {
+        await acceptOpen(proposal);
+        return;
+      }
+    }
+    // Draft changed while the incoming link was loading: preserve Draft and open in Reference.
+    const fallback = workspace.proposeOpen(loaded, { tool: targetTool, slot: "reference" });
+    if (!fallback.requiresConfirmation) {
+      workspace.open(fallback.id, false);
+      notify(`Opened linked model ${loaded.title} from ${resolvedUrl} in ${labels[targetTool]} reference (Draft preserved).`);
+      writeRoute(true); lastResultsKey = ""; render();
+    } else {
+      await acceptOpen(fallback);
+    }
+  } catch (error) {
+    notify(`Could not load linked model (${resolvedUrl}): ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    workspace.cancelLoad(request);
+    if (urlLoad?.request === request) urlLoad = undefined;
+  }
+}
 window.addEventListener("popstate", restoreRoute);
 window.addEventListener("hashchange", restoreRoute);
 window.addEventListener("beforeunload", event => { if (workspace.shouldWarnBeforeLeaving || urlLoad) { event.preventDefault(); event.returnValue = ""; } });
-restoreRoute();
-if (welcomeEnabled()) showHelp();
+const entryRoute = resolveEntryRoute(location.pathname, location.search, location.hash, basePath);
+if (entryRoute.tool && (entryRoute.isLegacyAlias || !location.hash)) {
+  workspace.selectTool(entryRoute.tool);
+  writeRoute(true);
+  lastResultsKey = ""; render();
+} else {
+  restoreRoute();
+}
+if (entryRoute.claferFileURL) {
+  void loadIncomingModelLink(entryRoute.claferFileURL, entryRoute.tool ?? workspace.active.tool);
+} else if (welcomeEnabled()) {
+  showHelp();
+}

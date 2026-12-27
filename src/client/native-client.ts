@@ -17,13 +17,13 @@ export class NativeClient implements AnalysisClient {
     return this.request("load-url", { url }, options) as Promise<LoadedSource>;
   }
   loadModel(source: SourceDocument, options: ClientOptions): Promise<LoadedModel> {
-    return this.request("load-model", { source, imports: options.imports ? { inputDigest: options.imports.inputDigest, digest: options.imports.digest } : undefined }, options) as Promise<LoadedModel>;
+    return this.request("load-model", { source, ...(options.tool ? { tool: options.tool } : {}), imports: options.imports ? { inputDigest: options.imports.inputDigest, digest: options.imports.digest } : undefined }, options) as Promise<LoadedModel>;
   }
   compileAll(source: SourceDocument, options: ClientOptions): Promise<CompileAllResult> {
-    return this.request("compile-all", { source, compiler: options.compiler }, options) as Promise<CompileAllResult>;
+    return this.request("compile-all", { source, ...(options.tool ? { tool: options.tool } : {}), compiler: options.compiler }, options) as Promise<CompileAllResult>;
   }
   compile(source: SourceDocument, format: CompilerFormat, options: ClientOptions): Promise<CompileResult> {
-    return this.request("compile", { source, format, compiler: options.compiler }, options) as Promise<CompileResult>;
+    return this.request("compile", { source, format, ...(options.tool ? { tool: options.tool } : {}), compiler: options.compiler }, options) as Promise<CompileResult>;
   }
   solve(source: SourceDocument, settings: SolverSettings, options: ClientOptions): Promise<SolveResult> {
     return this.request("solve", { source, settings, imports: options.imports ? { inputDigest: options.imports.inputDigest, digest: options.imports.digest } : undefined }, options) as Promise<SolveResult>;

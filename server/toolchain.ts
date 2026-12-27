@@ -5,10 +5,11 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, access } from "node:fs/promise
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
-import type { LoadedModel, LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, ProcessResult } from "../src/toolchain/contract.ts";
+import type { LoadedModel, LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, ProcessResult, Tool } from "../src/toolchain/contract.ts";
 import { compilerArguments, solverArguments, replArguments } from "../src/toolchain/commands.ts";
 import { observedBackend, readSolutions, solveOutcome } from "../src/toolchain/protocol.ts";
 import { captureImports, stagedSource, originalDiagnostics, importArguments } from "./imports.ts";
+import { stageExamples } from "./examples.ts";
 import { collectCompilation, clearCompilerMetadata } from "./compiler.ts";
 import { runProcess } from "./process.ts";
 import { NativeSession } from "./native-session.ts";
@@ -41,6 +42,7 @@ export interface ToolchainInstallation {
 }
 
 export interface RunOptions {
+  readonly tool?: Tool;
   readonly imports?: SourceClosure;
   readonly compiler?: CompilerOptions;
   readonly signal?: AbortSignal;
@@ -78,7 +80,7 @@ function snapshot(source: SourceDocument): { identity: RunIdentity; source: Sour
     sourceDigest: digest, toolchainRevision: TOOLCHAIN.revision }), source: Object.freeze({ ...source, files }) };
 }
 
-async function createWorkspace(source: SourceDocument): Promise<string> {
+async function createWorkspace(source: SourceDocument, tool?: Tool): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), "clafer-run-"));
   try {
     for (const [name, text] of Object.entries(source.files)) {
@@ -86,12 +88,15 @@ async function createWorkspace(source: SourceDocument): Promise<string> {
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, text, { flag: "wx" });
     }
+    if (Object.values(source.files).some(text => text.includes("Examples/"))) {
+      await stageExamples(root, tool);
+    }
     return root;
   } catch (error) { await rm(root, { recursive: true, force: true }); throw error; }
 }
 
-async function withWorkspace<T>(source: SourceDocument, action: (entry: string, root: string) => Promise<T>): Promise<T> {
-  const root = await createWorkspace(source);
+async function withWorkspace<T>(source: SourceDocument, action: (entry: string, root: string) => Promise<T>, tool?: Tool): Promise<T> {
+  const root = await createWorkspace(source, tool);
   try { return await action(path.join(root, source.entry), root); }
   finally { await rm(root, { recursive: true, force: true }); }
 }
@@ -168,7 +173,7 @@ export class ClaferToolchain {
         { ...options, cwd: root, onOutput: event => options.onOutput?.({ ...event, identity: captured.identity }) });
       return { identity: captured.identity, format, requested, process,
         ...await collectCompilation(captured.source, format, process, root, options.signal) };
-    });
+    }, options.tool);
   }
 
   // [impl->req~compiler-workflow~1]
@@ -201,7 +206,7 @@ export class ClaferToolchain {
       const status = options.signal?.aborted || outputs.some(o => o.process.end === "cancelled") ? "cancelled"
         : outputs[0]?.artifact == null ? "failed" : outputs.length === 7 && outputs.every(o => o.artifact !== null) ? "complete" : "partial";
       return { identity: captured.identity, requested, closure: imports.closure, imports: imports.process, outputs, status };
-    });
+    }, options.tool);
   }
 
   // [impl->req~model-data~1]
@@ -217,7 +222,7 @@ export class ClaferToolchain {
         ?? (!imports.closure ? imports.process.error ?? (imports.process.stderr || `Import capture ${imports.process.end}`) : null);
       const status = options.signal?.aborted ? "cancelled" : !message && metadata?.temporal === false && metadata.objectives ? "loaded" : "failed";
       return { identity: captured.identity, closure: imports.closure, imports: imports.process, declarations: metadata, status, message };
-    });
+    }, options.tool ?? "optimize");
   }
 
   // [impl->req~session-source~1]
@@ -229,7 +234,7 @@ export class ClaferToolchain {
     replArguments(source.entry, ".", requested);
     if (options.retainedZ3Domain !== undefined && (!["source", "choco-range"].includes(options.retainedZ3Domain) || !["auto", "z3"].includes(requested.backend))) throw new Error("Invalid retained Z3 dispatch policy");
     await this.verifyInstallation();
-    const root = await createWorkspace(captured.source);
+    const root = await createWorkspace(captured.source, options.tool ?? requested.tool);
     const cleanup = () => rm(root, { recursive: true, force: true });
     let sequence = 0;
     const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
@@ -275,7 +280,7 @@ export class ClaferToolchain {
           ...solverArguments(imports.closure.entry, imports.directory, requested, undefined, effectiveTemporal(metadata, requested.backend))],
         { ...options, cwd: imports.directory, onOutput });
       return { process, closure: imports.closure, metadata };
-    });
+    }, options.tool ?? requested.tool);
     const { records, malformed } = readSolutions(process.stdout);
     return { identity: captured.identity, requested, process, records, ...(closure ? { closure } : {}), ...(metadata ? { declarations: metadata } : {}),
       observedBackend: observedBackend(requested.backend, process.stdout, process.stderr),

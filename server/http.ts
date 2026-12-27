@@ -7,10 +7,18 @@ import type { AnalysisClient } from "../src/workspace/operations.ts";
 import { ImportCache } from "./import-cache.ts";
 import { SolverSessions, SessionError } from "./sessions.ts";
 import type { SessionToolchain, SessionsOptions } from "./sessions.ts";
-import type { SourceClosure, CompilerFormat, CompilerOptions, SolverSettings, SourceDocument } from "../src/toolchain/contract.ts";
+import type { LoadedSource, SourceClosure, CompilerFormat, CompilerOptions, SolverSettings, SourceDocument, Tool } from "../src/toolchain/contract.ts";
+import { isWorkbenchPagePath, normalizeBasePath, parseExamplePath, stripBasePath } from "../src/compat/routes.ts";
+import { readExampleFile } from "./examples.ts";
 
 interface Job { controller: AbortController; done: Promise<void> }
-export interface ServiceOptions { readonly client: AnalysisClient & Partial<SessionToolchain>; readonly assets: string; readonly port?: number; readonly sessions?: Omit<SessionsOptions, "client"> }
+export interface ServiceOptions {
+  readonly client: AnalysisClient & Partial<SessionToolchain>;
+  readonly assets: string;
+  readonly port?: number;
+  readonly basePath?: string;
+  readonly sessions?: Omit<SessionsOptions, "client">;
+}
 class RequestError extends Error {
   readonly status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
@@ -52,7 +60,9 @@ function sendError(res: ServerResponse, status: number, message: string): void {
 }
 
 // [impl->req~shell-transport~1]
+// [impl->req~catalogues-routes~1]
 export async function startService(options: ServiceOptions) {
+  const basePath = normalizeBasePath(options.basePath ?? "");
   const jobs = new Map<string, Job>(), captures = new ImportCache();
   const sessions = options.client.openSession ? new SolverSessions({ ...options.sessions, client: options.client as AnalysisClient & SessionToolchain }) : null;
   const server = createServer((req, res) => { void handle(req, res).catch(error =>
@@ -62,6 +72,21 @@ export async function startService(options: ServiceOptions) {
   if (!address || typeof address === "string") throw new Error("No loopback address was allocated");
   const authority = `127.0.0.1:${address.port}`, origin = `http://${authority}`;
 
+  async function loadBundledExample(rawUrl: string): Promise<LoadedSource | null> {
+    let parsed: URL;
+    try { parsed = new URL(rawUrl, `${origin}${basePath}/`); }
+    catch { return null; }
+    if (parsed.origin !== origin) return null;
+    const exPath = parseExamplePath(parsed.pathname, basePath);
+    if (!exPath) return null;
+    const loaded = await readExampleFile(exPath.tool, exPath.file);
+    if (!loaded) return null;
+    if (loaded.entry.kind !== "model") {
+      throw new RequestError(400, "Choose a .cfr model URL; load saved .data datasets from the Optimize example catalogue or Add instances");
+    }
+    return { title: loaded.entry.file, entry: loaded.entry.file, files: { [loaded.entry.file]: loaded.text } };
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (req.headers.host !== authority || (req.headers.origin !== undefined && req.headers.origin !== origin)) {
       throw new RequestError(403, "This local workbench accepts only its own origin");
@@ -69,10 +94,30 @@ export async function startService(options: ServiceOptions) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
-    const route = new URL(req.url ?? "/", origin).pathname;
+    const pathname = new URL(req.url ?? "/", origin).pathname;
+    const route = stripBasePath(pathname, basePath);
+    if (route === null) throw new RequestError(404, "Not found");
     if (req.method === "GET") {
-      const files: Record<string, readonly [string, string]> = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"],
-        "/assets/main.js": ["main.js", "text/javascript"], "/assets/main.css": ["main.css", "text/css"], "/THIRD_PARTY_NOTICES.txt": ["THIRD_PARTY_NOTICES.txt", "text/plain"] };
+      if (isWorkbenchPagePath(pathname, basePath)) {
+        const html = (await readFile(path.join(options.assets, "index.html"), "utf8"))
+          .replace("</head>", `<meta name="workbench-base" content="${basePath}"></head>`)
+          .replaceAll('href="/assets/', `href="${basePath}/assets/`)
+          .replaceAll('src="/assets/', `src="${basePath}/assets/`);
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(html);
+        return;
+      }
+      const exampleRoute = parseExamplePath(pathname, basePath);
+      if (exampleRoute) {
+        const loaded = await readExampleFile(exampleRoute.tool, exampleRoute.file);
+        if (!loaded) throw new RequestError(404, "Not found");
+        res.writeHead(200, { "Content-Type": loaded.mediaType, "Cache-Control": "no-store" });
+        res.end(loaded.text);
+        return;
+      }
+      const files: Record<string, readonly [string, string]> = {
+        "/assets/main.js": ["main.js", "text/javascript"], "/assets/main.css": ["main.css", "text/css"], "/THIRD_PARTY_NOTICES.txt": ["THIRD_PARTY_NOTICES.txt", "text/plain"],
+      };
       const asset = files[route];
       if (!asset) throw new RequestError(404, "Not found");
       const data = await readFile(path.join(options.assets, asset[0]));
@@ -135,6 +180,7 @@ export async function startService(options: ServiceOptions) {
     if (compiler !== undefined && (!compiler || typeof compiler !== "object" || Array.isArray(compiler))) throw new RequestError(400, "Invalid compiler options");
     const settings = body.settings as SolverSettings | undefined;
     if (route === "/api/solve" && (!settings || typeof settings !== "object" || Array.isArray(settings))) throw new RequestError(400, "Solver settings are required");
+    const tool: Tool | undefined = body.tool === "ide" || body.tool === "configure" || body.tool === "optimize" ? body.tool : undefined;
     if (body.cancelRequested !== undefined && typeof body.cancelRequested !== "boolean") throw new RequestError(400, "Invalid cancellation state");
     let imports: SourceClosure | undefined;
     if (body.imports !== undefined) {
@@ -156,9 +202,8 @@ export async function startService(options: ServiceOptions) {
     res.on("close", disconnect);
     emit({ type: "started", requestId });
     try {
-      const runOptions = { ...(imports ? { imports } : {}), signal: controller.signal, onOutput: (event: unknown) => emit({ type: "output", event }) };
+      const runOptions = { ...(tool ? { tool } : {}), ...(imports ? { imports } : {}), signal: controller.signal, onOutput: (event: unknown) => emit({ type: "output", event }) };
       if (route === "/api/compile-all" && !options.client.compileAll) throw new RequestError(501, "Complete compilation is unavailable");
-      if (route === "/api/load-url" && !options.client.loadSourceUrl) throw new RequestError(501, "URL loading is unavailable");
       if (route === "/api/solution-views" && !options.client.solutionViews) throw new RequestError(501, "Solution rendering is unavailable");
       if (route === "/api/load-model" && !options.client.loadModel) throw new RequestError(501, "Model-only loading is unavailable");
       const value = route === "/api/load-model"
@@ -166,7 +211,12 @@ export async function startService(options: ServiceOptions) {
         : route === "/api/solution-views"
         ? await options.client.solutionViews!(body.view as SolutionViewRequest, runOptions)
         : route === "/api/load-url"
-        ? await options.client.loadSourceUrl!(body.url as string, runOptions)
+        ? await (async () => {
+            const bundled = await loadBundledExample(body.url as string);
+            if (bundled) return bundled;
+            if (!options.client.loadSourceUrl) throw new RequestError(501, "URL loading is unavailable");
+            return options.client.loadSourceUrl!(body.url as string, runOptions);
+          })()
         : route === "/api/compile-all"
         ? await options.client.compileAll!(source!, { ...runOptions, ...(compiler ? { compiler } : {}) })
         : route === "/api/compile"
@@ -178,7 +228,7 @@ export async function startService(options: ServiceOptions) {
     } catch (error) { sendError(res, 400, error instanceof Error ? error.message : "Native operation failed"); }
     finally { jobs.delete(key); res.off("close", disconnect); resolveDone(); }
   }
-  return { origin, server, async close() {
+  return { origin, basePath, baseUrl: `${origin}${basePath}`, server, async close() {
     const running = [...jobs.values()];
     running.forEach(job => job.controller.abort());
     await Promise.allSettled([...running.map(job => job.done), ...(sessions ? [sessions.close()] : [])]);

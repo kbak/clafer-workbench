@@ -928,3 +928,23 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+
+### Preserve tool catalogues, example links, legacy routes and Wiki handoffs
+`req~catalogues-routes~1`
+
+Provide complete tool-specific example catalogues migrated from the pinned legacy web tools: eleven models in IDE, six models in Configure, and ten models plus four saved PT1 datasets (`pt2000.data`–`pt10000.data`) in Optimize, keeping identically named files with different per-tool contents (`Bike.cfr`, `BikeReal.cfr`) distinct by tool. Selecting an example exposes explicit Load, Copy URL and Copy import actions. Loading a `.cfr` example respects the active Draft/Reference destination without silently overwriting unsaved edits; loading a saved Optimize dataset opens its paired `pt.cfr` model with native model-only declaration capture and appends the dataset atomically with unknown solver-verification provenance without starting a solver.
+
+Copy URL produces a deployment-prefix-aware URL identifying the selected tool example; Copy import produces the legacy `//# OPTIONS --import=Examples/<file>` directive. Local native compilation and solving stage the bundled `Examples/` catalogue inside the run workspace without overwriting user-supplied files so copied directives resolve and compile directly for the active tool.
+
+Preserve legacy entry-point routes (`/ClaferIDE`, `/ClaferConfigurator`, `/ClaferMooVisualizer`, `/ide`, `/config`, `/moo`, with or without trailing slashes and under an optional deployment base path) and `?claferFileURL=<url>` handoffs (including ClaferWiki links) so incoming links select the intended tool and fetch the referenced model into the workspace without discarding an edited draft. Reject non-public external URLs through the existing URL loader while serving bundled same-origin `/Examples/...` paths directly. Keep ClaferWiki prose/fragment editing, VS Code language services and CLI/agent workflows complementary and documented in the suite boundary.
+
+Sources: [legacy input example URL/import controls](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js), [ClaferIDE examples](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Examples/examples.json), [ClaferConfigurator examples](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Examples/examples.json), [ClaferMooVisualizer examples](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Examples/examples.json), [ClaferWiki tool links](https://github.com/gsdlab/claferwiki/blob/master/src/Network/Gitit/Plugin/ClaferWiki.hs).
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+

@@ -1,5 +1,5 @@
 import type { SolutionViewRequest, SolutionViews } from "../results/views.ts";
-import type { LoadedModel, LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../toolchain/contract.ts";
+import type { LoadedModel, LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, Tool } from "../toolchain/contract.ts";
 import type { Operation, OperationResult } from "./workspace.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -13,6 +13,7 @@ export interface AnalysisClient {
   solve(source: SourceDocument, settings: SolverSettings, options: ClientOptions): Promise<SolveResult>;
 }
 export interface ClientOptions {
+  readonly tool?: Tool;
   readonly imports?: SourceClosure;
   readonly compiler?: CompilerOptions;
   readonly signal: AbortSignal;
@@ -23,7 +24,7 @@ export interface ClientOptions {
 export async function executeOperation(workspace: Workspace, client: AnalysisClient, operation: Operation): Promise<boolean> {
   if (operation.kind === "session") throw new Error("Use the persistent solver client for session operations");
   if (!workspace.claimOperation(operation)) return false;
-  const options: ClientOptions = { signal: operation.signal,
+  const options: ClientOptions = { tool: operation.ticket.tool, signal: operation.signal,
     onOutput: event => { workspace.appendOutput(operation.ticket, event); }, ...(operation.imports ? { imports: operation.imports } : {}) };
   try {
     if (operation.kind === "compile-all" && !client.compileAll) throw new Error("This analysis service does not support complete compilation");
