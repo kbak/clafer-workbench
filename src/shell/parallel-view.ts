@@ -1,5 +1,7 @@
+import { parseExactBound } from "../results/range-bound.ts";
+import { chartPosition } from "../results/chart-scale.ts";
 import { ParallelModel } from '../results/parallel.ts';
-import type { ParallelAxis, ParallelLine, ParallelSnapshot } from '../results/parallel.ts';
+import type { ParallelAxis, ParallelLine, ParallelSnapshot, ParallelDomain } from '../results/parallel.ts';
 import { chartTick } from '../results/chart-scale.ts';
 import { compareExact } from '../results/exact.ts';
 import { inspectChartVariant } from './chart-inspector.ts';
@@ -8,6 +10,7 @@ import type { RunView } from '../workspace/workspace.ts';
 const make=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string):HTMLElementTagNameMap[K]=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const svg=<K extends keyof SVGElementTagNameMap>(tag:K,attrs:Record<string,string|number>={},text?:string):SVGElementTagNameMap[K]=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[k,v]of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n;};
 // [impl->req~parallel-chart~1]
+// [impl->req~parallel-brushing~1]
 export class ParallelPanel {
   readonly element=make('section');
   readonly model:ParallelModel;
@@ -23,16 +26,21 @@ export class ParallelPanel {
   #axis:ParallelAxis='variant';
   #positions:number[]=[];
   #drag:{id:number;axis:ParallelAxis;start:number;index:number;moved:boolean}|null=null;
+  #brush:{id:number;axis:ParallelAxis;start:number;end:number;top:number;bottom:number;domain:ParallelDomain|null;run:string;revision:number;modelRevision:number}|null=null;
+  #brushError='';
+  #rangeForm:{axis:ParallelAxis;min:HTMLInputElement;max:HTMLInputElement;error:HTMLElement;key:string}|null=null;
   constructor(matrix:MatrixPanel,run:RunView,overlay:(title:string)=>HTMLElement){
     this.#matrix=matrix;this.#run=run;this.#overlay=overlay;this.model=new ParallelModel(matrix.model);
     this.element.className='parallel-panel';this.element.setAttribute('aria-label','Parallel objective analysis');
-    this.element.innerHTML=`<div class="parallel-controls"><label>Scale <select class="parallel-scale" aria-label="Parallel scale"><option value="minmax">Min–Max</option><option value="zero">0–Max</option></select></label><label>Axis <select class="parallel-axis-choice" aria-label="Axis to reorder"></select></label><button class="parallel-left" aria-label="Move axis left">←</button><button class="parallel-right" aria-label="Move axis right">→</button><button class="parallel-reset">Reset axes</button><button class="parallel-help" aria-label="Parallel chart help">?</button></div><div class="parallel-actions"><span class="parallel-counts" role="status"></span><select class="parallel-variant" aria-label="Matching parallel variant"></select><button class="parallel-toggle">Select</button><button class="parallel-inspect">Inspect</button></div><p class="parallel-message" role="status" hidden></p><div class="parallel-plot" tabindex="0" aria-label="Parallel chart axes; scroll horizontally for all objectives"></div>`;
+    this.element.innerHTML=`<div class="parallel-controls"><label>Scale <select class="parallel-scale" aria-label="Parallel scale"><option value="minmax">Min–Max</option><option value="zero">0–Max</option></select></label><label>Axis <select class="parallel-axis-choice" aria-label="Axis to reorder"></select></label><button class="parallel-left" aria-label="Move axis left">←</button><button class="parallel-right" aria-label="Move axis right">→</button><button class="parallel-reset">Reset axes</button><button class="parallel-range">Range…</button><button class="parallel-clear-ranges">Clear ranges</button><button class="parallel-help" aria-label="Parallel chart help">?</button></div><div class="parallel-actions"><span class="parallel-counts" role="status"></span><select class="parallel-variant" aria-label="Matching parallel variant"></select><button class="parallel-toggle">Select</button><button class="parallel-inspect">Inspect</button></div><p class="parallel-message" role="status" hidden></p><div class="parallel-plot" tabindex="0" aria-label="Parallel chart axes; scroll horizontally for all objectives"></div>`;
     const choice=this.get<HTMLSelectElement>('.parallel-axis-choice');
     for(const axis of this.model.axes){const option=make('option',this.label(axis));option.value=String(axis);choice.append(option);}
     choice.onchange=()=>{this.#axis=choice.value==='variant'?'variant':Number(choice.value);this.paintState();};
     this.get<HTMLSelectElement>('.parallel-scale').onchange=event=>{this.model.setScale((event.target as HTMLSelectElement).value as 'minmax'|'zero');this.render();};
     this.get<HTMLButtonElement>('.parallel-left').onclick=()=>this.move(this.#axis,-1);
     this.get<HTMLButtonElement>('.parallel-right').onclick=()=>this.move(this.#axis,1);
+    this.get<HTMLButtonElement>('.parallel-range').onclick=()=>this.inspectAxis(this.#axis);
+    this.get<HTMLButtonElement>('.parallel-clear-ranges').onclick=()=>{this.#brushError='';this.model.clearRanges();this.#matrix.refresh();this.render();};
     this.get<HTMLButtonElement>('.parallel-reset').onclick=()=>{this.model.resetOrder();this.render();};
     this.get<HTMLSelectElement>('.parallel-variant').onchange=event=>{const prev=matrix.selection!.hovered;this.#active=(event.target as HTMLSelectElement).value;matrix.selection!.hover(this.#active);if(prev===this.#active)this.paintState();};
     this.get<HTMLButtonElement>('.parallel-toggle').onclick=()=>{if(this.#active)matrix.selection!.set(this.#active,!matrix.selection!.has(this.#active));};
@@ -41,10 +49,12 @@ export class ParallelPanel {
       const body=overlay('Parallel coordinates');
       body.append(make('p','Every objective and retained variant ID is an axis. Min–Max uses raw working-data bounds. 0–Max changes only objective lower endpoints to zero, even for negative data; reversed domains and offscreen values are preserved. Use Min–Max to see the full observed extent. Minimize never reverses a scale.'));
       body.append(make('p','Drag an axis label to the insertion guide, or choose an axis and use the arrow buttons. Focus a label and press Alt+Left/Right to reorder; Enter inspects its full source. Reset axes changes only order. Scroll horizontally for every objective.'));
+      body.append(make('p','Drag an axis to filter its inclusive raw interval; click it to clear that range. Range… offers exact keyboard bounds. Objective brushes share the ranges in Objectives. Variant ID has a separate filter over stable retained IDs. Clear ranges leaves feature/value filters and selection intact; Matrix Reset filters clears all kinds. Cancelled or changed-data gestures keep the prior range.'));
       body.append(make('p','Grey lines show working context; colored lines match the shared filters. Click or Enter/Space selects. Arrow keys and Home/End navigate matching lines; the matching picker reaches overlaps and incomplete records. Missing values leave explicit gaps; Inspect preserves exact values and provenance. Filtering, selection and working removal stay separate.'));
     };
     const plot=this.get('.parallel-plot');
     plot.onpointermove=event=>{
+      if(this.#brush?.id===event.pointerId){const brush=this.#brush;brush.end=this.pointerY(event);this.previewBrush(brush.axis,brush.start,brush.end,brush.top,brush.bottom);return;}
       const drag=this.#drag;if(!drag||drag.id!==event.pointerId)return;
       if(!drag.moved&&Math.abs(event.clientX-drag.start)<3)return;drag.moved=true;
       const x=event.clientX-plot.getBoundingClientRect().left+plot.scrollLeft;
@@ -52,31 +62,93 @@ export class ParallelPanel {
       const guide=this.element.querySelector('.parallel-guide')!;guide.setAttribute('x1',String(this.#positions[drag.index]));guide.setAttribute('x2',String(this.#positions[drag.index]));guide.removeAttribute('visibility');
     };
     plot.onpointerup=event=>{
+      if(this.#brush?.id===event.pointerId){
+        const brush=this.#brush;this.#brush=null;if(plot.hasPointerCapture(event.pointerId))plot.releasePointerCapture(event.pointerId);
+        brush.end=this.pointerY(event);
+        if(!this.element.isConnected||brush.run!==this.#run.ticket.operationId||brush.revision!==this.#matrix.model.revision||brush.modelRevision!==this.model.revision){this.#brushError='Brush cancelled because the captured analysis changed.';this.paintBrushes();this.paintState();this.render();return;}
+        try{if(Math.abs(brush.end-brush.start)<3)this.model.setRange(brush.axis,{min:'',max:''});else if(!brush.domain)throw new Error('This axis has no numeric domain; no interval was applied');else this.model.brush(brush.axis,brush.domain,(brush.bottom-brush.start)/(brush.bottom-brush.top),(brush.bottom-brush.end)/(brush.bottom-brush.top));this.#brushError='';this.#matrix.refresh();this.render();}
+        catch(error){this.#brushError=error instanceof Error?error.message:String(error);this.paintBrushes();this.paintState();}
+        return;
+      }
       const drag=this.#drag;if(!drag||drag.id!==event.pointerId)return;this.#drag=null;
       if(plot.hasPointerCapture(event.pointerId))plot.releasePointerCapture(event.pointerId);
       if(drag.moved){this.model.move(drag.axis,drag.index);this.#axis=drag.axis;this.render();}else this.inspectAxis(drag.axis);
       this.element.querySelector('.parallel-guide')?.setAttribute('visibility','hidden');
     };
-    plot.onpointercancel=plot.onlostpointercapture=()=>this.cancelDrag();
+    plot.onpointercancel=plot.onlostpointercapture=()=>this.cancelGestures();
     this.#unsubscribe=matrix.selection!.subscribe(change=>{if(change==='data')this.render();else this.paintState();});
     this.#resize=new ResizeObserver(()=>this.render());this.#resize.observe(plot);
   }
-  dispose():void{this.cancelDrag();this.#unsubscribe();this.#resize.disconnect();}
+  dispose():void{this.cancelGestures();this.#unsubscribe();this.#resize.disconnect();}
   update(run:RunView):void{this.#run=run;this.#matrix.update(run);this.render();}
   private get<T extends HTMLElement=HTMLElement>(selector:string):T{return this.element.querySelector<T>(selector)!;}
-  private cancelDrag():void{if(this.#drag){const plot=this.get('.parallel-plot');if(plot.hasPointerCapture(this.#drag.id))plot.releasePointerCapture(this.#drag.id);this.#drag=null;}this.element.querySelector('.parallel-guide')?.setAttribute('visibility','hidden');}
+  private cancelGestures(brushReason?:string):void{
+    const plot=this.get('.parallel-plot');
+    if(this.#drag){if(plot.hasPointerCapture(this.#drag.id))plot.releasePointerCapture(this.#drag.id);this.#drag=null;}
+    if(this.#brush){if(plot.hasPointerCapture(this.#brush.id))plot.releasePointerCapture(this.#brush.id);this.#brush=null;if(brushReason)this.#brushError=brushReason;}
+    this.element.querySelector('.parallel-guide')?.setAttribute('visibility','hidden');
+    this.paintBrushes();
+  }
   private label(axis:ParallelAxis):string{if(axis==='variant')return 'Variant ID';const g=this.#matrix.model.objectives.goals[axis]!;return `${axis+1} · ${g.direction==='min'?'Min':'Max'} · ${g.expression}`;}
   private inspectAxis(axis:ParallelAxis):void{
     const body=this.#overlay(this.label(axis));
-    if(axis==='variant'){body.append(make('p','Stable retained variant index. Filtering, removal and reorder never renumber records.'));return;}
-    const g=this.#matrix.model.objectives.goals[axis]!;body.append(make('p',`${g.direction==='min'?'Minimize':'Maximize'} · ${g.file}:${g.line} · captured revision ${this.#run.ticket.revision}`),make('pre',g.source));
+    body.append(make('p',`${this.#run.ticket.tool} / ${this.#run.ticket.slot} · captured revision ${this.#run.ticket.revision}${this.#run.matchesCurrentSource?'':' · editor has newer changes'}`));
+    if(axis==='variant')body.append(make('p','Stable retained variant ID filter. It is independent of objective ranges, selection and working removal.'));
+    else{const g=this.#matrix.model.objectives.goals[axis]!;body.append(make('p',`${g.direction==='min'?'Minimize':'Maximize'} · ${g.file}:${g.line} · captured revision ${this.#run.ticket.revision}`),make('pre',g.source));}
+    body.append(make('p','Inclusive exact bounds; blank is unbounded within the observed retained data. Invalid input keeps the last accepted range.'));
+    const controls=make('div');controls.className='parallel-range-fields';
+    const fields={}as{min:HTMLInputElement;max:HTMLInputElement};
+    for(const bound of ['min','max']as const){const label=make('label',bound==='min'?'Minimum ':'Maximum '),input=make('input');input.type='text';input.setAttribute('aria-label',`${axis==='variant'?'Variant ID':`Objective ${axis+1}`} ${bound==='min'?'minimum':'maximum'}`);fields[bound]=input;label.append(input);controls.append(label);}
+    const clear=make('button','Clear this range'),error=make('p');error.setAttribute('role','status');body.append(controls,clear,error);
+    this.#rangeForm={axis,...fields,error,key:''};this.paintRangeForm(true);
+    const apply=()=>{const form=this.#rangeForm!;try{this.model.setRange(axis,{min:fields.min.value,max:fields.max.value});form.key=JSON.stringify(this.model.range(axis));error.textContent='';fields.min.setAttribute('aria-invalid','false');fields.max.setAttribute('aria-invalid','false');this.#brushError='';this.#matrix.refresh();this.render();}catch(problem){error.textContent=`${problem instanceof Error?problem.message:String(problem)}. Last valid range kept.`;fields.min.setAttribute('aria-invalid','true');fields.max.setAttribute('aria-invalid','true');}};
+    fields.min.oninput=fields.max.oninput=apply;clear.onclick=()=>{fields.min.value='';fields.max.value='';apply();};
+  }
+  private paintRangeForm(initial=false):void{
+    const form=this.#rangeForm;if(!form||!form.min.isConnected)return;
+    const range=this.model.range(form.axis),key=JSON.stringify(range);
+    if(initial||key!==form.key){form.min.value=range.min;form.max.value=range.max;form.key=key;form.error.textContent='';form.min.setAttribute('aria-invalid','false');form.max.setAttribute('aria-invalid','false');}
+    if(form.axis==='variant'){const count=this.#matrix.model.dataset.records.length;form.min.placeholder=count?'1':'No records';form.max.placeholder=count?String(count):'No records';}
+    else{const domain=this.#matrix.model.objectives.domain(form.axis);form.min.placeholder=domain.min?.text??'Unavailable';form.max.placeholder=domain.max?.text??'Unavailable';}
+  }
+  private pointerY(event:PointerEvent):number{const plot=this.get('.parallel-plot');return event.clientY-plot.getBoundingClientRect().top+plot.scrollTop;}
+  private previewBrush(axis:ParallelAxis,start:number,end:number,top:number,bottom:number):void{
+    const extent=this.element.querySelector<SVGRectElement>(`.parallel-brush-extent[data-axis="${axis}"]`);if(!extent)return;
+    const a=Math.max(top,Math.min(bottom,start)),b=Math.max(top,Math.min(bottom,end));extent.setAttribute('y',String(Math.min(a,b)));extent.setAttribute('height',String(Math.max(2,Math.abs(a-b))));extent.removeAttribute('visibility');
+  }
+  private paintBrushes():void{
+    const snapshot=this.#snapshot;if(!snapshot)return;
+    for(const axis of snapshot.axes){
+      const hit=this.element.querySelector<SVGRectElement>(`.parallel-brush-hit[data-axis="${axis}"]`),extent=this.element.querySelector<SVGRectElement>(`.parallel-brush-extent[data-axis="${axis}"]`);if(!hit||!extent)continue;
+      const range=this.model.range(axis),domain=snapshot.domains.get(axis),top=Number(hit.getAttribute('y')),bottom=top+Number(hit.getAttribute('height'));
+      extent.setAttribute('visibility','hidden');delete hit.dataset.rangeUnavailable;hit.dataset.min=range.min;hit.dataset.max=range.max;
+      hit.querySelector('title')!.textContent=`${this.label(axis)} range: ${range.min||'observed minimum'} to ${range.max||'observed maximum'}. Drag to filter; click to clear.`;
+      if(!domain||(!range.min&&!range.max))continue;
+      try{
+        const lower=parseExactBound(range.min),upper=parseExactBound(range.max),constant=compareExact(domain.start.exact,domain.end.exact)===0;
+        if(constant){if((lower&&compareExact(lower,domain.start.exact)>0)||(upper&&compareExact(upper,domain.start.exact)<0))continue;this.previewBrush(axis,(top+bottom)/2-3,(top+bottom)/2+3,top,bottom);continue;}
+        const reverse=compareExact(domain.start.exact,domain.end.exact)>0;
+        const lo=reverse?domain.end.exact:domain.start.exact,hi=reverse?domain.start.exact:domain.end.exact;
+        if((lower&&compareExact(lower,hi)>0)||(upper&&compareExact(upper,lo)<0))continue;
+        const pos=(bound:ReturnType<typeof parseExactBound>,side:'min'|'max'):number=>{
+          if(!bound)return side==='min'?(reverse?Infinity:-Infinity):(reverse?-Infinity:Infinity);
+          if(compareExact(bound,lo)<=0)return reverse?1:0;
+          if(compareExact(bound,hi)>=0)return reverse?0:1;
+          return chartPosition(bound,domain.start.exact,domain.end.exact);
+        };
+        const a=pos(lower,'min'),b=pos(upper,'max');
+        if(Math.max(a,b)<0||Math.min(a,b)>1)continue;
+        const ca=Math.max(0,Math.min(1,a)),cb=Math.max(0,Math.min(1,b));
+        this.previewBrush(axis,bottom-ca*(bottom-top),bottom-cb*(bottom-top),top,bottom);
+      }catch(error){hit.dataset.rangeUnavailable='true';hit.querySelector('title')!.textContent+=` Visual extent unavailable: ${error instanceof Error?error.message:String(error)}. Range… retains the exact editable bounds.`;}
+    }
   }
   private inspect(line:ParallelLine):void{const missing=line.vertices.filter(v=>v.position===null).map(v=>`${this.label(v.axis)}: ${v.reason}`);inspectChartVariant(this.#matrix,this.#run,line.variant,this.#overlay,missing.length?`Incomplete path: ${missing.join('; ')}`:undefined);}
   private move(axis:ParallelAxis,delta:number):void{const index=this.model.axes.indexOf(axis)+delta;if(index>=0&&index<this.model.axes.length){this.model.move(axis,index);this.#axis=axis;this.render();}}
   private paintState():void{
     const snapshot=this.#snapshot;if(!snapshot)return;const selection=this.#matrix.selection!;
     this.get('.parallel-counts').textContent=`${snapshot.matching.length} matching / ${snapshot.lines.length} working · ${selection.size} selected`;
-    const message=!snapshot.axes.length?'This model has no objectives; no parallel axes are inferred.':snapshot.incomplete?`${snapshot.incomplete} matching paths have unavailable coordinates. Gaps are explicit; choose a variant and Inspect for exact values and reasons.`:!snapshot.matching.length?'No matching variants. Grey context still shows working records.':'';
+    const message=this.#brushError||(!snapshot.axes.length?'This model has no objectives; no parallel axes are inferred.':snapshot.incomplete?`${snapshot.incomplete} matching paths have unavailable coordinates. Gaps are explicit; choose a variant and Inspect for exact values and reasons.`:!snapshot.matching.length?'No matching variants. Grey context still shows working records.':'');
     this.get('.parallel-message').textContent=message;this.get('.parallel-message').hidden=!message;
     const tab=snapshot.matching.some(v=>v.id===this.#active)?this.#active:snapshot.matching[0]?.id;
     for(const node of this.element.querySelectorAll<SVGGElement>('.parallel-line')){const id=node.dataset.variant!;node.classList.toggle('analysis-selected',selection.has(id));node.classList.toggle('analysis-hovered',selection.hovered===id);node.setAttribute('aria-pressed',String(selection.has(id)));node.setAttribute('tabindex',id===tab?'0':'-1');}
@@ -89,11 +161,15 @@ export class ParallelPanel {
     const index=this.model.axes.indexOf(this.#axis);this.get<HTMLButtonElement>('.parallel-left').disabled=index<=0;this.get<HTMLButtonElement>('.parallel-right').disabled=index<0||index===this.model.axes.length-1;
     this.get<HTMLButtonElement>('.parallel-reset').disabled=!snapshot.axes.length;
     this.get<HTMLSelectElement>('.parallel-scale').disabled=!snapshot.axes.length;
+    this.get<HTMLButtonElement>('.parallel-range').disabled=!snapshot.axes.length;
+    const idRange=this.#matrix.model.variantRange;this.get<HTMLButtonElement>('.parallel-clear-ranges').disabled=!this.#matrix.model.objectives.active().length&&!idRange.min&&!idRange.max;this.paintRangeForm();
   }
   private render():void{
     const plot=this.get('.parallel-plot'),clientWidth=plot.clientWidth,clientHeight=plot.clientHeight;
     if(!this.element.isConnected||!clientWidth||!clientHeight)return;
-    const key=`${this.#matrix.model.revision}:${this.model.revision}:${clientWidth}:${clientHeight}`;if(key===this.#rendered){this.paintState();return;}this.#rendered=key;this.cancelDrag();
+    const key=`${this.#matrix.model.revision}:${this.model.revision}:${clientWidth}:${clientHeight}`;if(key===this.#rendered){this.paintState();return;}this.#rendered=key;
+    const hadBrush=this.#brush!==null,changedAnalysis=hadBrush&&(this.#brush!.revision!==this.#matrix.model.revision||this.#brush!.modelRevision!==this.model.revision);
+    this.cancelGestures(changedAnalysis?'Brush cancelled because the captured analysis changed.':hadBrush?'Brush cancelled because the chart resized.':undefined);
     const focused=document.activeElement instanceof SVGElement?{variant:document.activeElement.dataset.variant,axis:document.activeElement.dataset.axis}:null;
     const left=plot.scrollLeft,topScroll=plot.scrollTop,snapshot=this.model.snapshot();this.#snapshot=snapshot;
     if(!snapshot.matching.some(v=>v.id===this.#active))this.#active=snapshot.matching[0]?.id??null;
@@ -123,14 +199,18 @@ export class ParallelPanel {
       const x=this.#positions[index]!,domain=snapshot.domains.get(axis),group=svg('g',{'data-parallel-axis':String(axis)});image.append(group);
       group.append(svg('line',{x1:x,y1:top,x2:x,y2:bottom,stroke:'#aebfc9'}));
       const label=this.label(axis),heading=svg('text',{x,y:15,'text-anchor':'middle',class:'parallel-axis-label',role:'button',tabindex:0,'data-axis':String(axis),'aria-label':`${label}; drag or Alt+Left/Right to reorder`},label.length>20?label.slice(0,19)+'…':label);heading.append(svg('title',{},axis==='variant'?label:this.#matrix.model.objectives.goals[axis]!.source));group.append(heading);
-      heading.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();this.cancelDrag();this.#axis=axis;this.#drag={id:event.pointerId,axis,start:event.clientX,index,moved:false};plot.setPointerCapture(event.pointerId);this.paintState();};
+      heading.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();this.cancelGestures();this.#axis=axis;this.#drag={id:event.pointerId,axis,start:event.clientX,index,moved:false};plot.setPointerCapture(event.pointerId);this.paintState();};
       heading.onkeydown=event=>{if(event.altKey&&['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();this.move(axis,event.key==='ArrowLeft'?-1:1);}else if(event.key==='Enter'||event.key===' '){event.preventDefault();this.inspectAxis(axis);}};
+      const extent=svg('rect',{class:'parallel-brush-extent','data-axis':String(axis),x:x-7,y:top,width:14,height:0,visibility:'hidden'});
+      const hit=svg('rect',{class:'parallel-brush-hit','data-axis':String(axis),x:x-8,y:top,width:16,height:bottom-top});hit.append(svg('title',{},'Drag to filter this axis; click to clear its range'));
+      hit.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();this.cancelGestures();this.#axis=axis;const y=this.pointerY(event);this.#brush={id:event.pointerId,axis,start:y,end:y,top,bottom,domain:domain??null,run:this.#run.ticket.operationId,revision:this.#matrix.model.revision,modelRevision:this.model.revision};plot.setPointerCapture(event.pointerId);this.paintState();};group.append(extent,hit);
       if(!domain){group.append(svg('text',{x:x-5,y:top+14,'text-anchor':'end',class:'parallel-domain'},'Unavailable'));continue;}
       const constant=compareExact(domain.start.exact,domain.end.exact)===0;
       for(const fraction of constant?[.5]:[0,1]){let value:string;try{value=chartTick(domain.start.exact,domain.end.exact,fraction);}catch{value='Unavailable';}const text=svg('text',{x:x-5,y:bottom-fraction*(bottom-top)+3,'text-anchor':'end',class:'parallel-domain'},value.length>16?value.slice(0,15)+'…':value);text.append(svg('title',{},value));group.append(text);}
       if(constant)group.append(svg('text',{x,y:height-6,'text-anchor':'middle',class:'parallel-domain'},'zero-width domain'));
+
     }
-    image.append(svg('line',{class:'parallel-guide',x1:0,x2:0,y1:20,y2:bottom,visibility:'hidden'}));plot.replaceChildren(image);plot.scrollLeft=left;plot.scrollTop=topScroll;this.paintState();
+    image.append(svg('line',{class:'parallel-guide',x1:0,x2:0,y1:20,y2:bottom,visibility:'hidden'}));plot.replaceChildren(image);plot.scrollLeft=left;plot.scrollTop=topScroll;this.paintBrushes();this.paintState();
     if(focused?.variant)this.element.querySelector<SVGGElement>(`.parallel-line[data-variant="${CSS.escape(focused.variant)}"]`)?.focus({preventScroll:true});
     else if(focused?.axis)this.element.querySelector<SVGTextElement>(`.parallel-axis-label[data-axis="${CSS.escape(focused.axis)}"]`)?.focus({preventScroll:true});
   }
