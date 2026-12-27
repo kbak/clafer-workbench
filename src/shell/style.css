@@ -314,3 +314,12 @@ dialog p { line-height:1.7; }
 .bubble-point text,.bubble-highlight text { font:bold 9px ui-sans-serif,sans-serif; fill:#163245; stroke:white; stroke-width:2px; paint-order:stroke; pointer-events:none; }
 .bubble-highlight { pointer-events:none; }
 .bubble-highlight circle { fill:none; stroke:#020916; stroke-width:4; stroke-dasharray:2 2; }
+
+.bubble-plot { touch-action:none; cursor:grab; }
+.bubble-plot:active { cursor:grabbing; }
+.bubble-plot svg:focus { outline:2px solid #287a99; outline-offset:-2px; }
+
+.bubble-actions .bubble-counts { min-width:110px; white-space:normal; line-height:12px; }
+.bubble-actions > button { flex-shrink:0; }
+.bubble-actions .bubble-variant { min-width:110px; }
+.bubble-plot { min-height:76px; }
