@@ -162,9 +162,10 @@ export class MatrixPanel {
     this.get(".matrix-counts").textContent = counts + (snapshot.missingStates ? ` · ${snapshot.missingStates} without state ${this.model.state}` : "");
     this.get(".matrix-counts").title = counts;
     const distinct = this.get<HTMLButtonElement>(".matrix-distinct"); distinct.setAttribute("aria-pressed", String(this.model.distinct)); distinct.textContent = this.model.distinct ? "Normal" : "Distinct";
-    this.get<HTMLButtonElement>(".matrix-reset").disabled = !this.model.activeFilters().length && !this.model.objectives.active().length;
+    this.get<HTMLButtonElement>(".matrix-reset").disabled = !this.model.activeFilters().length && !this.model.objectives.active().length && !this.model.variantRange.min && !this.model.variantRange.max;
     const objectiveCount = this.model.objectives.active().length;
-    this.get(".matrix-objective-filters").textContent = objectiveCount ? `${objectiveCount} objective ranges active · edit in Objectives` : "";
+    const idRange = this.model.variantRange;
+    this.get(".matrix-objective-filters").textContent = [objectiveCount ? `${objectiveCount} objective ranges active · edit in Objectives` : "", idRange.min || idRange.max ? `Variant ID range ${idRange.min || "observed min"}…${idRange.max || "observed max"} · edit in Parallel` : ""].filter(Boolean).join(" · ");
     this.get(".matrix-qualities").hidden = !this.model.hasQualities;
     this.get(".matrix-state").hidden = !this.model.temporal;
     const states = this.get<HTMLSelectElement>(".matrix-state select");

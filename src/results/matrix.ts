@@ -1,3 +1,5 @@
+import { parseExactBound } from "./range-bound.ts";
+import type { ObjectiveRange } from "./objective-model.ts";
 import { ObjectiveModel } from "./objective-model.ts";
 import type { ObjectiveDeclaration } from "../sessions/contract.ts";
 import { compareExact, decimal, rational } from "./exact.ts";
@@ -71,6 +73,7 @@ export class MatrixModel {
   readonly dataset: ResultDataset;
   readonly objectives: ObjectiveModel;
   #objectiveRevision = 0;
+  #variantRange: ObjectiveRange & { lower: ExactNumber | null; upper: ExactNumber | null } = { min: "", max: "", lower: null, upper: null };
   readonly #rows = new Map<string, MatrixRow>();
   readonly #structural = new Set<string>();
   readonly #children = new Map<string | null, MatrixRow[]>();
@@ -205,7 +208,15 @@ export class MatrixModel {
     return { retained, omitted };
   }
   clearFilter(key: string): void { this.row(key); this.#filters.delete(key); this.#page = 0; this.#revision++; }
-  resetFilters(): void { this.objectives.reset(); this.#filters.clear(); this.#page = 0; this.#revision++; }
+  get variantRange(): ObjectiveRange { return Object.freeze({ min: this.#variantRange.min, max: this.#variantRange.max }); }
+  // [impl->req~parallel-brushing~1]
+  setVariantRange(changes: Partial<ObjectiveRange>): void {
+    const next = { ...this.variantRange, ...changes }; next.min = next.min.trim(); next.max = next.max.trim();
+    const lower = parseExactBound(next.min), upper = parseExactBound(next.max);
+    if (lower && upper && compareExact(lower, upper) > 0) throw new Error("Minimum exceeds maximum");
+    this.#variantRange = Object.freeze({ ...next, lower, upper }); this.#page = 0; this.#revision++;
+  }
+  resetFilters(): void { this.#variantRange = { min: "", max: "", lower: null, upper: null }; this.objectives.reset(); this.#filters.clear(); this.#page = 0; this.#revision++; }
   sortDirection(key: string): SortDirection { return this.#sort?.key === key ? this.#sort.direction : "original"; }
   sort(key: string, direction: SortDirection): void {
     if (!this.row(key).numeric) throw new Error("This row is not numeric");
@@ -231,6 +242,9 @@ export class MatrixModel {
     const matching = working.filter(variant => {
       // [impl->req~objective-ranges~1]
       if (!this.objectives.matches(variant)) return false;
+      // [impl->req~parallel-brushing~1]
+      const range = this.#variantRange;
+      if (range.lower || range.upper) { const ordinal = decimal(String(variant.ordinal)); if ((range.lower && compareExact(ordinal, range.lower) < 0) || (range.upper && compareExact(ordinal, range.upper) > 0)) return false; }
       for (const [key, f] of this.#filters) {
         const cell = this.cell(this.row(key), variant);
         if (!cell.stateAvailable) return false;

@@ -1,4 +1,6 @@
-import { chartPosition } from './chart-scale.ts';
+import { parseExactBound } from "./range-bound.ts";
+import type { ObjectiveRange } from "./objective-model.ts";
+import { chartPosition, chartBound } from './chart-scale.ts';
 import { compareExact, decimal } from './exact.ts';
 import type { ObjectiveValue } from './objectives.ts';
 import type { MatrixModel } from './matrix.ts';
@@ -29,6 +31,16 @@ export class ParallelModel {
     if(from===index)return; this.#axes.splice(from,1);this.#axes.splice(index,0,axis);this.#revision++;
   }
   resetOrder(): void { this.#axes=this.defaults();this.#revision++; }
+  range(axis: ParallelAxis): ObjectiveRange { this.axis(axis); return axis === 'variant' ? this.matrix.variantRange : this.matrix.objectives.range(axis); }
+  setRange(axis: ParallelAxis, changes: Partial<ObjectiveRange>): void { this.axis(axis); if (axis === 'variant') this.matrix.setVariantRange(changes); else this.matrix.objectives.setRange(axis, changes); }
+  clearRanges(): void { this.matrix.objectives.reset(); this.matrix.setVariantRange({ min: '', max: '' }); }
+  private axis(axis: ParallelAxis): void { if (!this.#axes.includes(axis)) throw new Error('Unknown parallel axis'); }
+  // [impl->req~parallel-brushing~1]
+  brush(axis: ParallelAxis, domain: ParallelDomain, start: number, end: number): void {
+    this.axis(axis);
+    const a = chartBound(domain.start.exact, domain.end.exact, Math.max(0, Math.min(1, start))), b = chartBound(domain.start.exact, domain.end.exact, Math.max(0, Math.min(1, end)));
+    this.setRange(axis, compareExact(parseExactBound(a)!, parseExactBound(b)!) <= 0 ? { min: a, max: b } : { min: b, max: a });
+  }
   private value(variant: ResultVariant, axis: ParallelAxis): ObjectiveValue {
     if(this.matrix.dataset.variant(variant.id)!==variant)throw new Error('Variant belongs to another analysis');
     if(axis==='variant'){const text=String(variant.ordinal);return {kind:'number',type:'int',text,exact:decimal(text)};}

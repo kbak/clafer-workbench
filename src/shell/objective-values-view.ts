@@ -25,7 +25,7 @@ export class ObjectiveValuesPanel {
     this.get<HTMLButtonElement>(".objective-range-help").onclick = () => {
       const body = this.#overlay("Objective range filters");
       body.append(make("p", "Min/max ranges filter matching variants. Blank uses the observed bound; placeholders show the exact bounds over all retained records. Unavailable values do not satisfy an active range. Invalid input leaves the last valid range applied."));
-      body.append(make("p", "The table includes every retained variant, including filtered-out and removed ones. Range filters do not change selection or saved working/selected data. Clear ranges leaves feature/value filters in place; Matrix Reset filters clears both."));
+      body.append(make("p", "The table includes every retained variant, including filtered-out and removed ones. Range filters do not change selection or saved working/selected data. Clear ranges leaves feature/value and Variant ID filters in place; Matrix Reset filters clears all filter kinds."));
       body.append(make("p", "Inspect a value for its full source, exact input and provenance. Derived values do not certify the feasibility or optimality of imported records."));
     };
     this.get<HTMLButtonElement>(".objective-clear-ranges").onclick = () => { this.matrix.model.objectives.reset(); this.#rangeRevision = -1; this.matrix.refresh(); this.render(); };

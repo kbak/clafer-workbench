@@ -867,3 +867,24 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+
+### Coordinate exact parallel-axis brushes
+`req~parallel-brushing~1`
+
+Dragging a parallel objective axis commits an inclusive interval to the same exact per-objective range used by Objectives, Matrix, Bubble and comparison matching. Clicking an axis clears only that axis's range. Axis labels still reorder separately. Explicit Range controls provide keyboard min/max editing and clearing; invalid input keeps the last valid interval and explains the error. Clear ranges clears objective and ID ranges while preserving feature/value filters, selection and working removals; Matrix Reset filters clears all filter kinds.
+
+Retained variant ID has a separate range filter shared by these views, visibly distinguished from objectives. It uses stable ordinals without renumbering records or changing selection/export membership. This repairs the legacy ID-axis brush's attempted lookup in the objective-only range map, rather than reproducing that failure. Clearing objective ranges in Objectives preserves the independent ID range.
+
+Brush endpoints interpolate exact raw values from the approximate pixel positions. No absolute-value binary64 conversion, snapping to selected records, preference reversal or silent dropping of fractional precision is allowed. Scientific fractions are valid exact bounds, so large exponent domains retain editable values without huge expansion. Reverse raw domains are sorted into mathematical min/max. Constant and unavailable domains have explicit behavior: a drag on a constant includes that value; an unavailable domain cannot invent an interval. Existing shared ranges are drawn on their axes after reorder, scale switches, filtering, append and target restoration.
+
+A cancelled, disconnected, superseded or changed-data gesture does not commit a stale interval. Dragging an axis cannot select a line. Range edits remain bound to their captured run and cannot retarget Draft/Reference. Source and Output remain stationary; controls and chart stay inside the analysis pane.
+
+Sources: [legacy brush events](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/custom_parallel_coordinates/parcoords.js), [legacy shared quality filter](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/controllers/filtering_controller.js).
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

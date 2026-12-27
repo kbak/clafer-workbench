@@ -1,4 +1,5 @@
-import { compareExact, decimal } from "./exact.ts";
+import { compareExact } from "./exact.ts";
+import { parseExactBound } from "./range-bound.ts";
 import type { ExactNumber } from "./exact.ts";
 import { objectiveProjection, objectiveValue } from "./objectives.ts";
 import type { ObjectiveValue } from "./objectives.ts";
@@ -13,23 +14,6 @@ export interface ObjectiveDomain {
 }
 interface ActiveRange extends ObjectiveRange { readonly lower: ExactNumber | null; readonly upper: ExactNumber | null }
 const empty: ObjectiveRange = Object.freeze({ min: "", max: "" });
-function term(text: string): ExactNumber {
-  // Accept normal editing forms without passing exact input through binary64.
-  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/u.exec(text);
-  if (!match || !(match[2] || match[3])) throw new Error("Enter an exact number, decimal or fraction");
-  return decimal(`${match[1] === "-" ? "-" : ""}${(match[2] || "0").replace(/^0+(?=\d)/u, "")}${match[3] !== undefined ? `.${match[3] || "0"}` : ""}${match[4] !== undefined ? `e${match[4]}` : ""}`);
-}
-function bound(text: string): ExactNumber | null {
-  if (!text) return null;
-  const parts = text.split("/");
-  if (parts.length === 1) return term(parts[0]!);
-  if (parts.length !== 2) throw new Error("Enter an exact number, decimal or fraction");
-  const a = term(parts[0]!.trim()), b = term(parts[1]!.trim());
-  if (b.numerator === 0n) throw new Error("A rational denominator cannot be zero");
-  let numerator = a.numerator * b.denominator, denominator = a.denominator * b.numerator;
-  if (denominator < 0n) { numerator = -numerator; denominator = -denominator; }
-  return Object.freeze({ numerator, denominator, exponent: a.exponent - b.exponent });
-}
 
 /** Captured objective definitions, cached exact values and independent range bounds. */
 // [impl->req~objective-ranges~1]
@@ -79,7 +63,7 @@ export class ObjectiveModel {
   active(): readonly { index: number; range: ObjectiveRange }[] { return [...this.#ranges.keys()].map(index => ({ index, range: this.range(index) })); }
   setRange(index: number, changes: Partial<ObjectiveRange>): void {
     const current = this.range(index), next = { ...current, ...changes }; next.min = next.min.trim(); next.max = next.max.trim();
-    const lower = bound(next.min), upper = bound(next.max);
+    const lower = parseExactBound(next.min), upper = parseExactBound(next.max);
     if (lower && upper && compareExact(lower, upper) > 0) throw new Error("Minimum exceeds maximum");
     if (next.min === current.min && next.max === current.max) return;
     if (lower || upper) this.#ranges.set(index, Object.freeze({ ...next, lower, upper })); else this.#ranges.delete(index);

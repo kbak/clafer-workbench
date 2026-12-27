@@ -349,3 +349,11 @@ dialog p { line-height:1.7; }
 .parallel-highlight { pointer-events:none; }
 .parallel-highlight circle { fill:#07192c; }
 .parallel-guide { stroke:#17688a; stroke-width:2; stroke-dasharray:4 3; pointer-events:none; }
+
+.parallel-brush-hit { fill:transparent; cursor:crosshair; touch-action:none; }
+.parallel-brush-extent { fill:#1884b2; fill-opacity:.2; stroke:#126084; stroke-width:1; pointer-events:none; }
+.parallel-range-fields { display:flex; gap:12px; flex-wrap:wrap; }
+.parallel-range-fields label { display:flex; flex-direction:column; gap:4px; }
+.parallel-range-fields input[aria-invalid="true"] { border-color:#b3442a; }
+
+.parallel-domain { pointer-events:none; }

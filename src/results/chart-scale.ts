@@ -23,7 +23,7 @@ export function chartPosition(value: ExactNumber, min: ExactNumber, max: ExactNu
 
 /** Raw axis value at an approximate viewport coordinate, without rounding absolute data. */
 // [impl->req~bubble-viewport~1]
-export function chartTick(min: ExactNumber, max: ExactNumber, position: number): string {
+export function chartCoordinate(min: ExactNumber, max: ExactNumber, position: number): ExactNumber {
   if (!Number.isFinite(position)) throw new Error('Unrenderable chart coordinate');
   const nonzero = [min, max].filter(v => v.numerator !== 0n);
   const exponent = nonzero.reduce((e, n) => n.exponent < e ? n.exponent : e, nonzero[0]?.exponent ?? 0n);
@@ -38,9 +38,21 @@ export function chartTick(min: ExactNumber, max: ExactNumber, position: number):
   const pd = fraction.denominator * (fraction.exponent < 0n ? 10n ** -fraction.exponent : 1n);
   const lo = scaled(min) * max.denominator, hi = scaled(max) * min.denominator;
   let n = lo * pd + (hi - lo) * pn, d = min.denominator * max.denominator * pd;
-  if (n === 0n) return '0';
+  if (n === 0n) return Object.freeze({ numerator: 0n, denominator: 1n, exponent: 0n });
   let a = n < 0n ? -n : n, b = d;
   while (b) { const next = a % b; a = b; b = next; } n /= a; d /= a;
+  return Object.freeze({ numerator: n, denominator: d, exponent });
+}
+// [impl->req~parallel-brushing~1]
+export function chartBound(min: ExactNumber, max: ExactNumber, position: number): string {
+  const value = chartCoordinate(min, max, position);
+  return `${value.numerator}${value.exponent ? `e${value.exponent}` : ''}${value.denominator === 1n ? '' : `/${value.denominator}`}`;
+}
+// [impl->req~bubble-viewport~1]
+export function chartTick(min: ExactNumber, max: ExactNumber, position: number): string {
+  const value = chartCoordinate(min, max, position), exponent = value.exponent;
+  let n = value.numerator, d = value.denominator;
+  if (n === 0n) return '0';
   let rest = d, twos = 0n, fives = 0n;
   while (rest % 2n === 0n) { rest /= 2n; twos++; }
   while (rest % 5n === 0n) { rest /= 5n; fives++; }
