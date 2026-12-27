@@ -97,7 +97,7 @@ Covers:
 ### Preserve optimization and chart semantics
 `dsn~optimize~1`
 
-The retained session service enumerates static objective-aware native results to exhaustion and preserves deliberately stopped fronts for Continue. Optimization fixes bounds for each run and does not use Compile reload. Native frontend metadata carries every objective with its source and direction. Separate requested Z3 check/encoding limits from service deadlines; structured interruption metadata identifies native diagnostics and command context while retained runs keep their original settings. Model-only loading uses a separate source-bound analysis context without a solver session. Saved-data append validates complete files against that captured schema, keeps original records and marks imported provenance unknown; active solver enumeration cannot mix with appends. The bounded service cache stores only complete native fronts under full computational identities. Cache hits use a new target association with explicit original solver provenance and replay exact records/output without a native process. A run-local selection controller shares the matrix dataset and filters with comparison. Stable retained IDs keep selection distinct from working removals, while typed multiset comparison and exact selected-record export cover every selected page. Coordinated charts will use this same selection/filter state and separate chart encodings; direct pointer operations retain keyboard alternatives.
+The retained session service enumerates static objective-aware native results to exhaustion and preserves deliberately stopped fronts for Continue. Optimization fixes bounds for each run and does not use Compile reload. Native frontend metadata carries every objective with its source and direction, plus a typed projection for supported value/navigation/aggregation forms. The analysis evaluates those projections against captured typed records using exact arithmetic and reports unsupported or unavailable values explicitly. Separate requested Z3 check/encoding limits from service deadlines; structured interruption metadata identifies native diagnostics and command context while retained runs keep their original settings. Model-only loading uses a separate source-bound analysis context without a solver session. Saved-data append validates complete files against that captured schema, keeps original records and marks imported provenance unknown; active solver enumeration cannot mix with appends. The bounded service cache stores only complete native fronts under full computational identities. Cache hits use a new target association with explicit original solver provenance and replay exact records/output without a native process. A run-local selection controller shares the matrix dataset and filters with comparison. Stable retained IDs keep selection distinct from working removals, while typed multiset comparison and exact selected-record export cover every selected page. Coordinated charts will use this same selection/filter state and separate chart encodings; direct pointer operations retain keyboard alternatives.
 
 Covers:
 - `req~optimize~1`
@@ -106,6 +106,7 @@ Covers:
 - `req~search-limits~1`
 - `req~optimization-cache~1`
 - `req~analysis-selection~1`
+- `req~objective-values~1`
 
 ### Preserve entry points and authoring choices
 `dsn~compatibility~1`

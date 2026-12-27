@@ -1,3 +1,4 @@
+import { objectiveProjection } from "../src/results/objectives.ts";
 import path from "node:path";
 import { readFile, stat } from "node:fs/promises";
 import type { AssertionDeclaration, Declaration, DeclarationMetadata, ObjectiveDeclaration } from "../src/sessions/contract.ts";
@@ -44,6 +45,6 @@ export async function declarations(installation: ToolchainInstallation, entry: s
     const objectives: unknown = JSON.parse(await readFile(objectiveFile, "utf8"));
     if (!Array.isArray(objectives) || objectives.some((o, index) => !o || o.index !== index || !["min", "max"].includes(o.direction) ||
       ["file", "source", "expression"].some(key => typeof o[key] !== "string") || !Number.isSafeInteger(o.line) || o.line < 1)) throw new Error("Invalid native objective metadata");
-    return { objectives: Object.freeze(objectives.map(o => Object.freeze(o))) as readonly ObjectiveDeclaration[], alloyEscapes: alloyEscapes === "true", assertions: Object.freeze(assertions.map(a => Object.freeze(a))) as readonly AssertionDeclaration[], alloyTemporal: alloyTemporal as boolean | null, temporal: temporal === "true", traceLength: traceLength as number | null, declarations: schema.declarations, qualityAttributes: Object.freeze([...new Set(attributes as string[])]), error: null };
+    return { objectives: Object.freeze(objectives.map(o => Object.freeze({ ...o, projection: objectiveProjection(o.projection, schema) }))) as readonly ObjectiveDeclaration[], alloyEscapes: alloyEscapes === "true", assertions: Object.freeze(assertions.map(a => Object.freeze(a))) as readonly AssertionDeclaration[], alloyTemporal: alloyTemporal as boolean | null, temporal: temporal === "true", traceLength: traceLength as number | null, declarations: schema.declarations, qualityAttributes: Object.freeze([...new Set(attributes as string[])]), error: null };
   } catch (error) { return { declarations: [], error: error instanceof Error ? error.message : String(error) }; }
 }

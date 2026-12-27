@@ -31,7 +31,16 @@ export interface AssertionDeclaration {
   /** Exact native Choco/Alloy diagnostic label, including multiline syntax. */
   readonly nativeLabel: string;
 }
+export type ObjectiveProjection =
+  | { readonly kind: "constant"; readonly type: "int" | "decimal"; readonly text: string }
+  | { readonly kind: "name"; readonly uid: string }
+  | { readonly kind: "root" | "empty" }
+  | { readonly kind: "join"; readonly left: ObjectiveProjection; readonly uid: string }
+  | { readonly kind: "reference" | "parent" | "cardinality" | "sum"; readonly argument: ObjectiveProjection }
+  | { readonly kind: "union" | "add"; readonly arguments: readonly ObjectiveProjection[] }
+  | { readonly kind: "unavailable"; readonly reason: string };
 export interface ObjectiveDeclaration {
+  readonly projection?: ObjectiveProjection;
   readonly index: number;
   readonly direction: "min" | "max";
   readonly source: string;
