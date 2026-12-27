@@ -226,3 +226,9 @@ dialog p { line-height:1.7; }
 .assertions-table thead th { position:sticky; top:0; background:#f4f7f9; }
 .assertions-table pre { margin:0 0 5px; white-space:pre-wrap; overflow-wrap:anywhere; font-weight:400; font-size:12px; }
 .assertions-table button { padding:3px 6px; margin:0 4px 3px 0; font-size:11px; max-width:100%; text-align:left; }
+
+.model-report-context,.model-report-note { margin:0; padding:5px 9px; font-size:12px; border-bottom:1px solid #e1e8ed; }
+.model-report-note { color:#526b7b; }
+.results .model-report-text,.results .model-report-errors { margin:0; padding:10px; white-space:pre; font-size:12px; }
+.model-report-errors { color:#9f3039; border-top:1px solid #e1e8ed; }
+.model-report-choice { max-width:280px; }

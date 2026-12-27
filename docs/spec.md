@@ -606,3 +606,22 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+
+### Inspect the loaded Clafer Model without advancing search
+`req~runtime-model~1`
+
+Expose the existing Clafer Model operation for a loaded Alloy IDE session, including native Auto when it resolves to Alloy. Availability follows the resolved backend, not a guessed property of the source or the currently selected future backend. Reject this operation for Choco, Z3 and other tools. Execute the native runtime command against the captured session; do not substitute a compiler export or reconstruct scopes and unsat markings in the browser.
+
+Keep the exact native report in Output and a retained read-only analysis view, associated with its source, backend, bounds and bounds revision. Preserve native imported file headings, local line numbers, scope annotations, integer range and unsat markings. Absence of unsat markings does not prove feasibility or exhaustiveness of the explanation. A report is complete only with the native header and successful command completion; errors, unrecognized or interrupted output retain their captured text with an explicit incomplete outcome. Downloads preserve the selected captured stdout/stderr without HTML interpretation. The view remains separate from authored source and compiler representations.
+
+Inspection does not enumerate, change bounds, replace the active trace/Fork target, update assertion feasibility or discard retained results. Preserve serialized ownership, replay and Quit/Kill behavior. Keep successive reports selectable after bounds/source edits or session closure; newer work cannot relabel an older report. A command started in Draft or Reference remains bound to that loaded session after navigation. Large reports scroll within their analysis pane; source and Output remain visible and their geometry does not shift.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+Sources: [legacy Clafer Model operation](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json), [pinned native report and unsat mapping](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloyBackend.java), [native core inspection](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloySession.java).

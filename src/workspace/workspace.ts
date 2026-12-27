@@ -443,7 +443,7 @@ export class Workspace {
     let sequence = run.output.at(-1)?.sequence ?? -1;
     let identity = run.identity ?? generation.identity;
     let closure = old.closure;
-    const records = [...old.records], checks = [...(old.checks ?? [])], output: RawOutput[] = [];
+    const records = [...old.records], checks = [...(old.checks ?? [])], modelReports = [...(old.modelReports ?? [])], output: RawOutput[] = [];
     for (const [index, event] of poll.events.entries()) {
       if (event.cursor !== old.cursor + index + 1 || ("generationId" in event && event.generationId !== generation.id)) return false;
       if (event.kind === "generation" && (event.cursor !== 1 || event.generation.id !== generation.id || JSON.stringify(event.source) !== JSON.stringify(source))) return false;
@@ -462,6 +462,8 @@ export class Workspace {
         sequence = event.output.sequence; output.push(event.output);
       }
       if (event.kind === "reload" && (event.reload.fromSessionId !== run.operation.reloadFrom || event.reload.status !== poll.snapshot.reload?.status)) return false;
+      // [impl->req~runtime-model~1]
+      if (event.kind === "model-report") modelReports.push(event.report);
       // [impl->req~assertion-checks~1]
       if (event.kind === "assertions") {
         const start = records.length;
@@ -479,7 +481,7 @@ export class Workspace {
     run.identity = identity ? Object.freeze({ ...identity }) : null;
     run.output.push(...freezeDeep(structuredClone(output)));
     run.session = freezeDeep(structuredClone({ ...old, snapshot: poll.snapshot, cursor: poll.cursor,
-      generationId: generation.id, closure, records, checks }));
+      generationId: generation.id, closure, records, checks, modelReports }));
     if (!poll.more && poll.snapshot.reload?.status === "committed" && pending.doc.lanes.reload === ticket.operationId && pending.doc.lanes.session === run.operation.reloadFrom) {
       pending.doc.lanes.session = ticket.operationId; delete pending.doc.lanes.reload; pending.doc.epoch++;
     }
