@@ -56,7 +56,7 @@ export function solverArguments(entry: string, root: string, settings: SolverSet
   if (importBase) args.push("--import-base", importBase);
   if (settings.tool === "optimize") args.push("--moo");
   const values: readonly [string, number | undefined, number][] = [
-    ["scope", settings.scope, 1], ["maxint", settings.maxInt, 0],
+    ["scope", settings.scope, settings.backend === "z3" ? 0 : 1], ["maxint", settings.maxInt, 0],
     ["minint", settings.minInt, -2147483648],
     ["tl", settings.tool === "configure" && settings.backend !== "choco" ? 1 : settings.traceLength, 1],
   ];
@@ -75,5 +75,16 @@ export function solverArguments(entry: string, root: string, settings: SolverSet
     if (settings.backend !== "z3") throw new TypeError("Solver timeouts require explicit Z3; use the process deadline for any backend");
     integer(name, value, 1); args.push(`--${name}`, String(value));
   }
+  return args;
+}
+
+// [impl->req~session-source~1]
+export function replArguments(entry: string, root: string, settings: SolverSettings): string[] {
+  if (settings.tool === "optimize") throw new TypeError("Interactive optimization requires its complete-front controller");
+  const args = solverArguments(entry, root, settings);
+  // The UI batch size remains a request setting; the REPL enumerates one command at a time.
+  const limit = args.indexOf("-n");
+  args.splice(limit, 2);
+  args.push("--repl");
   return args;
 }

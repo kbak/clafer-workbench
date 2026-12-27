@@ -335,3 +335,35 @@ Covers:
 - `intent~human-workspace~1`
 
 Needs: dsn, impl, utest
+
+## Persistent native sessions
+
+### Preserve native REPL command boundaries and process lifetime
+`req~session-process~1`
+
+A persistent session runs one unchanged pinned native REPL. Startup includes its initial solution search; a command completes only when the REPL asks for its next input or the process closes. Output that resembles a prompt or protocol message must not acknowledge a command. Preserve stdout/stderr and split UTF-8 text, with ordered output events attributed to the command boundary. A ready reply means the native command finished, not that it succeeded or that an echoed setting took effect. Native semantic errors and effective settings require separate interpretation.
+
+Accept at most one bounded, single-line command while ready. Reject commands during startup, another command, termination or closure. Graceful Quit is the native `q` command and retains the actual process exit; forced Kill, cancellation, per-command deadline, lifetime output limit, startup failure and framing failure remain distinct. Idle time between commands does not consume a command deadline. Termination waits for process closure, preserves output already received, and stops the Linux process group; subscriber failures also terminate the session. Cross-stream ordering records host receipt, not an internal native write-order guarantee.
+
+This requirement covers the native process boundary, not the HTTP session ownership, reconnect, scope controls, reload or browser workflow obligations in `req~lifecycle~1` and `req~capabilities~1`.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Bind persistent native sessions to captured source
+`req~session-source~1`
+
+Start IDE and Configurator sessions through the verified native toolchain over immutable source/settings snapshots and the same captured import mechanism as compilation and finite runs. Reuse a supplied compilation closure only when its source and import identities match. Changes to caller-owned source, settings or capture objects after submission must not affect the loaded session. Each command reply and output event retains the session's original run/document/revision identity; a ready reply does not acquire later editor text.
+
+The native REPL generates its first solution at startup and further solutions per command; the configured UI batch size must not cap the process lifetime. Preserve backend selection, scope inference and Configurator's length-1 temporal setting. Explicit Z3 accepts a zero default scope; Choco, Alloy and unresolved Auto require a positive startup scope. Requested settings are not evidence that effective per-declaration bounds changed. Optimization's complete-front controller remains a separate workflow.
+
+Retain the staged source and imports while the process is alive, including for native scope/reload commands. Remove its workspace only after actual process closure, and report cleanup failures alongside the actual exit and output. Failed or interrupted import capture creates no solver session and preserves its actual diagnostics/outcome. Native startup failures retain their output and source identity. This internal API does not expose arbitrary REPL commands over HTTP; typed actions, ownership, reload to a new revision and reconnect remain in #7.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+Sources: [native REPL startup and input loop](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/frontend/src/main/java/org/clafer/ig/Repl.java), [Choco scope/reload commands](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/REPL.java), [Alloy scope and integer behavior](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloyBackend.java), [Z3 runtime scope overrides](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/ScopedRepl.java).

@@ -15,4 +15,4 @@ The [parity decisions](https://github.com/kbak/clafer-workbench/issues/1) and [t
 
 Prepare the pinned external toolchain as described in [Contributing](CONTRIBUTING.md), then run `npm ci`, `npm run build` and `npm start` with `CLAFER_TOOLCHAIN_ROOT` set. Open the loopback address printed by the service. `WORKBENCH_PORT` selects a different port.
 
-Compile creates the selected compiler representation. Run/Generate batch/Optimize batch request the displayed finite limit; a limited batch does not establish exhaustion or a complete Pareto front. Source edits retain old results with their original revision. The service is for trusted local modeling; public hosting and execution isolation are part of the deployment ticket.
+Compile prepares the native representations from one captured source/import closure. Run/Generate batch/Optimize batch request the displayed finite limit; a limited batch does not establish exhaustion or a complete Pareto front. Source edits retain old results with their original revision. The service is for trusted local modeling; public hosting and execution isolation are part of the deployment ticket.

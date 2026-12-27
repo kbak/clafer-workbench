@@ -3,12 +3,13 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, access } from "node:fs/promise
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
-import type { LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../src/toolchain/contract.ts";
-import { compilerArguments, solverArguments } from "../src/toolchain/commands.ts";
+import type { LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, ProcessResult } from "../src/toolchain/contract.ts";
+import { compilerArguments, solverArguments, replArguments } from "../src/toolchain/commands.ts";
 import { observedBackend, readSolutions, solveOutcome } from "../src/toolchain/protocol.ts";
 import { captureImports, stagedSource, originalDiagnostics, importArguments } from "./imports.ts";
 import { collectCompilation, clearCompilerMetadata } from "./compiler.ts";
 import { runProcess } from "./process.ts";
+import { NativeSession } from "./native-session.ts";
 
 export interface ToolchainInstallation {
   readonly sourceRoot: string;
@@ -50,7 +51,7 @@ function snapshot(source: SourceDocument): { identity: RunIdentity; source: Sour
     sourceDigest: digest, toolchainRevision: TOOLCHAIN.revision }), source: Object.freeze({ ...source, files }) };
 }
 
-async function withWorkspace<T>(source: SourceDocument, action: (entry: string, root: string) => Promise<T>): Promise<T> {
+async function createWorkspace(source: SourceDocument): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), "clafer-run-"));
   try {
     for (const [name, text] of Object.entries(source.files)) {
@@ -58,8 +59,14 @@ async function withWorkspace<T>(source: SourceDocument, action: (entry: string, 
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, text, { flag: "wx" });
     }
-    return await action(path.join(root, source.entry), root);
-  } finally { await rm(root, { recursive: true, force: true }); }
+    return root;
+  } catch (error) { await rm(root, { recursive: true, force: true }); throw error; }
+}
+
+async function withWorkspace<T>(source: SourceDocument, action: (entry: string, root: string) => Promise<T>): Promise<T> {
+  const root = await createWorkspace(source);
+  try { return await action(path.join(root, source.entry), root); }
+  finally { await rm(root, { recursive: true, force: true }); }
 }
 
 export function installationFromRoot(root: string): ToolchainInstallation {
@@ -163,6 +170,33 @@ export class ClaferToolchain {
         : outputs[0]?.artifact == null ? "failed" : outputs.length === 7 && outputs.every(o => o.artifact !== null) ? "complete" : "partial";
       return { identity: captured.identity, requested, closure: imports.closure, imports: imports.process, outputs, status };
     });
+  }
+
+  // [impl->req~session-source~1]
+  async openSession(source: SourceDocument, settings: SolverSettings, options: RunOptions = {}): Promise<{
+    identity: RunIdentity; requested: Readonly<SolverSettings>; imports: ProcessResult; session: NativeSession | null;
+  }> {
+    options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
+    const captured = snapshot(source), requested = Object.freeze({ ...settings });
+    replArguments(source.entry, ".", requested);
+    await this.verifyInstallation();
+    const root = await createWorkspace(captured.source);
+    const cleanup = () => rm(root, { recursive: true, force: true });
+    let sequence = 0;
+    const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
+    try {
+      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
+      if (!imports.closure) {
+        await cleanup();
+        return { identity: captured.identity, requested, imports: imports.process, session: null };
+      }
+      const classes = path.resolve(import.meta.dirname, "../dist/native");
+      const session = new NativeSession(this.installation.java ?? "java", ["--enable-native-access=ALL-UNNAMED", "-cp",
+        [classes, this.installation.solverJar].join(path.delimiter), "org.clafer.workbench.WorkbenchRepl",
+        ...replArguments(imports.closure.entry, imports.directory, requested)],
+      { ...captured, requested, closure: imports.closure }, { ...options, cwd: imports.directory, onOutput }, cleanup);
+      return { identity: captured.identity, requested, imports: imports.process, session };
+    } catch (error) { await cleanup(); throw error; }
   }
 
   // [impl->req~native-source-identity~1]
