@@ -18,7 +18,7 @@ after(async () => { await browser?.close(); await service?.close(); });
 async function pageFor(t: { after: (fn: () => Promise<void>) => void }, viewport = { width: 1440, height: 900 }): Promise<{ page: Page; context: BrowserContext }> {
   const context = await browser.newContext({ viewport });
   const errors: string[] = [];
-  await context.addInitScript(() => localStorage.setItem("clafer.welcome", "off"));
+  await context.addInitScript(() => { if (window === window.top) localStorage.setItem("clafer.welcome", "off"); });
   const page = await context.newPage(); page.on("pageerror", error => errors.push(error.message));
   t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
   await page.goto(service.origin); await page.locator(".ace_text-input").waitFor({ state: "attached" });
@@ -191,4 +191,63 @@ test("welcome preference persists without storing model or running session state
   assert.equal(await page.locator("#overlay").isVisible(), false);
   await page.locator("#help").click(); assert.equal(await page.locator("#welcome-preference").isChecked(), false);
   assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["clafer.welcome"]);
+});
+
+// [utest->req~compiler-artifacts~1]
+test("compiler views render native HTML/graphs, retain separate formats, and download exact metadata", async t => {
+  const { page } = await pageFor(t);
+  const model = "// visible comment <script>window.compromised = true</script>\nMachine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\n";
+  await open(page, model);
+  await page.locator("#format").selectOption("core"); await page.locator("#compile").click(); await waitStatus(page, /Compilation complete/);
+  assert.match(await page.locator(".artifact-content pre").innerText(), /--core/);
+  assert.match(await page.locator(".artifact-content pre").innerText(), /Test.cfr/);
+  await page.locator("#artifact").selectOption({ label: "Core model scopes" });
+  const metadata = await page.locator(".artifact-content pre").innerText();
+  const downloading = page.waitForEvent("download"); await page.locator("#download-artifact").click();
+  const downloaded = await downloading; assert.equal(downloaded.suggestedFilename(), "Test.core.cfr-scope");
+  assert.equal(await readFile((await downloaded.path())!, "utf8"), metadata);
+  await page.locator("#format").selectOption("clafer");
+  assert.match(await page.locator("#results").innerText(), /Choose a format and Compile/);
+  await page.locator("#compile").click(); await waitStatus(page, /Compilation complete/);
+  assert.match(await page.locator(".artifact-content pre").innerText(), /initial/);
+  await page.locator("#format").selectOption("core");
+  assert.match(await page.locator(".artifact-content pre").innerText(), /--core/);
+  await page.locator("#format").selectOption("html"); await page.locator("#compile").click(); await waitStatus(page, /Compilation complete/);
+  await page.frameLocator(".artifact-preview").locator("body").waitFor();
+  assert.match(await page.frameLocator(".artifact-preview").locator("body").innerText(), /visible comment/);
+  assert.equal(await page.locator(".artifact-preview").getAttribute("sandbox"), "");
+  assert.equal(await page.evaluate(() => (window as any).compromised), undefined);
+  await anchors(page);
+  await page.locator("#artifact-view").click(); assert.match(await page.locator(".artifact-content pre").innerText(), /<!DOCTYPE html>/);
+  await page.locator("#format").selectOption("graph"); await page.locator("#compile").click(); await waitStatus(page, /Compilation complete/);
+  await page.frameLocator(".artifact-preview").locator("svg").waitFor();
+  assert.match(await page.frameLocator(".artifact-preview").locator("svg").textContent() ?? "", /Machine/);
+  const dotDownload = page.waitForEvent("download"); await page.locator("#download-artifact").click();
+  const dot = await dotDownload; assert.equal(dot.suggestedFilename(), "Test.dot");
+  assert.match(await readFile((await dot.path())!, "utf8"), /digraph/);
+  assert.equal(await source(page), model); await anchors(page);
+});
+
+// [utest->req~compiler-diagnostics~1]
+// [utest->req~compiler-artifacts~1]
+test("diagnostics navigate only their captured revision while valid artifacts remain inspectable", async t => {
+  const { page } = await pageFor(t);
+  await page.locator("#compile").click(); await waitStatus(page, /Compilation complete/);
+  const good = await page.locator(".artifact-content pre").innerText();
+  await edit(page, "Device\n  [ missing ]\n");
+  await page.locator("#compile").click(); await waitStatus(page, /Compilation failed/);
+  assert.equal(await page.locator(".artifact-content pre").innerText(), good);
+  const before = await boxes(page);
+  await page.locator("#problems").click(); assert.deepEqual(await boxes(page), before);
+  await page.getByRole("button", { name: "Device.cfr:2:5", exact: true }).click();
+  assert.equal(await page.evaluate(() => (window as any).ace.edit("editor").getCursorPosition().row), 1);
+  assert.equal(await page.evaluate(() => (window as any).ace.edit("editor").getCursorPosition().column), 4);
+  await edit(page, "Device\n  fixed ?\n"); await page.locator("#problems").click();
+  await page.getByRole("button", { name: "Device.cfr:2:5", exact: true }).click();
+  assert.match(await page.locator("#overlay-title").innerText(), /Captured source/);
+  assert.match(await page.locator(".diagnostic-line").innerText(), /missing/);
+  assert.equal(await source(page), "Device\n  fixed ?\n");
+  assert.equal(await page.evaluate(() => (window as any).ace.edit("editor").session.getAnnotations().length), 0);
+  await anchors(page);
+  await page.keyboard.press("Escape"); assert.equal(await page.evaluate(() => document.activeElement?.id), "problems");
 });

@@ -14,7 +14,7 @@ const identity = (operation: Operation, runId = "native-run"): RunIdentity => ({
 const result = (operation: Operation, runId = "native-run"): OperationResult => {
   const process = { end: "exited" as const, code: 0, signal: null, stdout: "raw", stderr: "" };
   return operation.kind === "compile"
-    ? { kind: "compile", value: { identity: identity(operation, runId), format: operation.format, artifact: "compiler output", process } }
+    ? { kind: "compile", value: { identity: identity(operation, runId), format: operation.format, artifact: "compiler output", requested: operation.compiler, artifacts: [], diagnostics: [], process } }
     : { kind: "solve", value: { identity: identity(operation, runId), requested: operation.settings,
       observedBackend: "choco", records: [{ kind: "instance", json: '{"elements":[]}' }], outcome: { kind: "limited", count: 1 }, process } };
 };
@@ -312,7 +312,7 @@ test("dispatch is single-use, session-bound and reports a mismatched response as
   const client: AnalysisClient = {
     compile: async () => {
       calls++;
-      return { identity: { ...identity(op), revision: 100 }, format: "json", artifact: "wrong model",
+      return { identity: { ...identity(op), revision: 100 }, format: "json", artifact: "wrong model", requested: {}, artifacts: [], diagnostics: [],
         process: { end: "exited", code: 0, signal: null, stdout: "wrong model", stderr: "" } };
     },
     solve: async () => { throw new Error("Unexpected solve"); },
@@ -361,4 +361,16 @@ test("asynchronous file loading keeps its original destination and rejects inter
   const cancelled = w.prepareOpen(destination);
   w.cancelLoad(cancelled);
   assert.equal(w.proposeLoaded(cancelled, source("Cancelled\n")), null);
+});
+
+// [utest->req~compiler-artifacts~1]
+test("a compilation cannot accept a response with a different requested inference strategy", () => {
+  const w = new Workspace();
+  w.setSettings({ ...w.document()!.settings, scopeStrategy: "none" });
+  const op = w.begin("compile", "core");
+  const result = { kind: "compile" as const, value: { identity: identity(op), format: op.format,
+    requested: { scopeStrategy: "simple" as const }, artifacts: [], diagnostics: [], artifact: "wrong inference",
+    process: { end: "exited" as const, code: 0, signal: null, stdout: "", stderr: "" } } };
+  assert.equal(w.complete(op.ticket, result), false);
+  assert.equal(w.document()!.runs[0]!.result, null);
 });

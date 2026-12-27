@@ -3,9 +3,10 @@ import { mkdtemp, mkdir, writeFile, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
-import type { CompileResult, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../src/toolchain/contract.ts";
+import type { CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../src/toolchain/contract.ts";
 import { compilerArguments, solverArguments } from "../src/toolchain/commands.ts";
 import { observedBackend, readSolutions, solveOutcome } from "../src/toolchain/protocol.ts";
+import { collectCompilation } from "./compiler.ts";
 import { runProcess } from "./process.ts";
 
 export interface ToolchainInstallation {
@@ -16,6 +17,7 @@ export interface ToolchainInstallation {
 }
 
 export interface RunOptions {
+  readonly compiler?: CompilerOptions;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
   readonly maxOutputBytes?: number;
@@ -97,12 +99,16 @@ export class ClaferToolchain {
   // [impl->req~native-source-identity~1]
   async compile(source: SourceDocument, format: CompilerFormat = "json", options: RunOptions = {}): Promise<CompileResult> {
     const captured = snapshot(source);
+    const requested = Object.freeze({ ...options.compiler });
+    compilerArguments(source.entry, ".", format, source.importBase, requested);
     await this.verifyInstallation();
-    const process = await withWorkspace(captured.source, (entry, root) => runProcess(this.installation.java ?? "java",
-      ["-jar", this.installation.compilerJar, ...compilerArguments(entry, root, format, captured.source.importBase)],
-      { ...options, cwd: root, onOutput: event => options.onOutput?.({ ...event, identity: captured.identity }) }));
-    return { identity: captured.identity, format, process,
-      artifact: process.end === "exited" && process.code === 0 ? process.stdout : null };
+    return withWorkspace(captured.source, async (_entry, root) => {
+      const process = await runProcess(this.installation.java ?? "java",
+        ["-jar", this.installation.compilerJar, ...compilerArguments(captured.source.entry, root, format, captured.source.importBase, requested)],
+        { ...options, cwd: root, onOutput: event => options.onOutput?.({ ...event, identity: captured.identity }) });
+      return { identity: captured.identity, format, requested, process,
+        ...await collectCompilation(captured.source, format, process, root, options.signal) };
+    });
   }
 
   // [impl->req~native-source-identity~1]

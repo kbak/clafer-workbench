@@ -278,3 +278,31 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+## Compiler representations and diagnostics
+
+These requirements refine the compiler portion of `req~ide~1`, `req~capabilities~1` and `req~documents~1`. The current per-format actions are an intermediate implementation. Issue #6 still owns one Compile populating the full representation set, diagnostic HTML on failure, import-bundle authoring and a captured URL import closure. This slice does not establish full compiler-workflow parity or persistent solver reload.
+
+### Preserve native compiler artifacts and options
+`req~compiler-artifacts~1`
+
+Compile the captured document independently from solving. Retain distinct Rich Explicit Clafer, Core Explicit Clafer with provenance, Alloy with unused abstract declarations, JSON IR, self-contained HTML with comments, and native model/CVL graphs. Capture requested scope inference with the operation and pass it to the compiler; native source OPTIONS retain their documented effect. When source options cause core lowering of a Rich request, label the resulting artifact as Core.
+
+Retain the exact primary text and available native UID maps, scope sidecars and Alloy mappings with the same compilation. Offer each artifact for inspection and download with its native extension. Scope metadata describes the compiler, not an acknowledgement of a running solver's bounds. HTML and SVG previews are isolated from the workspace; raw HTML/DOT remains downloadable. A missing or failed graph renderer preserves the DOT and reports that preview failure. Select previously generated representations without recompiling or relabeling their source revision. Failed compilation leaves earlier successful artifacts and solver results available.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Link compiler diagnostics to their captured source
+`req~compiler-diagnostics~1`
+
+Present native parse/resolver locations with their file, line and column beside the visible raw output. Current-entry diagnostics may navigate and annotate the editor only while its document identity and revision match the run. Older revisions and supplied companion files open a read-only captured source with the reported line highlighted. Do not fetch a changed remote file and present it as the source used by a completed run; identify uncaptured imports explicitly. Unrecognized diagnostic formats remain available in raw output without invented source locations. Problem details must not resize the workspace or hide source/output.
+
+Covers:
+- `intent~trusted-analysis~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest

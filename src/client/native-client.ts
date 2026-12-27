@@ -10,7 +10,7 @@ export class NativeClient implements AnalysisClient {
     this.origin = origin; this.sessionId = sessionId; this.changed = changed;
   }
   compile(source: SourceDocument, format: CompilerFormat, options: ClientOptions): Promise<CompileResult> {
-    return this.request("compile", { source, format }, options) as Promise<CompileResult>;
+    return this.request("compile", { source, format, compiler: options.compiler }, options) as Promise<CompileResult>;
   }
   solve(source: SourceDocument, settings: SolverSettings, options: ClientOptions): Promise<SolveResult> {
     return this.request("solve", { source, settings }, options) as Promise<SolveResult>;
