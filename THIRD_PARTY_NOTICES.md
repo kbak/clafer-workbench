@@ -2,7 +2,9 @@
 
 `src/editor/clafer-mode.js` adapts the Clafer Ace mode from [ClaferUI](https://github.com/gsdlab/ClaferUI/blob/6fc235772e6e67fe1683b24cbbeb7ce5fa3c345d/Client/ace-modes/mode-clafer.js), including its indentation folding derived from Ace coffee folding. The mode is retained to preserve the existing web tools’ syntax and folding behavior.
 
-ClaferUI permission notice:
+`examples/ide/`, `examples/configure/`, and `examples/optimize/` carry the pinned example models and PT1 saved datasets from [ClaferIDE](https://github.com/gsdlab/ClaferIDE/tree/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Examples), [ClaferConfigurator](https://github.com/gsdlab/ClaferConfigurator/tree/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Examples), and [ClaferMooVisualizer](https://github.com/gsdlab/ClaferMooVisualizer/tree/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Examples) under the same GSD Lab MIT permission notice below.
+
+ClaferUI / GSD Lab web tools permission notice:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to deal in

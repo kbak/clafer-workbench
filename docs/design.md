@@ -118,10 +118,11 @@ Covers:
 ### Preserve entry points and authoring choices
 `dsn~compatibility~1`
 
-Compatibility route handlers and explicit tool/source handoffs; no mandatory migration of the Wiki CMS. Planned module: src/compat.
+`src/compat/catalogues.ts` and `examples/{ide,configure,optimize}` own the complete tool-specific example catalogues (including gzip-stored PT1 datasets inflated verbatim on demand by `server/examples.ts`), deployment-prefix-aware example URLs and legacy `//# OPTIONS --import=Examples/<file>` directives. `server/toolchain.ts` stages bundled `Examples/` files into run workspaces whenever referenced so copied directives compile natively for the active tool without overwriting user files. `src/compat/routes.ts` and `server/http.ts` resolve optional base paths, legacy tool aliases (`/ClaferIDE`, `/ClaferConfigurator`, `/ClaferMooVisualizer`, `/ide`, `/config`, `/moo`), `/Examples/...` endpoints and incoming `?claferFileURL=` Wiki/bookmark handoffs into the intended tool without overwriting edited drafts. `docs/suite-boundary.md` records the complementary boundary with ClaferWiki, VS Code and CLI/agent workflows.
 
 Covers:
 - `req~compatibility~1`
+- `req~catalogues-routes~1`
 
 ### Maintain intent-to-code links
 `dsn~traceability~1`
