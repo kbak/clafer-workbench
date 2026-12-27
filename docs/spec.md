@@ -888,3 +888,24 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+
+### Render the linked spider chart for selected variants
+`req~spider-chart~1`
+
+Optimize Spider compares all currently selected retained variants from the shared selection across every captured objective in native order, with no three-variant cap. Filtered-out and working-removed selected variants remain plotted and explicitly labelled in the legend and variant picker, matching Compare membership. With no selected variants, show an explicit empty-selection prompt (`Select variants for comparison`) without inventing data; with no captured objectives, show an explicit no-objectives state without fabricating axes.
+
+Use a single common raw scale across all objective axes: lower bound `0` and upper bound `max(10, observedMax)` computed with exact arithmetic across every numeric objective value of the selected variants. Four concentric grid levels carry exact raw interpolated labels (`1/4` through `4/4` of the common maximum) with full values in their titles. Negative objective values clamp to `0` for plotted radial position without reversing minimized objectives, while preserving exact original negative values and an explicit clamped-negative indication in tooltips, status and exact inspection.
+
+Compute exact relative radial positions before screen approximation, with the same relative decimal expansion limit as Bubble and Parallel. Missing, unsupported or unrenderable objective values never plot as `0`: omit their vertices, avoid drawing filled areas or edges across missing axes, report incomplete series explicitly and keep every exact value and diagnostic inspectable. Support one, two, three and more objectives cleanly without degenerate geometry.
+
+Hovering or focusing a variant's polygon, vertex, legend entry or picker shares linked highlighting with Matrix, Compare, Bubble and Parallel, emphasizing the active series and dimming other polygons while keeping controls clickable. Provide a bounded scrollable legend and keyboard controls for selecting matching variants, navigating selected variants, inspecting exact values/provenance and unselecting or clearing selection without resizing Compact Dock. Unchanged updates preserve focused DOM; Source and Output remain visible and stationary.
+
+Sources: [legacy spider chart module](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_spider_chart.js), [legacy radar visualizer](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/visualizers/spiderchart_visualizer.js).
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
