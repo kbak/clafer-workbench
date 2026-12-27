@@ -141,6 +141,7 @@ export class Workspace {
   private selected: Tool = "ide";
   private readonly state: Record<Tool, ToolState>;
   private readonly proposals = new Map<string, PendingOpen>();
+  private readonly loads = new Map<string, { destination: Target; expected: string }>();
   private readonly saves = new Map<string, { capture: SaveCapture; content: SourceContent }>();
 
   // [impl->req~workspace-state~1]
@@ -230,6 +231,24 @@ export class Workspace {
     doc.saved = pending.content;
     doc.epoch++;
     return true;
+  }
+
+  // [impl->req~shell-editor~1]
+  prepareOpen(destination: Target): string {
+    validTarget(destination);
+    for (const [id, load] of this.loads) {
+      if (load.destination.tool === destination.tool && load.destination.slot === destination.slot) this.loads.delete(id);
+    }
+    const id = crypto.randomUUID();
+    this.loads.set(id, { destination: Object.freeze({ ...destination }), expected: this.stamp(destination) });
+    return id;
+  }
+  cancelLoad(id: string): void { this.loads.delete(id); }
+  proposeLoaded(id: string, content: SourceContent): OpenProposal | null {
+    const load = this.loads.get(id);
+    this.loads.delete(id);
+    if (!load || this.stamp(load.destination) !== load.expected) return null;
+    return this.proposeOpen(content, load.destination);
   }
 
   // [impl->req~workspace-handoff~1]

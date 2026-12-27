@@ -338,3 +338,27 @@ test("retain the first native chunk numbered zero, including a whole compiler er
   assert.equal(w.appendOutput(op.ticket, { ...event, sequence: 0 }), false);
   assert.deepEqual(w.document()!.runs[0]!.output, [{ sequence: 0, stream: "stderr", text: event.text }]);
 });
+
+// [utest->req~shell-editor~1]
+test("asynchronous file loading keeps its original destination and rejects intervening edits", () => {
+  const w = new Workspace(source("Original\n"));
+  const destination = { tool: "ide", slot: "reference" } as const;
+  const load = w.prepareOpen(destination);
+  w.selectTool("configure");
+  const proposal = w.proposeLoaded(load, source("Reference\n"));
+  assert.ok(proposal);
+  assert.deepEqual(proposal.destination, destination);
+  assert.equal(w.open(proposal.id), "opened");
+  assert.equal(text(w), "Reference\n");
+  assert.equal(text(w, { tool: "ide", slot: "draft" }), "Original\n");
+  const late = w.prepareOpen(destination);
+  w.editFile("model.cfr", "User edit\n");
+  assert.equal(w.proposeLoaded(late, source("Too late\n")), null);
+  assert.equal(text(w), "User edit\n");
+  const superseded = w.prepareOpen(destination), latest = w.prepareOpen(destination);
+  assert.equal(w.proposeLoaded(superseded, source("Older request\n")), null);
+  assert.ok(w.proposeLoaded(latest, source("Latest request\n")));
+  const cancelled = w.prepareOpen(destination);
+  w.cancelLoad(cancelled);
+  assert.equal(w.proposeLoaded(cancelled, source("Cancelled\n")), null);
+});

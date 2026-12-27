@@ -25,10 +25,14 @@ Covers:
 ### Keep source and raw output visible
 `dsn~layout~1`
 
-Pinned source/output with resizable analysis docks; Problems is an adjunct to raw output. Planned module: src/shell.
+`src/shell` implements the Compact Dock layout, per-document editor/console views and accessible overlays. `src/client` streams native operation events from the loopback service in `server/http.ts`; cancellation preserves the terminal response. Native output is appended without replacing existing nodes. Source/output anchors remain present during pane emphasis and overlays.
 
 Covers:
 - `req~layout~1`
+- `req~shell-layout~1`
+- `req~shell-editor~1`
+- `req~shell-console~1`
+- `req~shell-transport~1`
 
 ### Respect toolchain capabilities and defaults
 `dsn~capabilities~1`

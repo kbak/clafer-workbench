@@ -1,0 +1,117 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, request } from "node:http";
+import path from "node:path";
+import { startService } from "../server/http.ts";
+import { ClaferToolchain, installationFromRoot } from "../server/toolchain.ts";
+import { NativeClient } from "../src/client/native-client.ts";
+import type { AnalysisClient } from "../src/workspace/operations.ts";
+
+// [utest->req~shell-transport~1]
+test("reject foreign origins, malformed bodies and oversized requests before native invocation", async () => {
+  let invoked = false;
+  const reject = async (): Promise<never> => { invoked = true; throw new Error("Unexpected invocation"); };
+  const client: AnalysisClient = { compile: reject, solve: reject };
+  const service = await startService({ client, assets: path.resolve("dist") });
+  try {
+    const headers = { "Content-Type": "application/json", "X-Workbench-Session": crypto.randomUUID() };
+    const post = (body: string, extra = {}) => fetch(`${service.origin}/api/compile`, { method: "POST", headers: { ...headers, ...extra }, body });
+    assert.equal((await post("{}", { Origin: "https://foreign.example" })).status, 403);
+    const foreignHost = await new Promise<number>(resolve => {
+      const req = request(`${service.origin}/api/compile`, { method: "POST", headers: { ...headers, Host: "foreign.example" } }, res => { res.resume(); resolve(res.statusCode!); });
+      req.end("{}");
+    });
+    assert.equal(foreignHost, 403);
+    assert.equal((await post("not JSON")).status, 400);
+    assert.equal((await post(JSON.stringify({ requestId: crypto.randomUUID(), source: {} }))).status, 400);
+    assert.equal((await post("x".repeat(2 * 1024 * 1024 + 1))).status, 413);
+    assert.equal((await post("{}", { "Content-Type": "text/plain" })).status, 415);
+    assert.equal(invoked, false);
+  } finally { await service.close(); }
+});
+
+// [utest->req~shell-transport~1]
+test("a foreign tab cannot cancel a native run and cancellation retains its terminal result", async () => {
+  const root = process.env.CLAFER_TOOLCHAIN_ROOT;
+  if (!root) throw new Error("The pinned native toolchain is required");
+  const service = await startService({ client: new ClaferToolchain(installationFromRoot(root)), assets: path.resolve("dist") });
+  try {
+    const session = crypto.randomUUID(), requestId = crypto.randomUUID();
+    const headers = { "Content-Type": "application/json", "X-Workbench-Session": session };
+    const response = await fetch(`${service.origin}/api/solve`, { method: "POST", headers, body: JSON.stringify({ requestId,
+      source: { documentId: "document", revision: 1, entry: "model.cfr", files: { "model.cfr": "A ?\n" } },
+      settings: { backend: "auto", tool: "ide", limit: 100000 } }) });
+    const reader = response.body!.getReader();
+    let output = new TextDecoder().decode((await reader.read()).value);
+    assert.match(output, /started/);
+    const foreign = await fetch(`${service.origin}/api/cancel`, { method: "POST", headers: { ...headers, "X-Workbench-Session": crypto.randomUUID() }, body: JSON.stringify({ requestId }) });
+    assert.equal(foreign.status, 404);
+    const cancelled = await fetch(`${service.origin}/api/cancel`, { method: "POST", headers, body: JSON.stringify({ requestId }) });
+    assert.equal(cancelled.status, 202);
+    const decoder = new TextDecoder();
+    while (true) { const { value, done } = await reader.read(); output += decoder.decode(value, { stream: !done }); if (done) break; }
+    const events = output.trim().split("\n").map(line => JSON.parse(line));
+    assert.equal(events.at(-1).type, "result");
+    assert.equal(events.at(-1).value.outcome.kind, "cancelled");
+    assert.equal(events.at(-1).value.identity.documentId, "document");
+  } finally { await service.close(); }
+});
+
+// [utest->req~shell-transport~1]
+test("a stream ending without a terminal result is a connection failure", async () => {
+  const server = createServer((_req, res) => { res.writeHead(200, { "Content-Type": "application/x-ndjson" }); res.end(); });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const client = new NativeClient(`http://127.0.0.1:${address.port}`, crypto.randomUUID());
+  try {
+    await assert.rejects(client.compile({ documentId: "document", revision: 0, entry: "model.cfr", files: { "model.cfr": "A\n" } }, "json",
+      { signal: new AbortController().signal, onOutput: () => {} }), /before a complete native result/);
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+});
+
+// [utest->req~shell-transport~1]
+test("concurrency rejection is explicit and disconnected responses abort their exact operations", async () => {
+  const signals: AbortSignal[] = [];
+  const client: AnalysisClient = {
+    compile: async (_source, _format, options) => {
+      signals.push(options.signal);
+      await new Promise<void>(resolve => options.signal.addEventListener("abort", () => resolve(), { once: true }));
+      throw new Error("Disconnected");
+    },
+    solve: async () => { throw new Error("Unexpected solve"); },
+  };
+  const service = await startService({ client, assets: path.resolve("dist") });
+  const responses: Response[] = [];
+  try {
+    const headers = { "Content-Type": "application/json", "X-Workbench-Session": crypto.randomUUID() };
+    const post = () => fetch(`${service.origin}/api/compile`, { method: "POST", headers, body: JSON.stringify({ requestId: crypto.randomUUID(),
+      source: { documentId: "document", revision: 0, entry: "model.cfr", files: { "model.cfr": "A\n" } } }) });
+    for (let i = 0; i < 4; i++) responses.push(await post());
+    const rejected = await post(); assert.equal(rejected.status, 429);
+    assert.match(await rejected.text(), /Four operations/);
+    assert.equal(signals.length, 4);
+    await responses[0]!.body!.cancel();
+    await new Promise<void>(resolve => {
+      if (signals[0]!.aborted) resolve(); else signals[0]!.addEventListener("abort", () => resolve(), { once: true });
+    });
+    assert.equal(signals[0]!.aborted, true);
+    assert.ok(signals.slice(1).every(signal => !signal.aborted));
+  } finally { await Promise.all(responses.slice(1).map(response => response.body!.cancel())); await service.close(); }
+});
+
+// [utest->req~shell-transport~1]
+test("cancellation before submission reaches native execution as a pre-aborted request", async () => {
+  const root = process.env.CLAFER_TOOLCHAIN_ROOT;
+  if (!root) throw new Error("The pinned native toolchain is required");
+  const service = await startService({ client: new ClaferToolchain(installationFromRoot(root)), assets: path.resolve("dist") });
+  try {
+    const client = new NativeClient(service.origin, crypto.randomUUID());
+    const controller = new AbortController(); controller.abort();
+    const result = await client.compile({ documentId: "cancelled", revision: 0, entry: "model.cfr", files: { "model.cfr": "A\n" } }, "json", {
+      signal: controller.signal, onOutput: () => { assert.fail("A pre-aborted native operation cannot emit output"); },
+    });
+    assert.equal(result.process.end, "cancelled");
+    assert.equal(result.artifact, null);
+  } finally { await service.close(); }
+});

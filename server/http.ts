@@ -1,0 +1,118 @@
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import type { AnalysisClient } from "../src/workspace/operations.ts";
+import type { CompilerFormat, SolverSettings, SourceDocument } from "../src/toolchain/contract.ts";
+
+interface Job { controller: AbortController; done: Promise<void> }
+export interface ServiceOptions { readonly client: AnalysisClient; readonly assets: string; readonly port?: number }
+class RequestError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
+}
+async function readRequest(req: IncomingMessage): Promise<Record<string, unknown>> {
+  if (req.headers["content-type"]?.split(";")[0] !== "application/json") throw new RequestError(415, "Expected a JSON request");
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= 2 * 1024 * 1024) chunks.push(chunk);
+  }
+  if (size > 2 * 1024 * 1024) throw new RequestError(413, "The source request exceeds the 2 MiB limit");
+  try {
+    const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
+    return body as Record<string, unknown>;
+  } catch { throw new RequestError(400, "Invalid JSON request"); }
+}
+function sourceFrom(value: unknown): SourceDocument {
+  const source = value as SourceDocument | null;
+  if (!source || typeof source.documentId !== "string" || !source.documentId ||
+    !Number.isSafeInteger(source.revision) || source.revision < 0 || typeof source.entry !== "string" ||
+    !source.files || typeof source.files !== "object" || Array.isArray(source.files) ||
+    Object.values(source.files).some(text => typeof text !== "string") ||
+    (source.importBase !== undefined && typeof source.importBase !== "string")) throw new RequestError(400, "Invalid source snapshot");
+  return source;
+}
+function identifier(value: unknown): string {
+  if (typeof value !== "string" || !/^[\da-f-]{36}$/.test(value)) throw new RequestError(400, "Invalid operation identity");
+  return value;
+}
+function sendError(res: ServerResponse, status: number, message: string): void {
+  if (res.destroyed) return;
+  if (res.headersSent) { res.end(`${JSON.stringify({ type: "error", message })}\n`); return; }
+  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  res.end(JSON.stringify({ error: message }));
+}
+
+// [impl->req~shell-transport~1]
+export async function startService(options: ServiceOptions) {
+  const jobs = new Map<string, Job>();
+  const server = createServer((req, res) => { void handle(req, res).catch(error =>
+    sendError(res, error instanceof RequestError ? error.status : 500, error instanceof Error ? error.message : "Request failed")); });
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(options.port ?? 0, "127.0.0.1", resolve); });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("No loopback address was allocated");
+  const authority = `127.0.0.1:${address.port}`, origin = `http://${authority}`;
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (req.headers.host !== authority || (req.headers.origin !== undefined && req.headers.origin !== origin)) {
+      throw new RequestError(403, "This local workbench accepts only its own origin");
+    }
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    const route = new URL(req.url ?? "/", origin).pathname;
+    if (req.method === "GET") {
+      const files: Record<string, readonly [string, string]> = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"],
+        "/assets/main.js": ["main.js", "text/javascript"], "/assets/main.css": ["main.css", "text/css"], "/THIRD_PARTY_NOTICES.txt": ["THIRD_PARTY_NOTICES.txt", "text/plain"] };
+      const asset = files[route];
+      if (!asset) throw new RequestError(404, "Not found");
+      const data = await readFile(path.join(options.assets, asset[0]));
+      res.writeHead(200, { "Content-Type": `${asset[1]}; charset=utf-8`, "Cache-Control": "no-store" }); res.end(data); return;
+    }
+    if (req.method !== "POST") throw new RequestError(405, "Method not allowed");
+    if (!["/api/compile", "/api/solve", "/api/cancel"].includes(route)) throw new RequestError(404, "Not found");
+    const session = identifier(req.headers["x-workbench-session"]), body = await readRequest(req);
+    const requestId = identifier(body.requestId), key = `${session}:${requestId}`;
+    if (route === "/api/cancel") {
+      const job = jobs.get(key);
+      if (!job) throw new RequestError(404, "No active operation for this session");
+      job.controller.abort(); res.writeHead(202); res.end(); return;
+    }
+    if (jobs.has(key)) throw new RequestError(409, "Operation is already active");
+    if (jobs.size >= 4) throw new RequestError(429, "Four operations are already active; wait or cancel one");
+    const source = sourceFrom(body.source);
+    const format = body.format ?? "json";
+    if (route === "/api/compile" && !["json", "alloy", "html", "clafer", "graph", "cvlgraph"].includes(String(format))) throw new RequestError(400, "Unsupported compiler format");
+    const settings = body.settings as SolverSettings | undefined;
+    if (route === "/api/solve" && (!settings || typeof settings !== "object" || Array.isArray(settings))) throw new RequestError(400, "Solver settings are required");
+    if (body.cancelRequested !== undefined && typeof body.cancelRequested !== "boolean") throw new RequestError(400, "Invalid cancellation state");
+    const controller = new AbortController();
+    if (body.cancelRequested) controller.abort();
+    res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
+    const emit = (event: unknown) => { if (!res.destroyed) res.write(`${JSON.stringify(event)}\n`); };
+    let resolveDone!: () => void;
+    const done = new Promise<void>(resolve => { resolveDone = resolve; });
+    jobs.set(key, { controller, done });
+    const disconnect = () => { if (!res.writableEnded) controller.abort(); };
+    res.on("close", disconnect);
+    emit({ type: "started", requestId });
+    try {
+      const runOptions = { signal: controller.signal, onOutput: (event: unknown) => emit({ type: "output", event }) };
+      const value = route === "/api/compile"
+        ? await options.client.compile(source, format as CompilerFormat, runOptions)
+        : await options.client.solve(source, settings!, runOptions);
+      emit({ type: "result", kind: route === "/api/compile" ? "compile" : "solve", value });
+      res.end();
+    } catch (error) { sendError(res, 400, error instanceof Error ? error.message : "Native operation failed"); }
+    finally { jobs.delete(key); res.off("close", disconnect); resolveDone(); }
+  }
+  return { origin, server, async close() {
+    const running = [...jobs.values()];
+    running.forEach(job => job.controller.abort());
+    await Promise.allSettled(running.map(job => job.done));
+    await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); server.closeIdleConnections(); });
+  } };
+}

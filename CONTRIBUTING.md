@@ -8,7 +8,7 @@ Read the affected requirements in `docs/spec.md`, their design mapping and the r
 
 Use Node 24.12+ (24.x), a full Java 21 JDK and Maven. Set `CLAFER_TOOLCHAIN_ROOT` to an absolute directory outside this repository, then run `npm run toolchain:prepare`. This builds the exact source revision pinned in `src/toolchain/contract.ts`. An existing checkout must match the pin and be clean. Set `MAVEN_EXECUTABLE` if Maven is not on PATH. The runtime assumes its prepared jars remain unchanged for the adapter instance's lifetime.
 
-Run `npm ci` and `npm test`. Tests include actual compiler and Choco/Alloy/Z3 invocations; a missing toolchain fails rather than skipping them. `npm run test:unit` supports focused adapter development. There is no browser mock in the suite.
+Run `npm ci` and `npm test`. Tests include actual compiler and Choco/Alloy/Z3 invocations; a missing toolchain fails rather than skipping them. `npm run test:unit` supports focused adapter development. Run `npm run browser:install` once to prepare Chromium. The full suite builds the shell and exercises real browser workflows against the pinned native toolchain; it does not replay recorded solver fixtures. The HTTP boundary also checks request isolation, cancellation and explicit limits.
 
 ## IntentBond
 
@@ -17,3 +17,9 @@ Install `requirements-dev.txt` into a Python environment outside the checkout, t
 The first implementation PR proposes `.intentbond/scope.json` with the real native test command. Its CI compares against the accepted requirements baseline using that explicitly proposed policy; a passing run does not adopt the policy. Review adoption with the PR. After adoption, capture the target baseline before edits and run `ib check` against it, keeping `CLAFER_TOOLCHAIN_ROOT` set. The baseline owns checking scope; candidate policy changes cannot approve themselves.
 
 IntentBond runs the native suite in a clean source snapshot. Keep detailed results outside the checkout and review semantic changes separately from automation. A pending semantic review is not approval.
+
+## Browser shell
+
+`npm run build` bundles the editor and shell into `dist`; generated assets are ignored. `npm start` serves the build and native operations on loopback. Rebuild after frontend edits. Keep model/output text out of HTML interpolation; compiler HTML is shown as source until its dedicated representation view is implemented. The Clafer editor mode retains the existing upstream syntax/folding rules and its attribution in `THIRD_PARTY_NOTICES.md`.
+
+The initial browser result view is exact native text with explicit pagination. Persistent REPL commands, typed instance/matrix views, assertion presentation and charts remain with their sequenced tickets. Browser checks prove the connected shell workflows, not full suite parity.
