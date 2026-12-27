@@ -1,0 +1,369 @@
+import { defaults, solverArguments } from "../toolchain/commands.ts";
+import { TOOLCHAIN } from "../toolchain/contract.ts";
+import type { CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, Tool, CompileResult } from "../toolchain/contract.ts";
+
+export type Slot = "draft" | "reference";
+export type Target = Readonly<{ tool: Tool; slot: Slot }>;
+export interface SourceContent {
+  readonly title: string;
+  readonly entry: string;
+  readonly files: Readonly<Record<string, string>>;
+  readonly importBase?: string;
+}
+export interface EditorView {
+  readonly anchor: number;
+  readonly head: number;
+  readonly scrollTop: number;
+  readonly scrollLeft: number;
+}
+export type OperationResult =
+  | { readonly kind: "compile"; readonly value: CompileResult }
+  | { readonly kind: "solve"; readonly value: SolveResult };
+export type OperationKind = OperationResult["kind"];
+export interface OperationTicket extends Target {
+  readonly sessionId: string;
+  readonly operationId: string;
+  readonly documentId: string;
+  readonly revision: number;
+}
+export interface Operation {
+  readonly ticket: OperationTicket;
+  readonly kind: OperationKind;
+  readonly source: SourceDocument;
+  readonly settings: SolverSettings;
+  readonly format: CompilerFormat;
+  readonly signal: AbortSignal;
+}
+export interface RunView {
+  readonly ticket: OperationTicket;
+  readonly kind: OperationKind;
+  readonly source: SourceDocument;
+  readonly settings: SolverSettings;
+  readonly status: "running" | "stopping" | "finished" | "failed" | "superseded";
+  readonly matchesCurrentSource: boolean;
+  readonly output: readonly RawOutput[];
+  readonly identity: RunIdentity | null;
+  readonly result: OperationResult | null;
+  readonly error: string | null;
+}
+export interface DocumentView {
+  readonly source: SourceDocument;
+  readonly title: string;
+  readonly dirty: boolean;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly settings: SolverSettings;
+  readonly editorViews: Readonly<Record<string, EditorView>>;
+  readonly runs: readonly RunView[];
+}
+export interface OpenProposal {
+  readonly id: string;
+  readonly destination: Target;
+  readonly title: string;
+  readonly requiresConfirmation: boolean;
+  readonly reasons: readonly ("existing-source" | "unsaved-source" | "results" | "active-work")[];
+}
+export interface SaveCapture extends Target {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly source: SourceDocument;
+  readonly title: string;
+}
+interface RunState {
+  operation: Operation;
+  controller: AbortController;
+  dispatched: boolean;
+  status: RunView["status"];
+  output: RawOutput[];
+  identity: RunIdentity | null;
+  result: OperationResult | null;
+  error: string | null;
+}
+interface DocumentState {
+  id: string;
+  revision: number;
+  epoch: number;
+  history: SourceContent[];
+  position: number;
+  saved: SourceContent | null;
+  settings: SolverSettings;
+  editorViews: Record<string, EditorView>;
+  runs: Map<string, RunState>;
+  lanes: Partial<Record<OperationKind, string>>;
+}
+interface ToolState { slot: Slot; draft: DocumentState; reference: DocumentState | null }
+interface PendingOpen { proposal: OpenProposal; content: SourceContent; expected: string; unsaved: boolean }
+
+const tools: readonly Tool[] = ["ide", "configure", "optimize"];
+const blank: SourceContent = { title: "Untitled", entry: "model.cfr", files: { "model.cfr": "" } };
+function validTarget(target: Target): void {
+  if (!tools.includes(target.tool) || !["draft", "reference"].includes(target.slot)) throw new TypeError("Unknown tool or source slot");
+}
+function contentOf(doc: DocumentState): SourceContent { return doc.history[doc.position]!; }
+function sameContent(a: SourceContent | null, b: SourceContent): boolean {
+  return a !== null && a.entry === b.entry && a.importBase === b.importBase &&
+    Object.keys(a.files).length === Object.keys(b.files).length &&
+    Object.entries(a.files).every(([name, text]) => Object.hasOwn(b.files, name) && b.files[name] === text);
+}
+function captureContent(content: SourceContent): SourceContent {
+  if (!content.title || !Object.hasOwn(content.files, content.entry)) throw new TypeError("A titled source with an entry file is required");
+  for (const [name, value] of Object.entries(content.files)) {
+    if (!name.endsWith(".cfr") || /[\\:\0]/.test(name) || name.split("/").some(p => !p || p === "." || p === "..") || typeof value !== "string") {
+      throw new TypeError("Source files must be relative .cfr paths with text contents");
+    }
+  }
+  if (content.importBase) {
+    const url = new URL(content.importBase);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new TypeError("Import base must use HTTP(S) without credentials");
+  }
+  return Object.freeze({ ...content, files: Object.freeze({ ...content.files }) });
+}
+function sourceOf(doc: DocumentState): SourceDocument {
+  const { title: _title, ...content } = contentOf(doc);
+  return Object.freeze({ ...content, documentId: doc.id, revision: doc.revision });
+}
+function newDocument(content: SourceContent, settings: SolverSettings, unsaved = false): DocumentState {
+  return { id: crypto.randomUUID(), revision: 0, epoch: 0, history: [content], position: 0,
+    saved: unsaved ? null : content, settings, editorViews: {}, runs: new Map(), lanes: {} };
+}
+function isActive(run: RunState): boolean { return run.status === "running" || run.status === "stopping"; }
+function freezeDeep<T>(value: T): T {
+  if (value && typeof value === "object") {
+    for (const child of Object.values(value)) freezeDeep(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/** In-memory tab session. No browser storage contains or shares running processes. */
+export class Workspace {
+  readonly sessionId = crypto.randomUUID();
+  private selected: Tool = "ide";
+  private readonly state: Record<Tool, ToolState>;
+  private readonly proposals = new Map<string, PendingOpen>();
+  private readonly saves = new Map<string, { capture: SaveCapture; content: SourceContent }>();
+
+  // [impl->req~workspace-state~1]
+  constructor(initial: SourceContent = blank) {
+    const content = captureContent(initial);
+    this.state = Object.fromEntries(tools.map(tool => [tool, { slot: "draft",
+      draft: newDocument(tool === "ide" ? content : captureContent(blank), Object.freeze(defaults(tool, "auto"))), reference: null }])) as Record<Tool, ToolState>;
+  }
+
+  get active(): Target { return Object.freeze({ tool: this.selected, slot: this.state[this.selected].slot }); }
+  private find(target: Target): DocumentState | null { validTarget(target); return this.state[target.tool][target.slot]; }
+  private require(target: Target): DocumentState {
+    const doc = this.find(target);
+    if (!doc) throw new Error("No Reference is loaded in this tool");
+    return doc;
+  }
+
+  // [impl->req~workspace-state~1]
+  document(target: Target = this.active): DocumentView | null {
+    const doc = this.find(target);
+    if (!doc) return null;
+    return Object.freeze({ source: sourceOf(doc), title: contentOf(doc).title, dirty: !sameContent(doc.saved, contentOf(doc)),
+      canUndo: doc.position > 0, canRedo: doc.position < doc.history.length - 1, settings: doc.settings,
+      editorViews: Object.freeze({ ...doc.editorViews }), runs: Object.freeze([...doc.runs.values()].map(run => Object.freeze({
+        ticket: run.operation.ticket, kind: run.operation.kind, source: run.operation.source, settings: run.operation.settings,
+        status: run.status, matchesCurrentSource: run.operation.source.revision === doc.revision,
+        output: Object.freeze([...run.output]), identity: run.identity, result: run.result, error: run.error,
+      }))) });
+  }
+
+  selectTool(tool: Tool): void { validTarget({ tool, slot: "draft" }); this.selected = tool; }
+  selectSource(slot: Slot): void {
+    this.require({ tool: this.selected, slot });
+    this.state[this.selected].slot = slot;
+  }
+
+  // [impl->req~workspace-state~1]
+  editFile(name: string, text: string, target: Target = this.active): void {
+    const doc = this.require(target), previous = contentOf(doc);
+    if (!Object.hasOwn(previous.files, name)) throw new TypeError("Cannot edit a file outside this source bundle");
+    if (previous.files[name] === text) return;
+    const next = captureContent({ ...previous, files: { ...previous.files, [name]: text } });
+    doc.history.splice(doc.position + 1);
+    doc.history.push(next);
+    doc.position++;
+    doc.revision++;
+    doc.epoch++;
+  }
+  undo(target: Target = this.active): boolean { return this.moveHistory(-1, target); }
+  redo(target: Target = this.active): boolean { return this.moveHistory(1, target); }
+  private moveHistory(delta: number, target: Target): boolean {
+    const doc = this.require(target), next = doc.position + delta;
+    if (next < 0 || next >= doc.history.length) return false;
+    doc.position = next;
+    doc.revision++;
+    doc.epoch++;
+    return true;
+  }
+  setEditorView(file: string, view: EditorView, target: Target = this.active): void {
+    const doc = this.require(target), text = contentOf(doc).files[file];
+    if (text === undefined || ![view.anchor, view.head].every(n => Number.isSafeInteger(n) && n >= 0 && n <= text.length) ||
+      ![view.scrollLeft, view.scrollTop].every(n => Number.isFinite(n) && n >= 0)) throw new TypeError("Invalid editor position");
+    doc.editorViews[file] = Object.freeze({ ...view });
+  }
+  setSettings(settings: SolverSettings, target: Target = this.active): void {
+    const doc = this.require(target), content = contentOf(doc);
+    if (settings.tool !== target.tool) throw new TypeError("Settings belong to another tool");
+    solverArguments(content.entry, ".", settings, content.importBase);
+    doc.settings = Object.freeze({ ...settings });
+    doc.epoch++;
+  }
+
+  // [impl->req~workspace-state~1]
+  prepareSave(): SaveCapture {
+    const target = this.active, doc = this.require(target);
+    const capture = Object.freeze({ ...target, id: crypto.randomUUID(), sessionId: this.sessionId,
+      source: sourceOf(doc), title: contentOf(doc).title });
+    this.saves.set(capture.id, { capture, content: contentOf(doc) });
+    return capture;
+  }
+  finishSave(id: string, saved: boolean): boolean {
+    const pending = this.saves.get(id);
+    if (!pending) return false;
+    this.saves.delete(id);
+    const doc = this.find(pending.capture);
+    if (!saved || doc?.id !== pending.capture.source.documentId) return false;
+    doc.saved = pending.content;
+    doc.epoch++;
+    return true;
+  }
+
+  // [impl->req~workspace-handoff~1]
+  proposeOpen(content: SourceContent, destination: Target = this.active, unsaved = false): OpenProposal {
+    const captured = captureContent(content), doc = this.find(destination);
+    const reasons: OpenProposal["reasons"][number][] = [];
+    if (doc) {
+      if (Object.values(contentOf(doc).files).some(text => text.length > 0)) reasons.push("existing-source");
+      if (!sameContent(doc.saved, contentOf(doc))) reasons.push("unsaved-source");
+      if ([...doc.runs.values()].some(run => run.result !== null || run.output.length > 0)) reasons.push("results");
+      if ([...doc.runs.values()].some(isActive)) reasons.push("active-work");
+    }
+    const proposal = Object.freeze({ id: crypto.randomUUID(), destination: Object.freeze({ ...destination }),
+      title: captured.title, requiresConfirmation: reasons.length > 0, reasons: Object.freeze(reasons) });
+    this.proposals.set(proposal.id, { proposal, content: captured, expected: this.stamp(destination), unsaved });
+    return proposal;
+  }
+  proposeCopy(destination: Target): OpenProposal {
+    if (destination.tool === this.active.tool && destination.slot === this.active.slot) throw new TypeError("Copy destination must be a different document");
+    return this.proposeOpen(contentOf(this.require(this.active)), destination, true);
+  }
+  cancelOpen(id: string): void { this.proposals.delete(id); }
+  private stamp(target: Target): string {
+    const doc = this.find(target);
+    return doc ? `${doc.id}:${doc.revision}:${doc.epoch}` : "empty";
+  }
+  open(id: string, confirmed = false): "opened" | "confirmation-required" | "stale" {
+    const pending = this.proposals.get(id);
+    if (!pending) return "stale";
+    const { proposal, content, expected, unsaved } = pending;
+    if (expected !== this.stamp(proposal.destination)) { this.proposals.delete(id); return "stale"; }
+    if (proposal.requiresConfirmation && !confirmed) return "confirmation-required";
+    this.proposals.delete(id);
+    const old = this.find(proposal.destination);
+    if (old) for (const run of old.runs.values()) if (isActive(run)) this.supersede(run);
+    const { tool, slot } = proposal.destination;
+    this.state[tool][slot] = newDocument(content, old?.settings ?? Object.freeze(defaults(tool, "auto")), unsaved);
+    this.state[tool].slot = slot;
+    this.selected = tool;
+    return "opened";
+  }
+
+  // [impl->req~workspace-handoff~1]
+  route(): string { return `#/${this.active.tool}/${this.active.slot}`; }
+  restoreRoute(hash: string): "restored" | "invalid" | "missing-reference" {
+    const match = /^#\/(ide|configure|optimize)\/(draft|reference)$/.exec(hash);
+    if (!match) return "invalid";
+    const target: Target = { tool: match[1] as Tool, slot: match[2] as Slot };
+    if (!this.find(target)) return "missing-reference";
+    this.selected = target.tool;
+    this.state[target.tool].slot = target.slot;
+    return "restored";
+  }
+
+  // [impl->req~workspace-operations~1]
+  begin(kind: OperationKind, format: CompilerFormat = "json"): Operation {
+    if (kind !== "compile" && kind !== "solve") throw new TypeError("Unsupported operation");
+    const target = this.active, doc = this.require(target);
+    const previous = doc.lanes[kind];
+    if (previous) {
+      const run = doc.runs.get(previous)!;
+      if (isActive(run)) this.supersede(run);
+    }
+    const controller = new AbortController();
+    const ticket = Object.freeze({ ...target, sessionId: this.sessionId, operationId: crypto.randomUUID(),
+      documentId: doc.id, revision: doc.revision });
+    const operation = Object.freeze({ ticket, kind, source: sourceOf(doc), settings: doc.settings, format, signal: controller.signal });
+    doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null, result: null, error: null });
+    doc.lanes[kind] = ticket.operationId;
+    doc.epoch++;
+    return operation;
+  }
+  claimOperation(operation: Operation): boolean {
+    const pending = this.running(operation.ticket);
+    if (!pending || pending.run.operation !== operation || pending.run.dispatched) return false;
+    pending.run.dispatched = true;
+    return true;
+  }
+  private supersede(run: RunState): void { run.status = "superseded"; run.controller.abort(); }
+  private running(ticket: OperationTicket): { doc: DocumentState; run: RunState } | null {
+    if (ticket.sessionId !== this.sessionId) return null;
+    const doc = this.find(ticket), run = doc?.runs.get(ticket.operationId);
+    if (!doc || doc.id !== ticket.documentId || !run || !isActive(run) ||
+      ticket.revision !== run.operation.ticket.revision || doc.lanes[run.operation.kind] !== ticket.operationId) return null;
+    return { doc, run };
+  }
+  private identityMatches(run: RunState, identity: RunIdentity): boolean {
+    const source = run.operation.source;
+    if (identity.documentId !== source.documentId || identity.revision !== source.revision ||
+      identity.toolchainRevision !== TOOLCHAIN.revision || !identity.runId || !identity.sourceDigest) return false;
+    return run.identity === null || (run.identity.runId === identity.runId && run.identity.sourceDigest === identity.sourceDigest);
+  }
+  appendOutput(ticket: OperationTicket, event: RawOutput & { readonly identity: RunIdentity }): boolean {
+    const pending = this.running(ticket);
+    if (!pending || !this.identityMatches(pending.run, event.identity) || !Number.isSafeInteger(event.sequence) ||
+      event.sequence <= (pending.run.output.at(-1)?.sequence ?? -1) || !["stdout", "stderr"].includes(event.stream) || typeof event.text !== "string") return false;
+    pending.run.identity ??= Object.freeze({ ...event.identity });
+    pending.run.output.push(Object.freeze({ sequence: event.sequence, stream: event.stream, text: event.text }));
+    return true;
+  }
+  complete(ticket: OperationTicket, result: OperationResult): boolean {
+    const pending = this.running(ticket);
+    if (!pending || result.kind !== pending.run.operation.kind || !this.identityMatches(pending.run, result.value.identity)) return false;
+    if (result.kind === "compile" && result.value.format !== pending.run.operation.format) return false;
+    if (result.kind === "solve") {
+      const a = pending.run.operation.settings, b = result.value.requested;
+      if (Object.keys(a).length !== Object.keys(b).length || Object.entries(a).some(([key, value]) => b[key as keyof SolverSettings] !== value)) return false;
+    }
+    pending.run.identity ??= Object.freeze({ ...result.value.identity });
+    pending.run.result = freezeDeep(structuredClone(result));
+    pending.run.status = "finished";
+    pending.doc.epoch++;
+    return true;
+  }
+  fail(ticket: OperationTicket, message: string): boolean {
+    const pending = this.running(ticket);
+    if (!pending) return false;
+    pending.run.error = message;
+    pending.run.status = "failed";
+    pending.run.controller.abort();
+    pending.doc.epoch++;
+    return true;
+  }
+  cancel(ticket: OperationTicket): boolean {
+    const pending = this.running(ticket);
+    if (!pending || pending.run.status === "stopping") return false;
+    pending.run.status = "stopping";
+    pending.doc.epoch++;
+    pending.run.controller.abort();
+    return true;
+  }
+
+  get shouldWarnBeforeLeaving(): boolean {
+    return tools.some(tool => [this.state[tool].draft, this.state[tool].reference].some(doc => doc &&
+      (!sameContent(doc.saved, contentOf(doc)) || [...doc.runs.values()].some(isActive))));
+  }
+}

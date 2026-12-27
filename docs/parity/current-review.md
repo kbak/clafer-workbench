@@ -2,7 +2,7 @@
 
 This is the feature and workflow audit for the Clafer IDE, Configurator and multi-objective visualizer. It combines the existing behavior, acceptance checks, migration findings and semantic source citations. The [GitHub Project](https://github.com/users/kbak/projects/6) owns implementation sequencing; [issue #1](https://github.com/kbak/clafer-workbench/issues/1) owns the remaining parity decisions.
 
-The native toolchain adapter is the first production slice; UI and persistent-session parity remain unfinished. Migration notes record the earlier design review, including prototype limitations; statements about recorded or simulated behavior are historical observations, not claims of working product code or connected 0.6.2 validation. The mock is no longer part of this repository. Update these notes with real implementation findings as the linked tickets are delivered.
+The native toolchain adapter and document/session foundation are implemented; UI and persistent-session parity remain unfinished. Migration notes record the earlier design review, including prototype limitations; statements about recorded or simulated behavior are historical observations, not claims of working product code or connected 0.6.2 validation. The mock is no longer part of this repository. Update these notes with real implementation findings as the linked tickets are delivered.
 
 The main proposed workflow differences are docked rather than freely floating panels, matrix pagination beyond the old first-100 limit, and an explicit Draft/Reference target. Source and raw output remain visible. Temporal optimization, unbounded-time checks and new semantic diagram projections are outside the existing web-tool parity baseline.
 
@@ -12,14 +12,16 @@ The native adapter now invokes the pinned compiler and Choco/Alloy/Z3 directly, 
 
 ## Features
 
+The workspace foundation now exercises independent Draft/Reference and per-tool source histories, settings and run records. Native compile/solve tests verify background source identity, failed recompilation and cancellation. Replacement and handoff proposals reject stale confirmations; hash routing selects existing local state. This advances S03/S04/S23/N10 and F02/F04/F16. Browser editor integration, unload prompts, URL events and persistent solver-process restoration remain unfinished in their shell and lifecycle tickets.
+
 ### Shared workspace
 
 | Feature | Existing behavior and acceptance check | Migration notes from the design review | Ticket |
 |---|---|---|---|
 | S01 · [Open a local model][input] | Choose a .cfr file and explicitly compile or optimize it.<br>**Check:** Open a Unicode model, edit, and submit that exact revision. | **Revised mock:** Local source opens with retained previous-result identity. Arbitrary compilation and URL/file error handling still require the connected loader. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
 | S02 · [Choose an example][input] | Each tool has its own example catalogue and submit action.<br>**Check:** Select representative IDE, Configurator and 1–5-objective examples. | **Revised mock:** All existing tool catalogues are selectable, including saved PT datasets. Uncaptured sources are labelled; they are not presented as solved examples. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| S03 · [Run a reference example without replacing the editor][input] | Load into editor can be unchecked for file/example submissions.<br>**Check:** Run an example while retaining an edited draft; return to the draft unchanged. | **Corrected:** Compile/Run/Check use the active Draft or Reference source. Each document retains source, editor session, results, output and settings. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
-| S04 · [Enter and edit source][editor] | Ace provides a real editor with Clafer syntax and indentation folding.<br>**Check:** Edit and fold a deep model; search and undo without losing the run. | **Corrected:** Independent Ace edit sessions preserve draft/reference history. Syntax/navigation remain a lightweight prototype; production language services are planned. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
+| S03 · [Run a reference example without replacing the editor][input] | Load into editor can be unchecked for file/example submissions.<br>**Check:** Run an example while retaining an edited draft; return to the draft unchanged. | **Foundation implemented:** Compile/solve/save capture the active Draft or Reference; independent source histories, settings, output and runs are tested. Browser controls and assertion dispatch remain in #5/#9. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
+| S04 · [Enter and edit source][editor] | Ace provides a real editor with Clafer syntax and indentation folding.<br>**Check:** Edit and fold a deep model; search and undo without losing the run. | **Foundation implemented:** Independent edit/undo/redo histories and view positions survive tool/source switching. Browser editor, Clafer syntax and folding integration remain in #5. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
 | S05 · [Copy example URL][input] | A URL button copies the selected example URL for reuse elsewhere.<br>**Check:** Copied URL identifies the selected example, including deployment prefix. | **Corrected:** URL follows the selected catalogue item and its existing deployment URL. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
 | S06 · [Copy example import directive][input] | An import button copies //# OPTIONS --import=Examples/… .<br>**Check:** Use the copied directive in a model and compile its imports. | **Corrected:** Import follows the selected item and preserves the Examples-relative directive. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
 | S07 · [Open a model from a link][host] | claferFileURL initializes the tool with an externally supplied model URL, including Wiki handoffs.<br>**Check:** Existing Wiki and bookmarked links open the intended model and tool. | **Revised mock:** Known catalogue URLs and incoming claferFileURL resolve inside the mock. Unknown URLs retain the draft and report the disconnected loader; server route aliases and Wiki integration remain implementation work. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
@@ -38,7 +40,7 @@ The native adapter now invokes the pinned compiler and Choco/Alloy/Z3 directly, 
 | S20 · [Clear / select / copy console text][output] | Current console supports text selection and Clear with confirmation.<br>**Check:** New output does not pull the reader away from older selected text. | **Corrected:** Appending logs preserves existing text nodes. Selection, pointer interaction and reading-back actions suspend Follow; copy/save/clear remain explicit. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
 | S21 · [Move, resize, minimize and maximize views][host] | Current modules are draggable/resizable windows with minimize/maximize.<br>**Check:** Enlarge a matrix or console, then restore the working layout with state intact. | **Deliberate difference:** Docked resizers, pane expand/restore and fixed source/output replace arbitrary floating-window placement. Desktop anchors remain visible; mobile stacks. Review this layout policy before implementation. | [#1](https://github.com/kbak/clafer-workbench/issues/1) |
 | S22 · [Contextual help and welcome preference][help] | Each module has help; users can suppress the startup welcome dialog.<br>**Check:** Find Fork, scope and filtering explanations without leaving the workspace. | **Revised mock:** Source, output, matrix and chart help are exposed; welcome preference is available in help. Complete production documentation/localization remains open. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
-| S23 · [Session isolation and leaving during work][host] | Each browser tab has its own session; refreshing starts a new one; active work registers a leave warning.<br>**Check:** Two browser tabs run different models without sharing data or terminating each other. | **Corrected:** IDE, Configurator and Optimization retain separate local workspaces and background playback. Actual process isolation, unload recovery and persistence need production validation. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
+| S23 · [Session isolation and leaving during work][host] | Each browser tab has its own session; refreshing starts a new one; active work registers a leave warning.<br>**Check:** Two browser tabs run different models without sharing data or terminating each other. | **Foundation implemented:** Each workspace has a fresh session identity, independent per-tool documents and captured background operations. Native cancellation is tested. Browser leave-warning wiring and service-session isolation/recovery remain in #5/#7. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
 | S24 · [Connection / startup / input errors][input] | The tools report upload, polling, compiler, backend and initialization failures.<br>**Check:** Failed upload, unavailable backend and interrupted polling each offer an appropriate recovery action. | **Added cases:** Connection recovery and explicit upload/backend failure scenarios retain source and output. The failure buttons are simulated UI outcomes. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
 
 ### IDE
@@ -145,7 +147,7 @@ The native adapter now invokes the pinned compiler and Choco/Alloy/Z3 directly, 
 | N07 · [Optional temporal optimization][z3] | 0.6.2 supports an explicit initial-state or worst-case temporal objective policy in Z3.<br>**Check:** Initial and worst policies are explicitly chosen and visible on every result. | **Outside parity baseline:** Temporal optimization policies are outside current browser parity and should not be enabled incidentally by the refresh. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
 | N08 · [Optional unbounded-time assertion checking][z3] | Z3 k-induction has distinct proved, vacuous, certified/unconfirmed counterexample or undefined, and inconclusive outcomes within object scopes.<br>**Check:** Do not collapse these statuses or equate unbounded time with unbounded object population. | **Outside parity baseline:** Unbounded-time assertion checking remains a separate future feature with its own outcomes and assumptions. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
 | N09 · [Optional semantic navigation / diagnostics][java] | clafer-ls exists; the mock’s Go to symbol is only a source-text heuristic.<br>**Check:** Repeated names, templates/imports and deep paths jump to the correct semantic declaration. | **Outside parity baseline:** Go to declaration is explicitly source-text navigation; semantic definition/import resolution is not represented and need not block parity. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
-| N10 · [Local source save and mode handoff][host] | The mock adds Save source and a single suite shell; these are not proof of existing shared-session behavior.<br>**Check:** Switch modes without overwriting source or mixing feasibility instances with an optimized front. | **Still open:** Save source and one shell are useful additions. Source sharing must be paired with independent result/run contexts and unambiguous commands. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
+| N10 · [Local source save and mode handoff][host] | The mock adds Save source and a single suite shell; these are not proof of existing shared-session behavior.<br>**Check:** Switch modes without overwriting source or mixing feasibility instances with an optimized front. | **Foundation implemented:** Save captures its target; explicit handoff copies source/import provenance into a new identity without copying results. Confirmation and route-restoration behavior are tested. Downloads and browser controls follow in #5. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
 
 ### Scale and usability
 
@@ -181,7 +183,7 @@ The native adapter now invokes the pinned compiler and Choco/Alloy/Z3 directly, 
 
 **Recovery and semantic boundaries:** Never present the unchanged draft as the source of the reference result. Replacing a dirty draft is an explicit action.
 
-**Design-review findings:** Corrected active-document targeting and separate editor histories. Test returning from Reference to Draft before Compile/Run.
+**Implementation findings:** Draft/Reference targeting, independent histories and native compile/solve routing are tested, including edits and mode changes during execution. Browser acceptance follows with #5.
 
 **Related features:** S03, S16.
 
@@ -208,7 +210,7 @@ The native adapter now invokes the pinned compiler and Choco/Alloy/Z3 directly, 
 
 **Recovery and semantic boundaries:** A syntax error must not relabel the old solution as a result of the new source or silently discard the user’s settings.
 
-**Design-review findings:** Edits retain previous-result identity and errors preserve output. Production stale-response and reload acknowledgements remain in the session contract.
+**Implementation findings:** Native failed compilation retains previous solve results and both raw outputs. Superseded/wrong-source responses are rejected. Persistent REPL reload acknowledgements remain in #7.
 
 **Related features:** S15, S16, C03.
 
@@ -364,7 +366,7 @@ The native adapter now invokes the pinned compiler and Choco/Alloy/Z3 directly, 
 
 **Recovery and semantic boundaries:** Never treat ordinary generated instances as an optimized front. A model without objectives may open Optimization with an explanatory empty state rather than invented goals.
 
-**Design-review findings:** Independent mode sessions retain sources/settings/results/output and background playback. Production persistence and explicit cross-tool handoff remain foundation work.
+**Implementation findings:** Independent mode state, explicit source-only handoff, stale-confirmation rejection and local route restoration are tested. Browser back/forward and leave-warning acceptance remain in #5; refresh intentionally creates a new session.
 
 **Related features:** S10, S23, O06, O21, N01, N10.
 

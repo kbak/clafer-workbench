@@ -2,7 +2,7 @@
 
 A shared user experience for the Clafer IDE, Configurator and multi-objective visualizer, targeting Clafer and chocosolver **0.6.2**.
 
-Compact Dock is the presentation baseline: explicit tool workspaces with source and raw output kept visible. The first production slice provides the pinned 0.6.2 toolchain adapter and native integration tests. The browser workspace is being implemented in the GitHub Project sequence.
+Compact Dock is the presentation baseline: explicit tool workspaces with source and raw output kept visible. The production foundation provides the pinned 0.6.2 toolchain adapter, independent Draft/Reference and per-tool state, explicit source handoffs, and native integration tests. The browser workspace is being implemented in the GitHub Project sequence.
 
 - [GitHub Project](https://github.com/users/kbak/projects/6) — implementation tickets, sequence and blocking dependencies. This is the implementation plan.
 - [Workflow parity and acceptance](docs/parity/current-review.md) — existing behavior, acceptance checks, remaining decisions and source citations.
