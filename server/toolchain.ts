@@ -13,6 +13,14 @@ import { collectCompilation, clearCompilerMetadata } from "./compiler.ts";
 import { runProcess } from "./process.ts";
 import { NativeSession } from "./native-session.ts";
 import { declarations } from "./declarations.ts";
+import type { DeclarationMetadata } from "../src/sessions/contract.ts";
+
+// [impl->req~configuration-batches~1]
+function effectiveTemporal(metadata: DeclarationMetadata, backend: SolverSettings["backend"]): boolean | undefined {
+  if (metadata.error) return false;
+  if (metadata.temporal !== true) return metadata.temporal;
+  return (backend === "alloy" || backend === "auto") && metadata.alloyTemporal === false ? false : true;
+}
 
 export interface ToolchainInstallation {
   readonly sourceRoot: string;
@@ -209,7 +217,7 @@ export class ClaferToolchain {
       const session = new NativeSession(this.installation.java ?? "java", ["--enable-native-access=ALL-UNNAMED", "-cp",
         [classes, this.installation.solverJar].join(path.delimiter), "org.clafer.workbench.WorkbenchRepl",
         ...(options.retainedZ3Domain ? [`--workbench-z3-${options.retainedZ3Domain}`] : []),
-        ...replArguments(imports.closure.entry, imports.directory, requested, metadata.temporal)],
+        ...replArguments(imports.closure.entry, imports.directory, requested, effectiveTemporal(metadata, requested.backend))],
       { ...captured, requested, closure: imports.closure, declarations: metadata, z3Domain: options.retainedZ3Domain ?? null }, { ...options, cwd: imports.directory, onOutput }, cleanup);
       return { identity: captured.identity, requested, imports: imports.process, session };
     } catch (error) { await cleanup(); throw error; }
@@ -233,7 +241,7 @@ export class ClaferToolchain {
       const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, requested.backend);
       const process = await runProcess(this.installation.java ?? "java",
         ["--enable-native-access=ALL-UNNAMED", "-jar", this.installation.solverJar,
-          ...solverArguments(imports.closure.entry, imports.directory, requested, undefined, metadata.temporal)],
+          ...solverArguments(imports.closure.entry, imports.directory, requested, undefined, effectiveTemporal(metadata, requested.backend))],
         { ...options, cwd: imports.directory, onOutput });
       return { process, closure: imports.closure, metadata };
     });

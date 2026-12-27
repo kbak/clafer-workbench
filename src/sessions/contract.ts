@@ -119,6 +119,7 @@ export interface SessionGeneration {
   readonly outcome: SessionSearchOutcome | null;
 }
 export interface SessionRequestState {
+  readonly batch?: { readonly requested: number; readonly completed: number };
   readonly requestId: string;
   readonly action: SessionAction | { readonly kind: "start" };
   readonly status: "running" | "finished" | "failed" | "stopped";

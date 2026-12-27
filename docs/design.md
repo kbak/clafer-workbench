@@ -86,10 +86,11 @@ Covers:
 ### Preserve configuration exploration
 `dsn~configure~1`
 
-Configuration controller over the shared matrix; choices remain separate from quality filters and solving. Planned module: src/tools/configurator.
+Configurator batches use the persistent session service and shared matrix. Native frontend/Alloy capability determines whether launch needs a length-one trace bound. Request-local completed counts remain separate from cumulative records and filtered matrix membership. Feature constraints and reload/reset state remain separate from ordinary batch append.
 
 Covers:
 - `req~configure~1`
+- `req~configuration-batches~1`
 
 ### Preserve optimization and chart semantics
 `dsn~optimize~1`

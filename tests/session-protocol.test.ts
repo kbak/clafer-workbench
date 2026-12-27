@@ -59,6 +59,7 @@ test("temporal actions require exact target fields and trace exhaustion is disti
     { kind: "fork", state: "0\nn", ordinal: 1, boundsRevision: 0 }]) assert.throws(() => sessionAction(action));
   for (const action of [{ kind: "fork", state: 0, ordinal: 2, boundsRevision: 1 }, { kind: "next-configuration", ordinal: 1, boundsRevision: 0 }, { kind: "trace-length", value: 4 }]) assert.deepEqual(sessionAction(action), action);
   assert.equal(sessionSolutions({ end: "ready", stdout: "No more traces found. Try increasing the scopes.\nAlloy> ", stderr: "" }, 0).outcome, "infeasible-within-bounds");
+  assert.equal(sessionSolutions({ end: "ready", stdout: "Alloy> ", stderr: "The model is unsatisfiable within the scopes. No source-mapped unsat core is available for an explanation or near-miss.\n" }, 0).outcome, "infeasible-within-bounds");
   assert.equal(sessionSolutions({ end: "ready", stdout: "No more traces found.\nZ3> ", stderr: "" }, 2).outcome, "exhausted");
   assert.equal(sessionSolutions({ end: "ready", stdout: "No other configuration within the scopes.\nZ3> ", stderr: "" }, 2).outcome, "protocol-error");
 });

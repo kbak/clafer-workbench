@@ -31,6 +31,7 @@ function harness(sessions: SolverSessions, id: string) {
 }
 for (const backend of ["choco", "alloy", "z3"] as const) {
   // [utest->req~session-reload~1]
+  // [utest->req~configuration-batches~1]
   test(`${backend}: atomic replacement restores actual scopes and integers, records only post-restore results, and retires the old process`, async t => {
     const sessions = new SolverSessions({ client: native }); t.after(() => sessions.close());
     const first: SessionStart = { sessionId: crypto.randomUUID(), requestId: crypto.randomUUID(), source: source("Left\n  item *\nRight\nRemoved ?\n"),
@@ -55,6 +56,7 @@ for (const backend of ["choco", "alloy", "z3"] as const) {
     assert.notEqual(newUid, oldUid); assert.equal(loaded.snapshot.generation.bounds!.named[newUid], 4);
     assert.deepEqual(loaded.snapshot.generation.bounds!.integers, before.snapshot.generation.bounds!.integers);
     assert.equal(loaded.snapshot.generation.records, 2);
+    assert.deepEqual(loaded.snapshot.request.batch, { requested: 2, completed: 2 }, "provisional startup does not count towards the replacement batch");
     const solutions = loaded.events.filter(e => e.kind === "solutions");
     assert.equal(solutions.length, 2); assert.ok(solutions.every(e => e.bounds!.named[newUid] === 4));
     const restore = loaded.events.findIndex(e => e.kind === "output" && /Reloaded|Scopes loaded/.test(e.output.text));

@@ -86,6 +86,7 @@ export class MatrixPanel {
     this.update(run);
   }
   private get<T extends HTMLElement = HTMLElement>(selector: string): T { return this.element.querySelector<T>(selector)!; }
+  // [impl->req~configuration-batches~1]
   update(run: RunView): void {
     if (run.ticket.operationId !== this.#run.ticket.operationId) throw new Error("Matrix belongs to another run");
     this.#run = run;

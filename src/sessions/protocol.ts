@@ -103,7 +103,7 @@ export function sessionSolutions(reply: CommandReply, prior: number): { records:
   if (reply.end !== "ready") return { records, outcome: reply.end === "protocol-error" ? "protocol-error" : "tool-error" };
   if (malformed) return { records, outcome: "protocol-error" };
   if (records.length) return { records, outcome: "instances" };
-  if (/^No more (?:instances|traces) found[.!]|^No (?:instances|traces) found\.\r?$|^The model is unsatisfiable; no near-miss could be constructed from this core:$/m.test(text)) {
+  if (/^No more (?:instances|traces) found[.!]|^No (?:instances|traces) found\.\r?$|^The model is unsatisfiable; no near-miss could be constructed from this core:$|^The model is unsatisfiable within the scopes(?: and the maximum trace length)?\./m.test(text)) {
     return { records, outcome: prior ? "exhausted" : "infeasible-within-bounds" };
   }
   return { records, outcome: "protocol-error" };
