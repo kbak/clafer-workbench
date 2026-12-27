@@ -1,3 +1,4 @@
+import { BubblePanel } from "./bubble-view.ts";
 import { ObjectiveValuesPanel } from "./objective-values-view.ts";
 import { ComparisonPanel } from "./comparison-view.ts";
 import { interruptionSummary } from "../sessions/interruption.ts";
@@ -47,7 +48,7 @@ root.innerHTML = `
 <div id="run-state" class="run-state" role="status">Ready</div></div></section></div>
 <div id="source-resizer" class="resizer vertical" tabindex="0" role="separator" aria-label="Resize source and analysis" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="75" aria-valuenow="34"></div>
 <section class="analysis" aria-label="Analysis workspace"><div class="panelhead"><strong id="mode-title">Instance generation</strong><span class="spacer"></span><button id="problems">Problems</button><button id="run-details">Run details…</button><button id="widen-analysis">Widen</button></div>
-<div class="analysis-viewbar"><div class="analysis-toolbar"><div role="group" aria-label="Analysis view"><button data-view="text" aria-label="Solution text" title="Native solution text">Text</button><button data-view="graph" aria-label="Solution graph" title="Native solution graph">Graph</button><button data-view="assertions" aria-label="Assertion results">Assertions</button><button data-view="runtime-model" hidden>Loaded model</button><button data-view="objectives" hidden>Objectives</button><button data-view="compare" hidden>Compare</button><button data-view="matrix" aria-pressed="false">Matrix</button><button data-view="solutions" aria-pressed="true">Raw Results</button><button data-view="compiler" aria-pressed="false">Compiler</button></div><label id="solution-diff-label" title="Show the same retained solution in full or as native changes"><input id="solution-diff" type="checkbox" checked>Diff</label><span class="spacer"></span><label>Format <select id="format"><option value="json">JSON IR</option><option value="clafer">Rich Explicit Clafer</option><option value="core">Core Explicit Clafer</option><option value="alloy">Alloy</option><option value="html">HTML</option><option value="graph">Model graph</option><option value="cvlgraph">CVL graph</option></select></label></div>
+<div class="analysis-viewbar"><div class="analysis-toolbar"><div role="group" aria-label="Analysis view"><button data-view="text" aria-label="Solution text" title="Native solution text">Text</button><button data-view="graph" aria-label="Solution graph" title="Native solution graph">Graph</button><button data-view="assertions" aria-label="Assertion results">Assertions</button><button data-view="runtime-model" hidden>Loaded model</button><button data-view="objectives" hidden>Objectives</button><button data-view="bubble" hidden>Bubble</button><button data-view="compare" hidden>Compare</button><button data-view="matrix" aria-pressed="false">Matrix</button><button data-view="solutions" aria-pressed="true">Raw Results</button><button data-view="compiler" aria-pressed="false">Compiler</button></div><label id="solution-diff-label" title="Show the same retained solution in full or as native changes"><input id="solution-diff" type="checkbox" checked>Diff</label><span class="spacer"></span><label>Format <select id="format"><option value="json">JSON IR</option><option value="clafer">Rich Explicit Clafer</option><option value="core">Core Explicit Clafer</option><option value="alloy">Alloy</option><option value="html">HTML</option><option value="graph">Model graph</option><option value="cvlgraph">CVL graph</option></select></label></div>
 <div class="result-origin"><span id="result-origin">No run yet</span><span class="spacer"></span><button id="download-artifact" hidden>Download artifact</button></div></div>
 <div id="result-pages" class="result-pages" hidden><button id="previous-results">Previous</button><span id="result-page-label"></span><button id="next-results">Next</button></div>
 <div id="results" class="results" tabindex="0" aria-label="Analysis results"></div>
@@ -83,6 +84,7 @@ const pagesByRun = new Map<string, number>();
 const matrices = new Map<string, MatrixPanel>();
 const comparisons = new Map<string, ComparisonPanel>();
 const objectivePanels = new Map<string, ObjectiveValuesPanel>();
+const bubbles = new Map<string, BubblePanel>();
 let pagedRun: string | undefined;
 let updateBoundsOverlay: (() => void) | null = null;
 let openRequest: string | undefined;
@@ -323,6 +325,7 @@ function render(): void {
   for (const id of assertionPanels.keys()) if (!retainedRuns.has(id)) assertionPanels.delete(id);
   for (const id of modelPanels.keys()) if (!retainedRuns.has(id)) modelPanels.delete(id);
   for (const [id, panel] of comparisons) if (!retainedRuns.has(id)) { panel.dispose(); comparisons.delete(id); }
+  for (const [id, panel] of bubbles) if (!retainedRuns.has(id)) { panel.dispose(); bubbles.delete(id); }
   for (const id of objectivePanels.keys()) if (!retainedRuns.has(id)) objectivePanels.delete(id);
   for (const id of matrices.keys()) if (!retainedRuns.has(id)) matrices.delete(id);
   renderResults(doc.runs);
@@ -368,7 +371,7 @@ function renderResults(runs: readonly RunView[]): void {
   const retained = runs.findLast(run => compilerOutput(run, format)?.artifact != null);
   const displayCompile = current && (current.artifact !== null || current.diagnosticArtifact) ? latestCompile : retained;
   const run = analysisView === "compiler" ? displayCompile : analysisRun();
-  for (const view of ["objectives", "compare"]) root.querySelector<HTMLButtonElement>(`[data-view="${view}"]`)!.hidden = workspace.active.tool !== "optimize";
+  for (const view of ["objectives", "compare", "bubble"]) root.querySelector<HTMLButtonElement>(`[data-view="${view}"]`)!.hidden = workspace.active.tool !== "optimize";
   const modelRun = sessionRun();
   root.querySelector<HTMLButtonElement>('[data-view="runtime-model"]')!.hidden = workspace.active.tool !== "ide" || !(modelRun?.session?.modelReports?.length || modelRun?.session?.snapshot?.generation.backend === "alloy");
   const compiled = compilerOutput(run, format);
@@ -384,13 +387,13 @@ function renderResults(runs: readonly RunView[]): void {
   element("result-page-label").textContent = `${page * 50 + 1}–${Math.min((page + 1) * 50, records.length)} of ${records.length} results`;
   const key = `${workspace.document()!.source.documentId}:${analysisView}:${format}:${run?.ticket.operationId}:${latestCompile?.ticket.operationId}:${page}:${records.length}:${run?.session?.snapshot?.state}:${run?.session?.snapshot?.generation.boundsRevision}:${run?.session?.snapshot?.generation.outcome}:${run?.session?.snapshot?.generation.cache?.status}:${run?.session?.snapshot?.generation.interruption?.kind}:${run?.session?.connection}`;
   if (!nativeView && activeSolutionPanel) { activeSolutionPanel.deactivate(); activeSolutionPanel = null; }
-  if (!nativeView && analysisView !== "matrix" && analysisView !== "compare" && analysisView !== "objectives" && analysisView !== "assertions" && analysisView !== "runtime-model" && key === lastResultsKey) return;
+  if (!nativeView && analysisView !== "matrix" && analysisView !== "compare" && analysisView !== "bubble" && analysisView !== "objectives" && analysisView !== "assertions" && analysisView !== "runtime-model" && key === lastResultsKey) return;
   lastResultsKey = key;
   const host = element("results");
-  host.classList.toggle("matrix-host", analysisView === "matrix" || analysisView === "compare");
+  host.classList.toggle("matrix-host", analysisView === "matrix" || analysisView === "compare" || analysisView === "bubble");
   host.classList.toggle("objectives-host", analysisView === "objectives");
   host.classList.toggle("native-host", nativeView || analysisView === "assertions" || analysisView === "runtime-model");
-  select("format").parentElement!.hidden = analysisView === "matrix" || analysisView === "compare" || nativeView || analysisView === "assertions" || analysisView === "runtime-model" || analysisView === "objectives";
+  select("format").parentElement!.hidden = analysisView === "matrix" || analysisView === "compare" || analysisView === "bubble" || nativeView || analysisView === "assertions" || analysisView === "runtime-model" || analysisView === "objectives";
   root.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === analysisView)));
   button("download-artifact").hidden = analysisView !== "compiler" || !compiled;
   if (analysisView === "objectives") {
@@ -422,10 +425,16 @@ function renderResults(runs: readonly RunView[]): void {
     panel.update(run, analysisView as "text" | "graph", diffByDocument.get(docId) ?? true, liveSession(run) && !pendingReload()); return;
   }
   if (!run && activeSolutionPanel) { activeSolutionPanel.deactivate(); activeSolutionPanel = null; }
-  if ((analysisView === "matrix" || analysisView === "compare") && run) {
+  if ((analysisView === "matrix" || analysisView === "compare" || analysisView === "bubble") && run) {
     try {
       const panel = analysisMatrix(run);
       if (panel) {
+        if (analysisView === "bubble" && panel.selection) {
+          let bubble = bubbles.get(run.ticket.operationId);
+          if (!bubble) { bubble = new BubblePanel(panel, run, showOverlay); bubbles.set(run.ticket.operationId, bubble); }
+          if (host.firstElementChild !== bubble.element) host.replaceChildren(bubble.element);
+          bubble.update(run); return;
+        }
         if (analysisView === "compare" && panel.selection) {
           let comparison = comparisons.get(run.ticket.operationId);
           if (!comparison) { comparison = new ComparisonPanel(panel, run, download); comparisons.set(run.ticket.operationId, comparison); }
@@ -437,7 +446,7 @@ function renderResults(runs: readonly RunView[]): void {
       }
     } catch (error) {
       host.replaceChildren(); const unavailable = document.createElement("p"); unavailable.className = "result-summary";
-      unavailable.textContent = `${analysisView === "compare" ? "Comparison" : "Matrix"} unavailable: ${error instanceof Error ? error.message : String(error)}. Raw Results and Output remain available.`;
+      unavailable.textContent = `${analysisView === "bubble" ? "Bubble chart" : analysisView === "compare" ? "Comparison" : "Matrix"} unavailable: ${error instanceof Error ? error.message : String(error)}. Raw Results and Output remain available.`;
       host.append(unavailable); return;
     }
   }
