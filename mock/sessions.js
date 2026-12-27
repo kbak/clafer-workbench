@@ -116,6 +116,7 @@ function startJob(type, label, fn, delay = 1400) {
   token.timer = setTimeout(() => {
     const visibleMode = st.mode,
       visibleTab = st.sourceTab;
+    renderingSuspended = true;
     if (token.mode !== st.mode) activateMode(token.mode);
     if (token.tab !== st.sourceTab) switchDocument(token.tab);
     if (st.job === token) {
@@ -125,6 +126,7 @@ function startJob(type, label, fn, delay = 1400) {
     if (token.tab !== visibleTab && token.mode === visibleMode)
       switchDocument(visibleTab);
     if (token.mode !== visibleMode) activateMode(visibleMode);
+    renderingSuspended = false;
     setEditor(currentSource());
     render();
   }, delay);

@@ -1,5 +1,6 @@
 (async () => {
   "use strict";
+  let renderingSuspended = false;
   const app = document.getElementById("clafer-compact-dock-review");
   const packed = Uint8Array.from(
     atob(document.getElementById("cd-fixture-data").textContent.trim()),
@@ -274,6 +275,7 @@
   }
   function notice(s) {
     st.notice = s;
+    if (renderingSuspended) return;
     $("#cd-notice").textContent = s;
     $("#cd-notice").hidden = false;
   }
@@ -366,6 +368,7 @@
           : "Z3";
   }
   function renderHeader() {
+    if (renderingSuspended) return;
     $$("[data-mode]").forEach((b) =>
       b.setAttribute("aria-pressed", String(b.dataset.mode === st.mode)),
     );
@@ -1492,6 +1495,7 @@
   }
   // [impl->req~mock-visible-anchors~1]
   function renderOutput() {
+    if (renderingSuspended) return;
     const e = $("#cd-output-log"),
       top = e.scrollTop;
     $$("[data-output]").forEach((b) =>
@@ -1537,6 +1541,7 @@
       : '<div class="cd-caption">No compiler diagnostics in the current recorded example.</div>';
   }
   function renderResults() {
+    if (renderingSuspended) return;
     if (st.mode === "ide") renderIDE();
     else {
       renderMatrix();
@@ -1548,6 +1553,8 @@
     }
   }
   function render() {
+    if (renderingSuspended) return;
+    notice(st.notice);
     renderHeader();
     renderResults();
     renderOutput();

@@ -102,7 +102,17 @@ const assert = require("node:assert/strict"),
     });
     await click('[data-mode="config"]');
     await run(() => workbenchReview.loadModel("bumblebee"));
+    const selectedLog = await run(() => {
+      const node = document.querySelector("#cd-output-log").firstChild;
+      const selection = document.getSelection();
+      selection.setBaseAndExtent(node, 0, node, 8);
+      return selection.toString();
+    });
     await page.waitForTimeout(1600);
+    assert.equal(
+      await run(() => document.getSelection().toString()),
+      selectedLog,
+    );
     await click('[data-mode="ide"]');
     assert.equal(await run(() => workbenchReview.state.runs.ide.scope), 7);
     assert.equal(await run(() => workbenchReview.state.compiledKey), "bike");
