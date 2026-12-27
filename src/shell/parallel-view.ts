@@ -64,6 +64,7 @@ export class ParallelPanel {
     plot.onpointerup=event=>{
       if(this.#brush?.id===event.pointerId){
         const brush=this.#brush;this.#brush=null;if(plot.hasPointerCapture(event.pointerId))plot.releasePointerCapture(event.pointerId);
+        brush.end=this.pointerY(event);
         if(!this.element.isConnected||brush.run!==this.#run.ticket.operationId||brush.revision!==this.#matrix.model.revision||brush.modelRevision!==this.model.revision){this.#brushError='Brush cancelled because the captured analysis changed.';this.paintBrushes();this.paintState();this.render();return;}
         try{if(Math.abs(brush.end-brush.start)<3)this.model.setRange(brush.axis,{min:'',max:''});else if(!brush.domain)throw new Error('This axis has no numeric domain; no interval was applied');else this.model.brush(brush.axis,brush.domain,(brush.bottom-brush.start)/(brush.bottom-brush.top),(brush.bottom-brush.end)/(brush.bottom-brush.top));this.#brushError='';this.#matrix.refresh();this.render();}
         catch(error){this.#brushError=error instanceof Error?error.message:String(error);this.paintBrushes();this.paintState();}
@@ -74,14 +75,20 @@ export class ParallelPanel {
       if(drag.moved){this.model.move(drag.axis,drag.index);this.#axis=drag.axis;this.render();}else this.inspectAxis(drag.axis);
       this.element.querySelector('.parallel-guide')?.setAttribute('visibility','hidden');
     };
-    plot.onpointercancel=plot.onlostpointercapture=()=>{this.cancelDrag();this.#brush=null;this.paintBrushes();};
+    plot.onpointercancel=plot.onlostpointercapture=()=>this.cancelGestures();
     this.#unsubscribe=matrix.selection!.subscribe(change=>{if(change==='data')this.render();else this.paintState();});
     this.#resize=new ResizeObserver(()=>this.render());this.#resize.observe(plot);
   }
-  dispose():void{this.cancelDrag();this.#brush=null;this.#unsubscribe();this.#resize.disconnect();}
+  dispose():void{this.cancelGestures();this.#unsubscribe();this.#resize.disconnect();}
   update(run:RunView):void{this.#run=run;this.#matrix.update(run);this.render();}
   private get<T extends HTMLElement=HTMLElement>(selector:string):T{return this.element.querySelector<T>(selector)!;}
-  private cancelDrag():void{if(this.#drag){const plot=this.get('.parallel-plot');if(plot.hasPointerCapture(this.#drag.id))plot.releasePointerCapture(this.#drag.id);this.#drag=null;}this.element.querySelector('.parallel-guide')?.setAttribute('visibility','hidden');}
+  private cancelGestures(brushReason?:string):void{
+    const plot=this.get('.parallel-plot');
+    if(this.#drag){if(plot.hasPointerCapture(this.#drag.id))plot.releasePointerCapture(this.#drag.id);this.#drag=null;}
+    if(this.#brush){if(plot.hasPointerCapture(this.#brush.id))plot.releasePointerCapture(this.#brush.id);this.#brush=null;if(brushReason)this.#brushError=brushReason;}
+    this.element.querySelector('.parallel-guide')?.setAttribute('visibility','hidden');
+    this.paintBrushes();
+  }
   private label(axis:ParallelAxis):string{if(axis==='variant')return 'Variant ID';const g=this.#matrix.model.objectives.goals[axis]!;return `${axis+1} · ${g.direction==='min'?'Min':'Max'} · ${g.expression}`;}
   private inspectAxis(axis:ParallelAxis):void{
     const body=this.#overlay(this.label(axis));
@@ -101,7 +108,7 @@ export class ParallelPanel {
     const form=this.#rangeForm;if(!form||!form.min.isConnected)return;
     const range=this.model.range(form.axis),key=JSON.stringify(range);
     if(initial||key!==form.key){form.min.value=range.min;form.max.value=range.max;form.key=key;form.error.textContent='';form.min.setAttribute('aria-invalid','false');form.max.setAttribute('aria-invalid','false');}
-    if(form.axis==='variant'){form.min.placeholder=this.#matrix.model.dataset.records.length?'1':'No records';form.max.placeholder=String(this.#matrix.model.dataset.records.length);}
+    if(form.axis==='variant'){const count=this.#matrix.model.dataset.records.length;form.min.placeholder=count?'1':'No records';form.max.placeholder=count?String(count):'No records';}
     else{const domain=this.#matrix.model.objectives.domain(form.axis);form.min.placeholder=domain.min?.text??'Unavailable';form.max.placeholder=domain.max?.text??'Unavailable';}
   }
   private pointerY(event:PointerEvent):number{const plot=this.get('.parallel-plot');return event.clientY-plot.getBoundingClientRect().top+plot.scrollTop;}
@@ -121,9 +128,18 @@ export class ParallelPanel {
         const lower=parseExactBound(range.min),upper=parseExactBound(range.max),constant=compareExact(domain.start.exact,domain.end.exact)===0;
         if(constant){if((lower&&compareExact(lower,domain.start.exact)>0)||(upper&&compareExact(upper,domain.start.exact)<0))continue;this.previewBrush(axis,(top+bottom)/2-3,(top+bottom)/2+3,top,bottom);continue;}
         const reverse=compareExact(domain.start.exact,domain.end.exact)>0;
-        const a=lower?chartPosition(lower,domain.start.exact,domain.end.exact):reverse?1:0,b=upper?chartPosition(upper,domain.start.exact,domain.end.exact):reverse?0:1;
+        const lo=reverse?domain.end.exact:domain.start.exact,hi=reverse?domain.start.exact:domain.end.exact;
+        if((lower&&compareExact(lower,hi)>0)||(upper&&compareExact(upper,lo)<0))continue;
+        const pos=(bound:ReturnType<typeof parseExactBound>,side:'min'|'max'):number=>{
+          if(!bound)return side==='min'?(reverse?Infinity:-Infinity):(reverse?-Infinity:Infinity);
+          if(compareExact(bound,lo)<=0)return reverse?1:0;
+          if(compareExact(bound,hi)>=0)return reverse?0:1;
+          return chartPosition(bound,domain.start.exact,domain.end.exact);
+        };
+        const a=pos(lower,'min'),b=pos(upper,'max');
         if(Math.max(a,b)<0||Math.min(a,b)>1)continue;
-        this.previewBrush(axis,bottom-a*(bottom-top),bottom-b*(bottom-top),top,bottom);
+        const ca=Math.max(0,Math.min(1,a)),cb=Math.max(0,Math.min(1,b));
+        this.previewBrush(axis,bottom-ca*(bottom-top),bottom-cb*(bottom-top),top,bottom);
       }catch(error){hit.dataset.rangeUnavailable='true';hit.querySelector('title')!.textContent+=` Visual extent unavailable: ${error instanceof Error?error.message:String(error)}. Range… retains the exact editable bounds.`;}
     }
   }
@@ -151,8 +167,9 @@ export class ParallelPanel {
   private render():void{
     const plot=this.get('.parallel-plot'),clientWidth=plot.clientWidth,clientHeight=plot.clientHeight;
     if(!this.element.isConnected||!clientWidth||!clientHeight)return;
-    const key=`${this.#matrix.model.revision}:${this.model.revision}:${clientWidth}:${clientHeight}`;if(key===this.#rendered){this.paintState();return;}this.#rendered=key;this.cancelDrag();
-    if(this.#brush&&(this.#brush.revision!==this.#matrix.model.revision||this.#brush.modelRevision!==this.model.revision)){const id=this.#brush.id;this.#brush=null;this.#brushError='Brush cancelled because the captured analysis changed.';if(plot.hasPointerCapture(id))plot.releasePointerCapture(id);}
+    const key=`${this.#matrix.model.revision}:${this.model.revision}:${clientWidth}:${clientHeight}`;if(key===this.#rendered){this.paintState();return;}this.#rendered=key;
+    const hadBrush=this.#brush!==null,changedAnalysis=hadBrush&&(this.#brush!.revision!==this.#matrix.model.revision||this.#brush!.modelRevision!==this.model.revision);
+    this.cancelGestures(changedAnalysis?'Brush cancelled because the captured analysis changed.':hadBrush?'Brush cancelled because the chart resized.':undefined);
     const focused=document.activeElement instanceof SVGElement?{variant:document.activeElement.dataset.variant,axis:document.activeElement.dataset.axis}:null;
     const left=plot.scrollLeft,topScroll=plot.scrollTop,snapshot=this.model.snapshot();this.#snapshot=snapshot;
     if(!snapshot.matching.some(v=>v.id===this.#active))this.#active=snapshot.matching[0]?.id??null;
@@ -182,11 +199,11 @@ export class ParallelPanel {
       const x=this.#positions[index]!,domain=snapshot.domains.get(axis),group=svg('g',{'data-parallel-axis':String(axis)});image.append(group);
       group.append(svg('line',{x1:x,y1:top,x2:x,y2:bottom,stroke:'#aebfc9'}));
       const label=this.label(axis),heading=svg('text',{x,y:15,'text-anchor':'middle',class:'parallel-axis-label',role:'button',tabindex:0,'data-axis':String(axis),'aria-label':`${label}; drag or Alt+Left/Right to reorder`},label.length>20?label.slice(0,19)+'…':label);heading.append(svg('title',{},axis==='variant'?label:this.#matrix.model.objectives.goals[axis]!.source));group.append(heading);
-      heading.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();this.cancelDrag();this.#axis=axis;this.#drag={id:event.pointerId,axis,start:event.clientX,index,moved:false};plot.setPointerCapture(event.pointerId);this.paintState();};
+      heading.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();this.cancelGestures();this.#axis=axis;this.#drag={id:event.pointerId,axis,start:event.clientX,index,moved:false};plot.setPointerCapture(event.pointerId);this.paintState();};
       heading.onkeydown=event=>{if(event.altKey&&['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();this.move(axis,event.key==='ArrowLeft'?-1:1);}else if(event.key==='Enter'||event.key===' '){event.preventDefault();this.inspectAxis(axis);}};
       const extent=svg('rect',{class:'parallel-brush-extent','data-axis':String(axis),x:x-7,y:top,width:14,height:0,visibility:'hidden'});
       const hit=svg('rect',{class:'parallel-brush-hit','data-axis':String(axis),x:x-8,y:top,width:16,height:bottom-top});hit.append(svg('title',{},'Drag to filter this axis; click to clear its range'));
-      hit.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();this.#axis=axis;const y=this.pointerY(event);this.#brush={id:event.pointerId,axis,start:y,end:y,top,bottom,domain:domain??null,run:this.#run.ticket.operationId,revision:this.#matrix.model.revision,modelRevision:this.model.revision};plot.setPointerCapture(event.pointerId);this.paintState();};group.append(extent,hit);
+      hit.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();this.cancelGestures();this.#axis=axis;const y=this.pointerY(event);this.#brush={id:event.pointerId,axis,start:y,end:y,top,bottom,domain:domain??null,run:this.#run.ticket.operationId,revision:this.#matrix.model.revision,modelRevision:this.model.revision};plot.setPointerCapture(event.pointerId);this.paintState();};group.append(extent,hit);
       if(!domain){group.append(svg('text',{x:x-5,y:top+14,'text-anchor':'end',class:'parallel-domain'},'Unavailable'));continue;}
       const constant=compareExact(domain.start.exact,domain.end.exact)===0;
       for(const fraction of constant?[.5]:[0,1]){let value:string;try{value=chartTick(domain.start.exact,domain.end.exact,fraction);}catch{value='Unavailable';}const text=svg('text',{x:x-5,y:bottom-fraction*(bottom-top)+3,'text-anchor':'end',class:'parallel-domain'},value.length>16?value.slice(0,15)+'…':value);text.append(svg('title',{},value));group.append(text);}

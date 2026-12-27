@@ -38,6 +38,7 @@ export class ParallelModel {
   // [impl->req~parallel-brushing~1]
   brush(axis: ParallelAxis, domain: ParallelDomain, start: number, end: number): void {
     this.axis(axis);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error('Unrenderable chart coordinate');
     const a = chartBound(domain.start.exact, domain.end.exact, Math.max(0, Math.min(1, start))), b = chartBound(domain.start.exact, domain.end.exact, Math.max(0, Math.min(1, end)));
     this.setRange(axis, compareExact(parseExactBound(a)!, parseExactBound(b)!) <= 0 ? { min: a, max: b } : { min: b, max: a });
   }

@@ -211,9 +211,10 @@ export class MatrixModel {
   get variantRange(): ObjectiveRange { return Object.freeze({ min: this.#variantRange.min, max: this.#variantRange.max }); }
   // [impl->req~parallel-brushing~1]
   setVariantRange(changes: Partial<ObjectiveRange>): void {
-    const next = { ...this.variantRange, ...changes }; next.min = next.min.trim(); next.max = next.max.trim();
+    const current = this.variantRange, next = { ...current, ...changes }; next.min = next.min.trim(); next.max = next.max.trim();
     const lower = parseExactBound(next.min), upper = parseExactBound(next.max);
     if (lower && upper && compareExact(lower, upper) > 0) throw new Error("Minimum exceeds maximum");
+    if (next.min === current.min && next.max === current.max) return;
     this.#variantRange = Object.freeze({ ...next, lower, upper }); this.#page = 0; this.#revision++;
   }
   resetFilters(): void { this.#variantRange = { min: "", max: "", lower: null, upper: null }; this.objectives.reset(); this.#filters.clear(); this.#page = 0; this.#revision++; }

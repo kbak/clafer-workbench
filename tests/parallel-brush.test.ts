@@ -41,4 +41,9 @@ test('reversed raw domains sort actual bounds and constant domains retain their 
   const{matrix,parallel}=fixture(['-5','-3','-1']);parallel.setScale('zero');parallel.brush(0,parallel.snapshot().domains.get(0)!,0,1);assert.deepEqual(matrix.snapshot().matching.map(v=>v.ordinal),[3]);
   assert.equal(compareExact(parseExactBound(parallel.range(0).min)!,decimal('-1')),0);assert.equal(compareExact(parseExactBound(parallel.range(0).max)!,decimal('0')),0);
   const constant=fixture(['9007199254740993','9007199254740993']);constant.parallel.brush(0,constant.parallel.snapshot().domains.get(0)!, .2,.8);assert.equal(constant.matrix.snapshot().matching.length,2);assert.equal(parseExactBound(constant.parallel.range(0).min)!.numerator,9007199254740993n);
+  assert.equal(compareExact(parseExactBound('1 / 3')!,rational('1/3')),0);
+  const d=parallel.snapshot().domains.get(0)!;
+  assert.throws(()=>parallel.brush(0,d,Infinity,.5),/Unrenderable/);
+  assert.throws(()=>parallel.brush(0,d,0,-Infinity),/Unrenderable/);
+  const rev=matrix.revision;matrix.setVariantRange({min:'',max:''});assert.equal(matrix.revision,rev,'unchanged variant range does not bump revision');
 });
