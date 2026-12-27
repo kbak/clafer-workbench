@@ -68,6 +68,7 @@ export function valueText(value: ResultValue): string {
 export class MatrixModel {
   readonly dataset: ResultDataset;
   readonly #rows = new Map<string, MatrixRow>();
+  readonly #structural = new Set<string>();
   readonly #children = new Map<string | null, MatrixRow[]>();
   readonly #collapsed = new Set<string>();
   readonly #filters = new Map<string, ActiveFilter>();
@@ -89,19 +90,24 @@ export class MatrixModel {
     for (const root of dataset.schema.children(null)) visit([root.uid]);
     this.sync();
   }
-  #addRow(path: readonly string[]): MatrixRow {
-    const key = JSON.stringify(path), existing = this.#rows.get(key); if (existing) return existing;
+  #addRow(path: readonly string[], structural = true): MatrixRow {
+    const key = JSON.stringify(path), existing = this.#rows.get(key);
+    if (existing) {
+      if (structural) this.#structural.add(key);
+      return existing;
+    }
     const declarations = this.dataset.schema.project(path), declaration = declarations.at(-1)!;
     const reference = this.dataset.schema.reference(declaration.uid);
     const row: MatrixRow = Object.freeze({ key, path: Object.freeze([...path]), names: Object.freeze(declarations.map(d => d.path.at(-1)!)), declaration,
       recursive: path.slice(0, -1).includes(declaration.uid), numeric: /^(?:int|integer|decimal|real|double)$/u.test(reference?.primitive ?? ""),
       valued: reference !== null, quality: this.dataset.qualityAttributes.includes(declaration.uid) && !declaration.uid.includes("total_") });
-    if (path.length > 1) this.#addRow(path.slice(0, -1));
+    if (path.length > 1) this.#addRow(path.slice(0, -1), structural);
     const parent = path.length > 1 ? JSON.stringify(path.slice(0, -1)) : null;
     const siblings = this.#children.get(parent) ?? []; siblings.push(row);
     const order = this.dataset.schema.children(path.length > 1 ? path.at(-2)! : null).map(d => d.uid);
     siblings.sort((a, b) => order.indexOf(a.declaration.uid) - order.indexOf(b.declaration.uid));
     this.#children.set(parent, siblings); this.#rows.set(key, row);
+    if (structural) this.#structural.add(key);
     if (row.recursive) this.#collapsed.add(key);
     return row;
   }
@@ -121,6 +127,7 @@ export class MatrixModel {
   get hasQualities(): boolean { return [...this.#rows.values()].some(r => r.quality); }
   row(key: string): MatrixRow { const row = this.#rows.get(key); if (!row) throw new Error("Unknown matrix row"); return row; }
   rows(): readonly MatrixRow[] { return Object.freeze([...this.#rows.values()]); }
+  comparisonRows(): readonly MatrixRow[] { return Object.freeze([...this.#rows.values()].filter(row => this.#structural.has(row.key))); }
   hasChildren(row: MatrixRow): boolean { return this.dataset.schema.children(row.declaration.uid).length > 0; }
   expanded(row: MatrixRow): boolean { return !this.#collapsed.has(row.key) && !!this.#children.get(row.key)?.length; }
   toggle(row: MatrixRow): void {
@@ -128,7 +135,7 @@ export class MatrixModel {
     if (!this.hasChildren(row)) return;
     if (this.expanded(row)) this.#collapsed.add(row.key);
     else {
-      for (const child of this.dataset.schema.children(row.declaration.uid)) this.#addRow([...row.path, child.uid]);
+      for (const child of this.dataset.schema.children(row.declaration.uid)) this.#addRow([...row.path, child.uid], false);
       this.#collapsed.delete(row.key);
     }
     this.#revision++;

@@ -168,6 +168,7 @@ export class ResultDataset {
     Object.freeze(this);
   }
   get records(): readonly ResultVariant[] { return this.#records; }
+  variant(id: string): ResultVariant | undefined { return this.#byId.get(id); }
   working(): readonly ResultVariant[] { return Object.freeze(this.#records.filter(record => !this.#removed.has(record.id))); }
   append(association: ResultAssociation, records: readonly SolutionRecord[]): readonly ResultVariant[] {
     const a = this.association.identity, b = association.identity;
