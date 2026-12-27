@@ -1,0 +1,143 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MatrixModel, MATRIX_COLUMNS, MATRIX_ROWS } from "../src/results/matrix.ts";
+import { ResultDataset } from "../src/results/store.ts";
+import type { Declaration, DeclarationShape } from "../src/sessions/contract.ts";
+import type { SolutionRecord } from "../src/toolchain/contract.ts";
+const association = { identity: { runId: "run", documentId: "draft", revision: 1, sourceDigest: "source", toolchainRevision: "pinned" }, closureDigest: "imports" };
+function d(uid: string, path = [uid], options: Partial<DeclarationShape> = {}, abstract = false): Declaration {
+  return { uid, path, abstract, shape: { parent: null, super: null, cardinality: { min: 0, max: -1 }, groupCardinality: { min: 0, max: -1, keyword: false }, wireReference: null, reference: null, ...options } };
+}
+function valued(uid: string, primitive = "int", path = [uid], parent: string | null = null): Declaration {
+  return d(uid, path, { parent, wireReference: primitive, reference: { primitive, targets: [], set: true } });
+}
+function element(uid: string, options: Record<string, unknown> = {}): Record<string, unknown> { return { ident: uid.split("$")[0], uid, cardMin: 0, cardMax: -1, elements: [], ...options }; }
+function rec(elements: unknown[]): SolutionRecord { return { kind: "instance", json: JSON.stringify({ elements }) }; }
+function numericRecord(values: string[], other: unknown[] = [], type = "int"): SolutionRecord {
+  const nodes = values.map((text, i) => `{"ident":"n","uid":"n$${i}","cardMin":0,"cardMax":-1,"reference":"${type}","value":${type === "real" ? JSON.stringify({ type: "real", exact: text }) : text},"elements":[]}`);
+  return { kind: "instance", json: `{"elements":[${[...nodes, ...other.map(v => JSON.stringify(v))].join(",")}]}` };
+}
+function model(declarations: Declaration[], records: SolutionRecord[] = [], qualities: string[] = []): MatrixModel {
+  const dataset = new ResultDataset(association, { declarations, qualityAttributes: qualities, error: null });
+  dataset.append(association, records); return new MatrixModel(dataset);
+}
+function row(m: MatrixModel, path: string[]) { return m.row(JSON.stringify(path)); }
+const ids = (m: MatrixModel) => m.snapshot().matching.map(v => v.ordinal);
+
+// [utest->req~matrix-rows~1]
+test("rows follow native own-before-inherited ordering with independent search, collapse and full paths", () => {
+  const m = model([d("Base", ["Base"], {}, true), d("inherited", ["Base", "inherited"], { parent: "Base" }),
+    d("Device", ["Device"], { super: "Base" }), d("branch", ["Device", "branch"], { parent: "Device" }), d("leaf", ["Device", "branch", "leaf"], { parent: "branch" }),
+    d("Other"), d("otherLeaf", ["Other", "leaf"], { parent: "Other" })]);
+  const paths = () => m.snapshot().rows.map(r => r.names.join("/"));
+  assert.deepEqual(paths(), ["Device", "Device/branch", "Device/branch/leaf", "Device/inherited", "Other", "Other/leaf"]);
+  m.toggle(row(m, ["Device"])); assert.deepEqual(paths(), ["Device", "Other", "Other/leaf"]);
+  m.search("device/branch/leaf, OTHER/leaf"); assert.deepEqual(paths(), ["Device/branch/leaf", "Other/leaf"]);
+  m.search(""); assert.deepEqual(paths(), ["Device", "Other", "Other/leaf"], "search must not expand the saved tree");
+  m.expandAll(); assert.equal(paths().length, 6); m.collapseAll(); assert.deepEqual(paths(), ["Device", "Other"]);
+});
+
+// [utest->req~matrix-rows~1]
+test("recursive rows expose finite observed projections and let explicit expansion reveal another level", () => {
+  const m = model([d("Node", ["Node"], {}, true), d("child", ["Node", "child"], { parent: "Node", super: "Node" }), d("Root", ["Root"], { super: "Node" })]);
+  assert.equal(m.rows().length, 3);
+  const frontier = row(m, ["Root", "child", "child"]); assert.equal(m.expanded(frontier), false);
+  m.toggle(frontier); assert.ok(row(m, ["Root", "child", "child", "child"])); assert.equal(m.rows().length, 4);
+  let child = element("child$3", { super: "Node" });
+  for (let i = 2; i >= 0; i--) child = element(`child$${i}`, { super: "Node", elements: [child] });
+  const observed = rec([element("Root$0", { super: "Node", elements: [child] })]);
+  m.dataset.append(association, [observed]); m.sync(); m.expandAll();
+  assert.equal(m.rows().length, 5); assert.equal(m.snapshot().rows.length, 5);
+  assert.equal(m.cell(row(m, ["Root", "child", "child", "child", "child"]), m.dataset.records[0]!).nodes[0]!.id, "child$3");
+});
+
+// [utest->req~matrix-filters~1]
+test("feature/value/range filters compose, and invalid edits retain the last matching set and filter", () => {
+  const m = model([d("A"), valued("s", "string"), valued("n")], [
+    numericRecord(["9007199254740992"], [element("A$0"), element("s$0", { reference: "string", value: "Alpha" })]),
+    numericRecord(["9007199254740993"], [element("A$0"), element("s$0", { reference: "string", value: "beta" })]),
+    numericRecord(["9007199254740994"], [element("s$0", { reference: "string", value: "alpha" })]),
+    rec([element("A$0"), element("s$0", { reference: "string" })]),
+  ]);
+  const a = row(m, ["A"]), s = row(m, ["s"]), n = row(m, ["n"]);
+  m.setFilter(s.key, { pattern: "^Alpha$; ^beta$" }); assert.deepEqual(ids(m), [1, 2]);
+  m.setFilter(n.key, { min: "9007199254740993", max: "9007199254740993" }); assert.deepEqual(ids(m), [2]);
+  const before = m.filter(s.key), revision = m.revision;
+  assert.throws(() => m.setFilter(s.key, { pattern: "[" })); assert.deepEqual(m.filter(s.key), before); assert.equal(m.revision, revision); assert.deepEqual(ids(m), [2]);
+  assert.throws(() => m.setFilter(n.key, { min: "10", max: "9" }), /Minimum/); assert.deepEqual(ids(m), [2]);
+  assert.throws(() => m.setFilter(n.key, { min: "1/0" })); assert.deepEqual(ids(m), [2]);
+  m.setFilter(a.key, { choice: "exclude" }); assert.deepEqual(ids(m), []);
+  m.setFilter(a.key, { choice: "require" }); assert.deepEqual(ids(m), [2]);
+  m.search("s"); m.showDistinct(true); m.remove(m.dataset.records[0]!.id); m.resetFilters();
+  assert.equal(m.query, "s"); assert.equal(m.distinct, true); assert.deepEqual(ids(m), [2, 3, 4]);
+  m.setFilter(s.key, { choice: "require" }); assert.deepEqual(ids(m), [2, 3, 4], "an unavailable value still has a present feature");
+  m.setFilter(s.key, { pattern: "^alpha$" }); assert.deepEqual(ids(m), [3], "regex remains case-sensitive");
+});
+
+// [utest->req~matrix-filters~1]
+test("single numeric sorting is exact and stable; missing, repeated and unordered cells keep the legacy group positions", () => {
+  const m = model([valued("n", "real")], [numericRecord(["9007199254740993"], [], "real"), rec([]), numericRecord(["9007199254740992"], [], "real"),
+    numericRecord(["1/3"], [], "real"), numericRecord(["2/6"], [], "real"), numericRecord(["1", "2"], [], "real")]);
+  const key = row(m, ["n"]).key;
+  m.sort(key, "ascending"); assert.deepEqual(ids(m), [2, 6, 4, 5, 3, 1]);
+  m.sort(key, "descending"); assert.deepEqual(ids(m), [1, 3, 4, 5, 2, 6]);
+  m.sort(key, "original"); assert.deepEqual(ids(m), [1, 2, 3, 4, 5, 6]);
+  m.setFilter(key, { min: "1/3", max: "1/3" }); assert.deepEqual(ids(m), [4, 5]);
+  m.setFilter(key, { min: "0.333333333333333333333333333334", max: "Infinity" }); assert.deepEqual(ids(m), [1, 3]);
+  const special = model([valued("n", "double")], [numericRecord(["0.1"], [], "double"), rec([element("n$0", { reference: "double", value: { type: "double", value: "NaN" } })]),
+    rec([element("n$0", { reference: "double", value: { type: "double", value: "Infinity" } })]), rec([element("n$0", { reference: "double", value: { type: "double", value: "-Infinity" } })])]);
+  special.sort(key, "ascending"); assert.deepEqual(ids(special), [2, 4, 1, 3]);
+  special.sort(key, "descending"); assert.deepEqual(ids(special), [3, 1, 4, 2]);
+  special.setFilter(key, { min: "0.1", max: "0.1" }); assert.deepEqual(ids(special), [], "binary64 0.1 is greater than exact decimal 0.1");
+});
+
+// [utest->req~matrix-filters~1]
+// [utest->req~matrix-dock~1]
+test("Distinct considers all matching variants beyond the page and never deduplicates; working export ignores filters", () => {
+  const records = Array.from({ length: 250 }, (_, i) => numericRecord([String(i === 249 ? 2 : 1)]));
+  const m = model([valued("n")], records), key = row(m, ["n"]).key;
+  m.showDistinct(true); let view = m.snapshot();
+  assert.equal(view.variants.length, MATRIX_COLUMNS); assert.equal(view.uniform.has(key), false);
+  m.page(2); view = m.snapshot(); assert.equal(view.variants.length, 50); assert.equal(view.uniform.has(key), false);
+  m.setFilter(key, { max: "1" }); view = m.snapshot(); assert.equal(view.matching.length, 249); assert.equal(view.uniform.has(key), true);
+  m.page(2); m.remove(m.dataset.records[10]!.id); view = m.snapshot();
+  assert.equal(view.working, 249); assert.equal(view.retained, 250); assert.equal(view.matching.length, 248); assert.equal(view.variants.length, 48);
+  assert.equal(m.exportWorking(), records.filter((_, i) => i !== 10).map(r => r.json).join("\n") + "\n");
+  m.undo(); assert.equal(m.dataset.working()[10]!.ordinal, 11); assert.equal(m.exportWorking(), records.map(r => r.json).join("\n") + "\n");
+});
+
+// [utest->req~matrix-rows~1]
+// [utest->req~matrix-dock~1]
+test("quality visibility follows compiler metadata and total_ exceptions, with filters retained", () => {
+  const m = model([d("part"), valued("cost", "int", ["part", "cost"], "part"), valued("price"), valued("total_cost"), valued("notQuality")], [], ["cost", "price", "total_cost"]);
+  m.setFilter(row(m, ["part", "cost"]).key, { min: "5" }); m.showQualities(false);
+  assert.deepEqual(m.snapshot().rows.map(r => r.declaration.uid), ["part", "total_cost", "notQuality"]);
+  assert.equal(m.activeFilters().length, 1); m.showQualities(true); assert.equal(m.snapshot().rows.length, 5);
+});
+
+// [utest->req~matrix-dock~1]
+test("traces remain variants, missing selected states are distinct from absent features, and state filters do not mutate records", () => {
+  const state = (present: boolean) => ({ elements: present ? [element("A$0")] : [] });
+  const records: SolutionRecord[] = [{ kind: "trace", json: JSON.stringify({ states: [state(false), state(true)], loop: 1 }) },
+    { kind: "trace", json: JSON.stringify({ states: [state(true)], loop: 0 }) }];
+  const m = model([d("A")], records), a = row(m, ["A"]);
+  assert.equal(m.temporal, true); assert.equal(m.stateCount, 2); m.selectState(1);
+  assert.equal(m.snapshot().missingStates, 1); assert.equal(m.cell(a, m.dataset.records[1]!).stateAvailable, false);
+  assert.equal(m.snapshot().working, 2); m.setFilter(a.key, { choice: "require" }); assert.deepEqual(ids(m), [1]);
+  m.setFilter(a.key, { choice: "exclude" }); assert.deepEqual(ids(m), [], "unknown state cannot mean absent feature");
+  m.resetFilters(); assert.equal(m.state, 1); assert.equal(m.exportWorking(), records.map(r => r.json).join("\n") + "\n");
+  assert.equal(model([d("A")], [rec([])]).temporal, false);
+});
+
+// [utest->req~matrix-rows~1]
+// [utest->req~matrix-dock~1]
+test("row and variant windows reach the entire large dataset and appended records retain navigation/filters", () => {
+  const declarations = Array.from({ length: 500 }, (_, i) => d(`feature${i}`));
+  const m = model(declarations, Array.from({ length: 10000 }, () => rec([element("feature499$0")])));
+  let view = m.snapshot(); assert.equal(view.rows.length, MATRIX_ROWS); assert.equal(view.variants.length, MATRIX_COLUMNS); assert.equal(view.working, 10000);
+  m.rowPage(6); m.page(99); view = m.snapshot(); assert.equal(view.rows.length, 20); assert.equal(view.rows.at(-1)!.declaration.uid, "feature499"); assert.equal(view.variants.at(-1)!.ordinal, 10000);
+  m.setFilter(row(m, ["feature499"]).key, { choice: "require" }); m.page(99);
+  m.dataset.append(association, [rec([]), rec([element("feature499$0")])]); m.sync(); view = m.snapshot();
+  assert.equal(view.page, 99); assert.equal(view.rowPage, 6); assert.equal(view.matching.length, 10001); assert.equal(view.working, 10002);
+  m.page(100); assert.equal(m.snapshot().variants[0]!.ordinal, 10002);
+});

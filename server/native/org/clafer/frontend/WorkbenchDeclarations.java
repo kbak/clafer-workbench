@@ -13,6 +13,7 @@ import org.clafer.ig.JsonGenerator;
 public final class WorkbenchDeclarations {
     private WorkbenchDeclarations() { }
 
+    // [impl->req~matrix-rows~1]
     // [impl->req~result-schema~1]
     // [impl->req~session-declarations~1]
     public static void main(String[] args) throws Exception {
@@ -20,8 +21,12 @@ public final class WorkbenchDeclarations {
         try {
             ModelFiles files = ModelFiles.read(args[0], List.of(), p -> Optional.empty(),
                     new ModelFiles.ImportOptions(List.of(args[1]), true, Optional.empty(), true));
-            ToIr.Result model = ToIr.toIr(files);
+            ToIr.Result model = ToIr.toIr(files, ToIr.LetMode.CAPTURE, resolved -> {
+                try { Files.writeString(Path.of(args[2] + ".model"), ModelJson.generate(resolved, files, false)); }
+                catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+            });
             if (!model.messages().isEmpty()) throw new IllegalArgumentException(String.join("\n", model.messages()));
+            Files.writeString(Path.of(args[2] + ".temporal"), String.valueOf(model.model().options().traceLength().isPresent()));
             var clafers = model.names().clafers();
             var infos = JsonGenerator.infos(clafers);
             Set<String> ids = clafers.stream().map(Symbols.ClaferSymbol::uid).collect(Collectors.toSet());

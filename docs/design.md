@@ -64,7 +64,7 @@ Covers:
 ### Preserve typed identities and exact data
 `dsn~data~1`
 
-`src/results` interprets native records against an immutable declaration graph captured by `WorkbenchDeclarations` from the same import closure as solving. Declaration UIDs, projected inheritance paths and concrete identities remain separate. Strict JSON parsing keeps number lexemes; exact comparisons use integer/rational arithmetic and explicit binary64 decoding. The dataset retains original records, ordered trace states and working membership. The shared matrix presentation remains in #8.
+`src/results` interprets native records against an immutable declaration graph captured by `WorkbenchDeclarations` from the same import closure as solving. Declaration UIDs, projected inheritance paths and concrete identities remain separate. Strict JSON parsing keeps number lexemes; exact comparisons use integer/rational arithmetic and explicit binary64 decoding. The dataset retains original records, ordered trace states and working membership. `src/results/matrix.ts` owns projected rows and exact filter/sort semantics; `src/shell/matrix-view.ts` binds per-run matrix controls to the Compact Dock analysis pane. Cell and filter details use the existing overlay so source/output geometry stays stable. Row/column windows bound rendering without limiting the retained set. Quality attributes come from the native compiler JSON metadata.
 
 Covers:
 - `req~data~1`
@@ -72,6 +72,9 @@ Covers:
 - `req~result-schema~1`
 - `req~result-values~1`
 - `req~result-store~1`
+- `req~matrix-rows~1`
+- `req~matrix-filters~1`
+- `req~matrix-dock~1`
 
 ### Preserve configuration exploration
 `dsn~configure~1`

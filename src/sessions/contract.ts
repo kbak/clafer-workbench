@@ -21,6 +21,10 @@ export interface Declaration {
   readonly shape?: DeclarationShape;
 }
 export interface DeclarationMetadata {
+  /** Temporal classification from the native frontend, not source text matching. */
+  readonly temporal?: boolean;
+  /** The compiler objective metadata attribute UIDs, without presentation heuristics. */
+  readonly qualityAttributes?: readonly string[];
   readonly declarations: readonly Declaration[];
   readonly error: string | null;
 }

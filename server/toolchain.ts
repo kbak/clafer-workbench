@@ -202,7 +202,7 @@ export class ClaferToolchain {
       const session = new NativeSession(this.installation.java ?? "java", ["--enable-native-access=ALL-UNNAMED", "-cp",
         [classes, this.installation.solverJar].join(path.delimiter), "org.clafer.workbench.WorkbenchRepl",
         ...(options.retainedZ3Domain ? [`--workbench-z3-${options.retainedZ3Domain}`] : []),
-        ...replArguments(imports.closure.entry, imports.directory, requested)],
+        ...replArguments(imports.closure.entry, imports.directory, requested, metadata.temporal)],
       { ...captured, requested, closure: imports.closure, declarations: metadata, z3Domain: options.retainedZ3Domain ?? null }, { ...options, cwd: imports.directory, onOutput }, cleanup);
       return { identity: captured.identity, requested, imports: imports.process, session };
     } catch (error) { await cleanup(); throw error; }
@@ -226,7 +226,7 @@ export class ClaferToolchain {
       const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput });
       const process = await runProcess(this.installation.java ?? "java",
         ["--enable-native-access=ALL-UNNAMED", "-jar", this.installation.solverJar,
-          ...solverArguments(imports.closure.entry, imports.directory, requested)],
+          ...solverArguments(imports.closure.entry, imports.directory, requested, undefined, metadata.temporal)],
         { ...options, cwd: imports.directory, onOutput });
       return { process, closure: imports.closure, metadata };
     });

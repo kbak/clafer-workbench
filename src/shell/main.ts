@@ -13,6 +13,7 @@ import { encodeBundle, readFolder } from "./source-bundle.ts";
 import { SourceEditor } from "./editor.ts";
 import { OutputConsole } from "./console.ts";
 import { installLayout } from "./layout.ts";
+import { MatrixPanel, matrixDataset } from "./matrix-view.ts";
 
 const root = document.querySelector<HTMLElement>("#app")!;
 root.innerHTML = `
@@ -37,8 +38,8 @@ root.innerHTML = `
 <div id="run-state" class="run-state" role="status">Ready</div></div></section></div>
 <div id="source-resizer" class="resizer vertical" tabindex="0" role="separator" aria-label="Resize source and analysis" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="75" aria-valuenow="34"></div>
 <section class="analysis" aria-label="Analysis workspace"><div class="panelhead"><strong id="mode-title">Instance generation</strong><span class="spacer"></span><button id="problems">Problems</button><button id="run-details">Run details…</button><button id="widen-analysis">Widen</button></div>
-<div class="analysis-toolbar"><div role="group" aria-label="Analysis view"><button data-view="solutions" aria-pressed="true">Results</button><button data-view="compiler" aria-pressed="false">Compiler</button></div><span class="spacer"></span><label>Format <select id="format"><option value="json">JSON IR</option><option value="clafer">Rich Explicit Clafer</option><option value="core">Core Explicit Clafer</option><option value="alloy">Alloy</option><option value="html">HTML</option><option value="graph">Model graph</option><option value="cvlgraph">CVL graph</option></select></label></div>
-<div class="result-origin"><span id="result-origin">No run yet</span><span class="spacer"></span><button id="download-artifact" hidden>Download artifact</button></div>
+<div class="analysis-viewbar"><div class="analysis-toolbar"><div role="group" aria-label="Analysis view"><button data-view="matrix" aria-pressed="false">Matrix</button><button data-view="solutions" aria-pressed="true">Results</button><button data-view="compiler" aria-pressed="false">Compiler</button></div><span class="spacer"></span><label>Format <select id="format"><option value="json">JSON IR</option><option value="clafer">Rich Explicit Clafer</option><option value="core">Core Explicit Clafer</option><option value="alloy">Alloy</option><option value="html">HTML</option><option value="graph">Model graph</option><option value="cvlgraph">CVL graph</option></select></label></div>
+<div class="result-origin"><span id="result-origin">No run yet</span><span class="spacer"></span><button id="download-artifact" hidden>Download artifact</button></div></div>
 <div id="result-pages" class="result-pages" hidden><button id="previous-results">Previous</button><span id="result-page-label"></span><button id="next-results">Next</button></div>
 <div id="results" class="results" tabindex="0" aria-label="Analysis results"></div>
 <aside id="overlay" class="overlay" aria-label="Workspace information" hidden><div class="panelhead"><strong id="overlay-title"></strong><span class="spacer"></span><button id="close-overlay" aria-label="Close panel">Close</button></div><div id="overlay-body" class="overlay-body"></div></aside>
@@ -60,6 +61,7 @@ let scheduled = false, analysisView = "solutions", lastResultsKey = "", focusedB
 const viewByDocument = new Map<string, string>();
 const formatByDocument = new Map<string, string>();
 const pagesByRun = new Map<string, number>();
+const matrices = new Map<string, MatrixPanel>();
 let pagedRun: string | undefined;
 let updateBoundsOverlay: (() => void) | null = null;
 let openRequest: string | undefined;
@@ -195,7 +197,7 @@ function render(): void {
   editor.editor.session.setAnnotations(latestCompile?.matchesCurrentSource ? diagnostics.filter(d => d.file === editor.file && d.line && d.column).map(d => ({
     row: d.line! - 1, column: d.column! - 1, text: d.message, type: d.severity,
   })) : []);
-  analysisView = viewByDocument.get(doc.source.documentId) ?? "solutions";
+  analysisView = viewByDocument.get(doc.source.documentId) ?? (target.tool === "ide" ? "solutions" : "matrix");
   select("format").value = formatByDocument.get(doc.source.documentId) ?? "json";
   root.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tool === target.tool)));
   root.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach(b => {
@@ -264,6 +266,7 @@ function renderResults(runs: readonly RunView[]): void {
   const compiled = compilerOutput(run, format);
   const retainedAfterFailure = analysisView === "compiler" && latestCompile && run && run !== latestCompile;
   element("result-origin").textContent = run ? `${retainedAfterFailure ? "Previous successful compilation · " : ""}${run.ticket.slot} · revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · source has newer edits"}` : "No result for this document";
+  element("result-origin").title = element("result-origin").textContent ?? "";
   const records = run?.result?.kind === "solve" ? run.result.value.records : run?.session?.records.map(item => item.record) ?? [];
   const page = run ? pagesByRun.get(run.ticket.operationId) ?? 0 : 0;
   pagedRun = run?.ticket.operationId;
@@ -272,11 +275,31 @@ function renderResults(runs: readonly RunView[]): void {
   button("next-results").disabled = (page + 1) * 50 >= records.length;
   element("result-page-label").textContent = `${page * 50 + 1}–${Math.min((page + 1) * 50, records.length)} of ${records.length} results`;
   const key = `${workspace.document()!.source.documentId}:${analysisView}:${format}:${run?.ticket.operationId}:${latestCompile?.ticket.operationId}:${page}:${records.length}:${run?.session?.snapshot?.state}:${run?.session?.snapshot?.generation.boundsRevision}:${run?.session?.snapshot?.generation.outcome}:${run?.session?.connection}`;
-  if (key === lastResultsKey) return;
+  if (analysisView !== "matrix" && key === lastResultsKey) return;
   lastResultsKey = key;
-  const host = element("results"); host.replaceChildren();
+  const host = element("results");
+  host.classList.toggle("matrix-host", analysisView === "matrix");
+  select("format").parentElement!.hidden = analysisView === "matrix";
   root.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === analysisView)));
   button("download-artifact").hidden = analysisView !== "compiler" || !compiled;
+  if (analysisView === "matrix" && run) {
+    try {
+      let panel = matrices.get(run.ticket.operationId);
+      if (!panel) {
+        const dataset = matrixDataset(run);
+        if (dataset) { panel = new MatrixPanel(run, dataset, { overlay: showOverlay, download, notify }); matrices.set(run.ticket.operationId, panel); }
+      }
+      if (panel) {
+        if (host.firstElementChild !== panel.element) host.replaceChildren(panel.element);
+        panel.update(run); return;
+      }
+    } catch (error) {
+      host.replaceChildren(); const unavailable = document.createElement("p"); unavailable.className = "result-summary";
+      unavailable.textContent = `Matrix unavailable: ${error instanceof Error ? error.message : String(error)}. Raw Results and Output remain available.`;
+      host.append(unavailable); return;
+    }
+  }
+  host.replaceChildren();
   if (!run || (!run.result && !run.session)) {
     const empty = document.createElement("div"); empty.className = "empty";
     const heading = document.createElement("h2"), detail = document.createElement("p");
@@ -289,6 +312,9 @@ function renderResults(runs: readonly RunView[]): void {
     renderCompiler(host, compiled, artifact => {
       button("download-artifact").onclick = () => download(artifact.text, artifact.name, artifact.mediaType);
     });
+  } else if (analysisView === "matrix") {
+    const pending = document.createElement("p"); pending.className = "result-summary";
+    pending.textContent = "Waiting for the captured model metadata. Raw Results and Output remain available."; host.append(pending);
   } else if (run.result?.kind === "solve" || run.session) {
     const status = document.createElement("p"); status.className = "result-summary"; status.textContent = describe(run); host.append(status);
     records.slice(page * 50, (page + 1) * 50).forEach((record, i) => {
@@ -372,8 +398,8 @@ async function run(kind: "compile" | "solve"): Promise<void> {
   if (!liveSession()) workspace.setSettings({ ...current, scope: input("scope").valueAsNumber, limit: input("limit").valueAsNumber,
     ...(["choco", "alloy"].includes(current.backend) ? { maxInt: input("maxint").valueAsNumber } : {}) });
   const operation = workspace.begin(kind === "compile" ? "compile-all" : workspace.active.tool === "optimize" ? "solve" : "session", select("format").value as CompilerFormat);
-  if (kind === "compile") analysisView = operation.reloadTarget ? viewByDocument.get(operation.source.documentId) ?? "solutions" : "compiler";
-  else analysisView = "solutions";
+  if (kind === "compile") analysisView = operation.reloadTarget ? viewByDocument.get(operation.source.documentId) ?? (operation.ticket.tool === "ide" ? "solutions" : "matrix") : "compiler";
+  else analysisView = operation.ticket.tool === "ide" ? "solutions" : "matrix";
   viewByDocument.set(operation.source.documentId, analysisView);
   notify(""); lastResultsKey = ""; render();
   if (operation.kind === "session") {
@@ -420,7 +446,9 @@ button("expand-output").onclick = () => layout.emphasize("output"); button("rest
 function closeOverlay(): void {
   updateBoundsOverlay = null;
   element("overlay").hidden = true;
-  focusedBeforeOverlay?.focus(); focusedBeforeOverlay = null;
+  if (focusedBeforeOverlay?.isConnected) focusedBeforeOverlay.focus();
+  else if (focusedBeforeOverlay?.dataset.matrixFocus) element("results").querySelector<HTMLElement>(`[data-matrix-focus="${CSS.escape(focusedBeforeOverlay.dataset.matrixFocus)}"]`)?.focus({ preventScroll: true });
+  focusedBeforeOverlay = null;
 }
 function showOverlay(title: string): HTMLElement {
   updateBoundsOverlay = null;

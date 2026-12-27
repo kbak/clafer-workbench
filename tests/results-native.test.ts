@@ -96,3 +96,28 @@ test("session schemas bind to captured imports and support nested inheritance pr
   assert.ok(session.closure.files.some(file => file.text.includes("abstract P")));
   assert.ok(Object.isFrozen(session.declarations.declarations[0]!.shape!.cardinality));
 });
+
+// [utest->req~matrix-rows~1]
+test("matrix quality visibility receives the exact native compiler objective-attribute list", async () => {
+  const input = source("abstract Item\n  cost -> int = 1\npart : Item\nprice -> int = 2\ntotal_cost -> int = 3\n<< min total_cost >>\n");
+  const compiled = await toolchain.compile(input, "json");
+  assert.equal(compiled.process.code, 0, compiled.process.stderr);
+  const expected = JSON.parse(compiled.artifact!).objectives._attributes;
+  assert.deepEqual(expected, ["cost", "price", "total_cost"]);
+  const solved = await toolchain.solve(input, { tool: "optimize", backend: "choco", limit: 1, scope: 1 });
+  const data = dataset(solved);
+  assert.deepEqual(data.qualityAttributes, expected); assert.ok(Object.isFrozen(data.qualityAttributes));
+});
+
+// [utest->req~native-commands~1]
+test("matrix configuration uses native temporal classification for static and imported temporal Auto models", async t => {
+  for (const temporal of [false, true]) {
+    const input: SourceDocument = { ...source("//# OPTIONS --import=base.cfr\n"), files: { "model.cfr": "//# OPTIONS --import=base.cfr\n", "base.cfr": temporal ? "initial Feature\n" : "Feature ?\n" } };
+    const result = await toolchain.solve(input, { backend: "auto", tool: "configure", limit: 3 });
+    const data = dataset(result); assert.equal(result.declarations!.temporal, temporal);
+    if (temporal) assert.ok(data.records.every(v => v.states.length === 1)); else assert.equal(data.records.length, 2);
+    const opened = await toolchain.openSession(input, { backend: "auto", tool: "configure", limit: 1 });
+    assert.ok(opened.session); t.after(() => opened.session!.terminate());
+    assert.equal((await opened.session.started).end, "ready"); assert.equal(opened.session.declarations.temporal, temporal);
+  }
+});

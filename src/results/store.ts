@@ -148,6 +148,7 @@ function parseRecord(record: SolutionRecord, schema: ResultSchema, id: string, o
 export class ResultDataset {
   readonly association: ResultAssociation;
   readonly schema: ResultSchema;
+  readonly qualityAttributes: readonly string[];
   #records: readonly ResultVariant[] = Object.freeze([]);
   readonly #byId = new Map<string, ResultVariant>();
   readonly #removed = new Set<string>();
@@ -159,6 +160,10 @@ export class ResultDataset {
     }
     if (metadata.error !== null) throw new Error(`Declaration metadata unavailable: ${metadata.error}`);
     this.schema = new ResultSchema(metadata.declarations);
+    const attributes = metadata.qualityAttributes ?? [];
+    if (!Array.isArray(attributes) || attributes.some(uid => typeof uid !== "string")) throw new Error("Invalid quality metadata");
+    for (const uid of attributes) this.schema.declaration(uid);
+    this.qualityAttributes = Object.freeze([...new Set(attributes)]);
     this.association = Object.freeze({ identity: Object.freeze({ ...id }), closureDigest: association.closureDigest });
     Object.freeze(this);
   }
@@ -183,6 +188,7 @@ export class ResultDataset {
     if (this.#removed.has(id)) return false;
     this.#removed.add(id); this.#undo.push(id); return true;
   }
+  get canUndo(): boolean { return this.#undo.length > 0; }
   undo(): string | null {
     const id = this.#undo.pop(); if (id === undefined) return null;
     this.#removed.delete(id); return id;
