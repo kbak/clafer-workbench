@@ -47,10 +47,11 @@ export class ObjectiveValuesPanel {
   }
   // [impl->req~objective-ranges~1]
   private applyRange(index: number): void {
-    const inputs = this.#rangeInputs.get(index)!;
+    const inputs = this.#rangeInputs.get(index)!, before = this.matrix.model.objectives.revision;
     try {
       this.matrix.model.objectives.setRange(index, { min: inputs.min.value, max: inputs.max.value });
-      this.#rangeRevision = this.matrix.model.objectives.revision; this.#errors.delete(index); this.matrix.refresh();
+      this.#rangeRevision = this.matrix.model.objectives.revision; this.#errors.delete(index);
+      if (this.#rangeRevision !== before) this.matrix.refresh();
     } catch (error) { this.#errors.set(index, `${error instanceof Error ? error.message : String(error)}. Last valid range kept.`); }
     this.renderRanges();
   }

@@ -154,6 +154,7 @@ export class MatrixPanel {
   }
   private render(): void {
     if (this.#rendered === this.model.revision) return;
+    if (!this.element.isConnected) { this.selection?.refresh(); return; }
     const snapshot = this.model.snapshot(); this.#rendered = this.model.revision;
     const viewport = this.get(".matrix-scroll"), top = viewport.scrollTop, left = viewport.scrollLeft;
     const focused = this.element.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.matrixFocus : undefined;

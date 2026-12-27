@@ -67,3 +67,19 @@ test('ranges and Select matching include off-page variants without a selection o
   matrix.objectives.setRange(0, { max: '0' }); assert.equal(matrix.snapshot().page, 0); assert.equal(matrix.snapshot().matching[0]!.ordinal, 1);
   assert.equal(selection.selected().length, 11); assert.equal(selection.membership().matching.size, 1);
 });
+
+// [utest->req~objective-ranges~1]
+test('range bounds accept negative values and signed, decimal or spaced fractions while skipping unchanged edits and bumping revision on reset', () => {
+  const matrix = model([record('-5', '-1/3'), record('0', '1/4'), record('5', '1/3')]), o = matrix.objectives;
+  o.setRange(0, { min: '-5', max: '0' }); assert.deepEqual(matrix.snapshot().matching.map(v => v.ordinal), [1, 2]);
+  o.setRange(1, { min: '-1/3', max: '-1.5e-2' }); assert.deepEqual(matrix.snapshot().matching.map(v => v.ordinal), [1]);
+  o.setRange(0, { min: '', max: '' });
+  o.setRange(1, { min: '0.5/2', max: '+1/3' }); assert.deepEqual(matrix.snapshot().matching.map(v => v.ordinal), [2, 3]);
+  o.setRange(1, { min: '1 / 3', max: ' 1 / 3 ' }); assert.deepEqual(matrix.snapshot().matching.map(v => v.ordinal), [3]);
+  const rev = o.revision;
+  o.setRange(1, { min: '  1 / 3  ', max: '1 / 3' }); assert.equal(o.revision, rev, 'unchanged trimmed bounds do not bump revision');
+  assert.throws(() => o.setRange(1, { min: '1/0.0' }));
+  assert.throws(() => o.setRange(1, { min: '1/2/3' }));
+  o.reset(); const afterReset = o.revision; o.reset();
+  assert.ok(o.revision > afterReset, 'reset bumps revision even when no range was active so invalid UI drafts clear');
+});
