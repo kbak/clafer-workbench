@@ -3,7 +3,7 @@ import { chartTick } from "../results/chart-scale.ts";
 import { BubbleModel, bubbleSlots } from "../results/bubble.ts";
 import type { BubbleDimension, BubbleSlot, BubbleSnapshot } from "../results/bubble.ts";
 import { compareExact } from "../results/exact.ts";
-import { importedOrigin } from "../results/analysis.ts";
+import { inspectChartVariant } from "./chart-inspector.ts";
 import type { ResultVariant } from "../results/store.ts";
 import type { RunView } from "../workspace/workspace.ts";
 import type { MatrixPanel } from "./matrix-view.ts";
@@ -115,15 +115,8 @@ export class BubblePanel {
     const goal = this.matrix.model.objectives.goals[dimension]!; return `${goal.index + 1} · ${goal.direction === "min" ? "Minimize" : "Maximize"}`;
   }
   private inspect(variant: ResultVariant): void {
-    const host = this.#overlay(`Objective values · variant ${variant.ordinal}`), origin = importedOrigin(this.#run, variant.ordinal);
-    host.append(make("p", `${this.#run.ticket.slot} · captured revision ${this.#run.ticket.revision}${this.#run.matchesCurrentSource ? "" : " · editor has newer changes"}`));
-    host.append(make("p", origin ? `${origin.name} · imported; feasibility and optimality not verified` : this.#run.session?.snapshot?.generation.cache?.origin ? "Captured cached native record; no new solver search" : "Captured native record; see Run details for search completeness"));
-    const unavailable = this.#snapshot?.unavailable.find(p => p.variant.id === variant.id); if (unavailable) host.append(make("p", `Not plotted: ${unavailable.reason}`));
-    for (const goal of this.matrix.model.objectives.goals) {
-      const value = this.matrix.model.objectives.value(variant, goal.index);
-      host.append(make("h3", `${goal.index + 1} · ${goal.direction === "min" ? "Minimize" : "Maximize"}`), make("pre", goal.source), make("p", value.kind === "number" ? `Exact value: ${value.text}` : `Unavailable: ${value.reason}`));
-    }
-    const raw = make("pre", variant.record.json); raw.setAttribute("aria-label", "Original chart input record"); host.append(raw);
+    const unavailable = this.#snapshot?.unavailable.find(p => p.variant.id === variant.id);
+    inspectChartVariant(this.matrix, this.#run, variant, this.#overlay, unavailable ? `Not plotted: ${unavailable.reason}` : undefined);
   }
   private paintState(): void {
     const selection = this.matrix.selection!, snapshot = this.#snapshot;

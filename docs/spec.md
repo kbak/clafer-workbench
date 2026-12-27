@@ -846,3 +846,24 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+
+### Render and reorder parallel coordinates
+`req~parallel-chart~1`
+
+Optimize Parallel includes retained variant ID and every captured objective, in native order by default. Native objective expressions and directions remain available in full. All working records provide grey context and numeric domains; every matching record has its own selectable foreground path without a rendering cap. Missing or unsupported values form explicit gaps with inspectable reasons, never invented coordinates or joined segments across unknown axes. With no objectives, no chart axes are inferred.
+
+Min–Max uses each axis's raw working-data extent. 0–Max replaces only objective lower endpoints with zero; the variant-ID axis retains its observed bounds. Preserve this raw behavior for negative endpoints, reversed domains and offscreen extrapolation, without preference normalization or clamping to invent data. Zero-width domains use a centered display and explicit domain labels. Numeric coordinates and axis labels retain the same exact-before-screen-approximation rules as Bubble. Filters hide foreground lines without shrinking working domains or context; removal/Undo may change domains.
+
+Drag an axis label to reorder it, with an insertion guide and keyboard move controls. Reordering and scale choice are captured-run view settings: they survive filtering, append, updates and Draft/Reference changes, without altering ranges, selection, retained IDs or exports. Reset axes resets only order. Axis labels and reordered axes remain keyboard accessible; every axis is reachable through horizontal scrolling in the chart pane.
+
+Pointer/keyboard activation shares selection with Bubble, Matrix and Compare. Hover/focus uses linked highlighting without moving the clickable line. Keyboard navigation and a matching-variant picker reach overlapping or incomplete paths; exact inspection includes all goals and captured/native/cache/import provenance. Unchanged updates preserve focused DOM. Source and Output stay visible and stationary.
+
+Sources: [legacy axes and scale choices](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/modules/md_parallel_coordinates.js), [legacy domain, context, reorder and selection behavior](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/custom_parallel_coordinates/parcoords.js). Brushing remains separate acceptance in O13.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
