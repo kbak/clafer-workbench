@@ -133,7 +133,7 @@ dialog p { line-height:1.7; }
 .scope-table input { width:100%; min-width:0; }
 .scope-table button { margin:0 3px 3px 0; padding:3px 6px; }
 
-.main { grid-template-rows:auto minmax(0,1fr) 6px var(--output-height); }
+.main { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) 6px var(--output-height); }
 .main > .controls { display:flex; align-items:stretch; border-top:0; border-bottom:1px solid #cbd9e2; }
 .controls > .panelhead { flex-direction:column; align-items:flex-start; justify-content:center; border-bottom:0; border-right:1px solid #d6e1e8; }
 .controls > .panelhead .spacer { display:none; }

@@ -108,7 +108,13 @@ export interface RuntimeModelReport {
   readonly outcome: "complete" | "cancelled" | "timed-out" | "output-limit" | "killed" | "tool-error" | "protocol-error";
   readonly message: string | null;
 }
+export interface SearchInterruption {
+  readonly kind: "encoding-timeout" | "solver-timeout" | "solver-unknown" | "command-timeout" | "output-limit" | "cancelled" | "killed";
+  readonly stage: "imports" | "startup" | "search" | "shutdown";
+  readonly diagnostic?: string;
+}
 export interface SessionGeneration {
+  readonly interruption?: SearchInterruption | null;
   /** Loaded backend capability; native static reduction can differ from source classification. */
   readonly temporal?: boolean;
   readonly currentTrace?: TraceTarget | null;

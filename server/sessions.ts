@@ -1,3 +1,4 @@
+import { searchInterruption } from "../src/sessions/interruption.ts";
 import { ResultSchema } from "../src/results/schema.ts";
 import { losslessJson } from "../src/results/json.ts";
 import { ResultState, ResultDataset } from "../src/results/store.ts";
@@ -62,6 +63,7 @@ class ManagedSession {
   private task: Promise<void> | null = null;
   private stopRequested = false;
   private quitRequested = false;
+  private closingNative = false;
   private forcedReason: string | null = null;
   private closedEvent = false;
   private parent: ManagedSession | null;
@@ -96,6 +98,7 @@ class ManagedSession {
       });
       this.identity(opened.identity);
       if (!opened.session) {
+        this.generation = { ...this.generation, interruption: searchInterruption(opened.imports, null, "imports") };
         this.notice = opened.imports.error ?? (opened.imports.stderr || opened.imports.stdout || `Import capture ${opened.imports.end}`);
         this.forcedReason ??= opened.imports.end === "exited" ? "tool-error" : opened.imports.end;
         return;
@@ -238,7 +241,7 @@ class ManagedSession {
       if (recordRequest) this.updateRequest({ ...this.request, status: "failed", message: this.notice });
       if (this.reload?.status === "preparing") this.force("reload-failed", this.notice);
     }).then(async () => {
-      if (this.quitRequested && this.native?.ready && !this.forcedReason) await this.native.command("q");
+      if (this.quitRequested && this.native?.ready && !this.forcedReason) { this.closingNative = true; await this.native.command("q"); }
       if (recordRequest && this.request.status === "running") this.updateRequest({ ...this.request,
         status: this.stopRequested && !this.quitRequested ? "stopped" : "finished", message: this.notice });
       if (this.native?.alive && this.native.ready && !this.forcedReason) this.state = this.replacement ? "reloading" : "ready";
@@ -251,6 +254,11 @@ class ManagedSession {
   private close(exit: NativeSessionExit | null): void {
     if (this.closedEvent) return;
     this.state = "closed"; this.closedEvent = true; this.exit = exit;
+    // [impl->req~search-limits~1]
+    if (!this.generation.interruption && exit && ["timed-out", "output-limit"].includes(exit.end)) {
+      this.generation = { ...this.generation, interruption: searchInterruption({ end: exit.end, stdout: "", stderr: "" }, null,
+        this.closingNative ? "shutdown" : this.request.action.kind === "start" ? "startup" : "search") };
+    }
     this.replacement?.force("cancelled", "The previous session closed during reload");
     this.rollback();
     if (this.request.status === "running") this.updateRequest({ ...this.request, status: "failed", message: this.notice ?? "The solver closed" });
@@ -294,6 +302,7 @@ class ManagedSession {
   private solutions(reply: NativeSessionReply, action: SessionAction["kind"] = "next") {
     const parsed = temporalSolutions(reply, this.generation.epochRecords, action);
     const records = parsed.records; let outcome = parsed.outcome, target = this.generation.currentTrace;
+    this.generation = { ...this.generation, interruption: searchInterruption(reply, outcome, reply === this.startup ? "startup" : "search") };
     for (const [index, record] of records.entries()) {
       try {
         const shape = traceShape(record);
