@@ -1117,8 +1117,17 @@
             order[i - 1] +
             '" x="' +
             x +
-            '" y="10" text-anchor="middle">' +
-            esc(g.label.replace("total_", "")) +
+            '" y="10" text-anchor="middle" aria-label="' +
+            esc(g.label) +
+            '">' +
+            esc(
+              axisLabel(g).length > (w - 32) / axes.length / 5
+                ? axisLabel(g).slice(
+                    0,
+                    Math.max(3, Math.floor((w - 32) / axes.length / 5) - 1),
+                  ) + "…"
+                : axisLabel(g),
+            ) +
             "</text>"
           : svgText(x, 10, "#")) +
         svgText(x, h - 4, nfmt(b[0]));

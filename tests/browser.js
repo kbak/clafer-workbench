@@ -249,6 +249,23 @@ const assert = require("node:assert/strict"),
       await page.locator("#cd-temporal-controls").isVisible(),
       false,
     );
+    // [utest->req~mock-visible-anchors~1]
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await run(() => {
+      workbenchReview.switchMode("opt");
+      workbenchReview.loadModel("car");
+    });
+    const outputTop = (await page.locator("#cd-output-log").boundingBox()).y;
+    await page.locator('[data-pane="comparison"]').scrollIntoViewIfNeeded();
+    const comparison = await page
+      .locator('[data-pane="comparison"]')
+      .boundingBox();
+    assert(comparison.y + comparison.height < outputTop);
+    await click('[data-pane="comparison"]');
+    assert.equal(
+      (await page.locator("#cd-output-log").boundingBox()).y,
+      outputTop,
+    );
     assert.equal(errors.length, 0, errors.join("\n"));
     console.log("Browser parity regressions passed.");
   } finally {
