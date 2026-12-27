@@ -1,3 +1,5 @@
+import { unzipSync, strFromU8 } from "fflate";
+import { encodeBundle, readFolder, MANIFEST } from "../src/shell/source-bundle.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
@@ -373,4 +375,50 @@ test("a compilation cannot accept a response with a different requested inferenc
     process: { end: "exited" as const, code: 0, signal: null, stdout: "", stderr: "" } } };
   assert.equal(w.complete(op.ticket, result), false);
   assert.equal(w.document()!.runs[0]!.result, null);
+});
+
+// [utest->req~source-imports~1]
+test("companion-file saves do not clear other unsaved files or entry/base changes", () => {
+  const w = new Workspace(source("Main\n"));
+  w.addFile("parts/base.cfr", "abstract Base\n");
+  w.editFile("model.cfr", "Changed\n");
+  const companion = w.prepareSave("parts/base.cfr");
+  assert.equal(w.finishSave(companion.id, true), true); assert.equal(w.document()!.dirty, true);
+  const main = w.prepareSave("model.cfr"); w.finishSave(main.id, true); assert.equal(w.document()!.dirty, false);
+  w.setSourceOptions("parts/base.cfr", "https://example.org/base.cfr");
+  const onlyFile = w.prepareSave("parts/base.cfr"); w.finishSave(onlyFile.id, true); assert.equal(w.document()!.dirty, true);
+  w.finishSave(w.prepareSave().id, true); assert.equal(w.document()!.dirty, false);
+  assert.throws(() => w.removeFile("parts/base.cfr"), /entry/);
+  assert.throws(() => w.addFile("../escape.cfr"), /relative/);
+  assert.throws(() => w.setSourceOptions("absent.cfr", ""), /entry/i);
+  assert.throws(() => w.setSourceOptions("parts/base.cfr", "https://example.org/base.cfr#fragment"), /HTTP/);
+});
+
+// [utest->req~compiler-workflow~1]
+test("batch compilation supersedes only the compile lane and rejects mixed native identities or settings", () => {
+  const w = new Workspace(source("A\n"));
+  const old = w.begin("compile"), solve = w.begin("solve"), batch = w.begin("compile-all");
+  assert.equal(old.signal.aborted, true); assert.equal(solve.signal.aborted, false);
+  const one = result({ ...batch, kind: "compile" }); assert.equal(one.kind, "compile"); if (one.kind !== "compile") return;
+  const complete = { kind: "compile-all" as const, value: { identity: identity(batch), requested: batch.compiler,
+    closure: null, imports: one.value.process, outputs: [one.value], status: "partial" as const } };
+  assert.equal(w.complete(batch.ticket, { ...complete, value: { ...complete.value, outputs: [{ ...one.value, identity: { ...one.value.identity, runId: "foreign" } }] } }), false);
+  assert.equal(w.complete(batch.ticket, { ...complete, value: { ...complete.value, outputs: [{ ...one.value, requested: { scopeStrategy: "none" } }] } }), false);
+  assert.equal(w.complete(batch.ticket, complete), true);
+  assert.equal(w.complete(solve.ticket, result(solve)), true);
+});
+
+// [utest->req~source-imports~1]
+test("saved source bundles round-trip Unicode paths, companion contents, entry and URL base", async () => {
+  const original = { title: "Bundle", entry: "nested/root.cfr", importBase: "https://example.org/remote/root.cfr", files: {
+    "nested/root.cfr": '//# OPTIONS --import="../parts/café.cfr"\nA : Base\n', "parts/café.cfr": "abstract Base\n",
+  } };
+  const zip = unzipSync(encodeBundle(original));
+  const folder = Object.entries(zip).map(([name, contents]) => {
+    const file = new File([strFromU8(contents)], name);
+    Object.defineProperty(file, "webkitRelativePath", { value: "Bundle/" + name }); return file;
+  });
+  assert.deepEqual(await readFolder(folder), original);
+  const invalid = new File(["null"], MANIFEST); Object.defineProperty(invalid, "webkitRelativePath", { value: "Bundle/" + MANIFEST });
+  await assert.rejects(readFolder([invalid]), /Invalid source bundle settings/);
 });

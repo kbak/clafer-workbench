@@ -23,7 +23,8 @@ export function renderCompiler(host: HTMLElement, result: CompileResult, selecte
   const toolbar = document.createElement("div"); toolbar.className = "artifact-toolbar";
   const label = document.createElement("label"), chooser = document.createElement("select");
   chooser.id = "artifact"; label.append("Artifact ", chooser);
-  for (const [index, artifact] of result.artifacts.entries()) {
+  const artifacts = result.diagnosticArtifact ? [result.diagnosticArtifact] : result.artifacts;
+  for (const [index, artifact] of artifacts.entries()) {
     const option = document.createElement("option"); option.value = String(index); option.textContent = artifact.label; chooser.append(option);
   }
   const toggle = document.createElement("button"); toggle.id = "artifact-view";
@@ -31,9 +32,10 @@ export function renderCompiler(host: HTMLElement, result: CompileResult, selecte
   detail.textContent = `Scope inference: ${result.requested.scopeStrategy ?? "native / source default"}. Scope sidecars describe this compilation.`;
   const content = document.createElement("div"); content.className = "artifact-content";
   toolbar.append(label, toggle); host.append(toolbar, detail, content);
+  if (result.diagnosticArtifact) detail.textContent = "Compilation failed. This HTML highlights the reported source problems.";
   let showSource = false;
   function update(): void {
-    const artifact = result.artifacts[Number(chooser.value)]!; selected(artifact);
+    const artifact = artifacts[Number(chooser.value)]!; selected(artifact);
     const markup = chooser.value === "0" ? result.format === "html" ? artifact.text : result.preview : undefined;
     toggle.hidden = !markup; toggle.textContent = showSource ? "Rendered view" : "Artifact source";
     content.replaceChildren();

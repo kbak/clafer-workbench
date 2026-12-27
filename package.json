@@ -9,10 +9,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test:unit": "node --test tests/commands.test.ts tests/process.test.ts tests/protocol.test.ts tests/workspace.test.ts",
-    "test:integration": "node --test tests/toolchain.test.ts tests/workspace-native.test.ts tests/http.test.ts tests/compiler.test.ts",
+    "test:integration": "npm run build:native && node --test tests/toolchain.test.ts tests/workspace-native.test.ts tests/http.test.ts tests/compiler.test.ts tests/imports.test.ts",
     "test": "npm run typecheck && npm run test:unit && npm run test:integration && npm run build && npm run test:browser",
     "toolchain:prepare": "node scripts/prepare-toolchain.ts",
-    "build": "node scripts/build.ts",
+    "build": "npm run build:native && node scripts/build.ts",
+    "build:native": "node scripts/build-native.ts",
     "start": "node server/main.ts",
     "browser:install": "playwright install chromium",
     "test:browser": "node --test tests/browser.test.ts"
@@ -24,6 +25,7 @@
     "typescript": "7.1.2"
   },
   "dependencies": {
-    "ace-builds": "1.45.2"
+    "ace-builds": "1.45.2",
+    "fflate": "0.8.4"
   }
 }

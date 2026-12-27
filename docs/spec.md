@@ -281,7 +281,7 @@ Needs: dsn, impl, utest
 
 ## Compiler representations and diagnostics
 
-These requirements refine the compiler portion of `req~ide~1`, `req~capabilities~1` and `req~documents~1`. The current per-format actions are an intermediate implementation. Issue #6 still owns one Compile populating the full representation set, diagnostic HTML on failure, import-bundle authoring and a captured URL import closure. This slice does not establish full compiler-workflow parity or persistent solver reload.
+These requirements refine the compiler portion of `req~ide~1`, `req~capabilities~1` and `req~documents~1`. The complete compiler action, source bundles and import capture are implemented separately from persistent solver reload and catalogue/route integration, which remain in #7 and #14.
 
 ### Preserve native compiler artifacts and options
 `req~compiler-artifacts~1`
@@ -299,9 +299,38 @@ Needs: dsn, impl, utest
 ### Link compiler diagnostics to their captured source
 `req~compiler-diagnostics~1`
 
-Present native parse/resolver locations with their file, line and column beside the visible raw output. Current-entry diagnostics may navigate and annotate the editor only while its document identity and revision match the run. Older revisions and supplied companion files open a read-only captured source with the reported line highlighted. Do not fetch a changed remote file and present it as the source used by a completed run; identify uncaptured imports explicitly. Unrecognized diagnostic formats remain available in raw output without invented source locations. Problem details must not resize the workspace or hide source/output.
+Present native parse/resolver locations with their file, line and column beside the visible raw output. Diagnostics for an editable entry or companion file may select, navigate and annotate that file only while its document identity and revision match the run. Older revisions and captured remote imports open a read-only captured source with the reported line highlighted. Do not fetch a changed remote file and present it as the source used by a completed run; identify uncaptured imports explicitly. Unrecognized diagnostic formats remain available in raw output without invented source locations. Problem details must not resize the workspace or hide source/output.
 
 Covers:
+- `intent~trusted-analysis~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+### Compile the complete representation set as one action
+`req~compiler-workflow~1`
+
+One Compile captures the targeted source, compiler settings and native import closure, then prepares JSON IR, diagnostic/model HTML, Rich Explicit Clafer, native model/CVL graphs, Core Explicit Clafer and Alloy. All outputs belong to that captured operation. Switching the selected representation only changes the view. Preserve native representation-specific flags and independent Core/Alloy failure behavior; an unsupported optional export does not invalidate the successful primary compilation or prevent solving. After a primary compilation failure, still attempt the native diagnostic HTML, but never treat error HTML as a valid model artifact.
+
+Show unavailable current representations and earlier successful artifacts distinctly. Cancellation stops remaining passes and keeps completed artifacts and raw output. Single-format and complete compilations share the compile lane; neither supersedes a solve. Reject nested representation responses from another source, run or requested compiler settings.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Author source bundles and capture native imports
+`req~source-imports~1`
+
+Allow opening a local source folder, choosing its entry file, adding/editing/removing companion files and setting the original model URL used for relative imports. Each editable file retains independent editor history. Save the active file without marking other unsaved files or source options as saved. A downloadable source bundle preserves all editable files, entry and URL base; extracting it and opening its folder restores those values. Public HTTP(S) URL loading retains the original URL as its base. Folder/URL loading targets the explicitly chosen Draft or Reference before asynchronous work starts and rejects changes to that destination.
+
+Use the pinned native importer for path resolution, OPTIONS interpretation, dependency order, shared imports, cycle detection and import-root/public-URL restrictions. Each Compile refreshes and captures the complete transitive import text and original identities once. Generate every representation from that capture; solve the same unchanged source revision using its latest successful compilation capture. Never silently refetch missing captured imports. Edits invalidate reuse. Capture the original texts for read-only inspection and diagnostic navigation, with original local paths/URLs distinct from temporary staging names. Import failure leaves prior results intact and explains the native failure in output.
+
+The editable bundle is bounded to 2 MiB and the complete captured import text to 64 MiB. Retained service captures are bounded and scoped to the browser session. If a capture is unavailable after eviction or service restart, require an explicit Compile before reuse rather than substituting fresh remote contents. Source-bundle exports preserve editable sources and URL base; portable analysis snapshots and cached optimization results remain separate workflows.
+
+Covers:
+- `intent~workflow-parity~1`
 - `intent~trusted-analysis~1`
 - `intent~human-workspace~1`
 

@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, mkdir, writeFile, rm, access } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
-import type { CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../src/toolchain/contract.ts";
+import type { LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../src/toolchain/contract.ts";
 import { compilerArguments, solverArguments } from "../src/toolchain/commands.ts";
 import { observedBackend, readSolutions, solveOutcome } from "../src/toolchain/protocol.ts";
-import { collectCompilation } from "./compiler.ts";
+import { captureImports, stagedSource, originalDiagnostics, importArguments } from "./imports.ts";
+import { collectCompilation, clearCompilerMetadata } from "./compiler.ts";
 import { runProcess } from "./process.ts";
 
 export interface ToolchainInstallation {
@@ -17,6 +18,7 @@ export interface ToolchainInstallation {
 }
 
 export interface RunOptions {
+  readonly imports?: SourceClosure;
   readonly compiler?: CompilerOptions;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
@@ -40,7 +42,7 @@ function snapshot(source: SourceDocument): { identity: RunIdentity; source: Sour
   if (!Object.hasOwn(files, source.entry)) throw new TypeError("Entry is not present in the source bundle");
   if (source.importBase) {
     const url = new URL(source.importBase);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new TypeError("Import base must be a public HTTP(S) URL without credentials");
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash) throw new TypeError("Import base must be a public HTTP(S) URL without credentials");
   }
   const digest = createHash("sha256").update(JSON.stringify({ entry: source.entry,
     importBase: source.importBase ?? null, files: Object.entries(files).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) })).digest("hex");
@@ -96,6 +98,25 @@ export class ClaferToolchain {
     return { compiler: versions[0]!, solver: versions[1]! };
   }
 
+  // [impl->req~source-imports~1]
+  async loadSourceUrl(url: string, options: RunOptions = {}): Promise<LoadedSource> {
+    const parsed = new URL(url);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash) throw new Error("Use a public HTTP(S) model URL without credentials or a fragment");
+    await this.verifyInstallation();
+    const directory = await mkdtemp(path.join(tmpdir(), "clafer-url-"));
+    try {
+      const output = path.join(directory, "source.json");
+      const process = await runProcess(this.installation.java ?? "java", importArguments(this.installation, ["fetch", parsed.href, output]),
+        { cwd: directory, ...(options.signal ? { signal: options.signal } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
+      if (process.end !== "exited" || process.code !== 0) throw new Error(process.stderr || process.error || `Model download ${process.end}`);
+      const { text } = JSON.parse(await readFile(output, "utf8")) as { text: string };
+      if (Buffer.byteLength(text, "utf8") > 2 * 1024 * 1024) throw new Error("The model exceeds the 2 MiB source limit");
+      const basename = path.posix.basename(decodeURIComponent(parsed.pathname));
+      const entry = basename.endsWith(".cfr") && !/[\\:\0]/.test(basename) ? basename : "model.cfr";
+      return { title: entry, entry, files: { [entry]: text }, importBase: parsed.href };
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  }
+
   // [impl->req~native-source-identity~1]
   async compile(source: SourceDocument, format: CompilerFormat = "json", options: RunOptions = {}): Promise<CompileResult> {
     const captured = snapshot(source);
@@ -111,21 +132,62 @@ export class ClaferToolchain {
     });
   }
 
+  // [impl->req~compiler-workflow~1]
+  // [impl->req~source-imports~1]
+  async compileAll(source: SourceDocument, options: RunOptions = {}): Promise<CompileAllResult> {
+    options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
+    const captured = snapshot(source), requested = Object.freeze({ ...options.compiler });
+    compilerArguments(source.entry, ".", "json", source.importBase, requested);
+    await this.verifyInstallation();
+    let sequence = 0;
+    const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
+    return withWorkspace(captured.source, async (_entry, root) => {
+      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root,
+        { ...options, onOutput });
+      if (!imports.closure) return { identity: captured.identity, requested, closure: null, imports: imports.process,
+        outputs: [], status: imports.process.end === "cancelled" ? "cancelled" : "failed" };
+      const staged = stagedSource(captured.source, imports.closure), outputs: CompileResult[] = [];
+      for (const format of ["json", "html", "clafer", "graph", "cvlgraph", "core", "alloy"] as const) {
+        if (options.signal?.aborted) break;
+        if (format !== "json" && format !== "html" && outputs[0]?.artifact === null) break;
+        await clearCompilerMetadata(staged, imports.directory);
+        const process = await runProcess(this.installation.java ?? "java",
+          ["-jar", this.installation.compilerJar, ...compilerArguments(staged.entry, imports.directory, format, undefined, requested)],
+          { ...options, cwd: imports.directory, onOutput });
+        const compiled = await collectCompilation(staged, format, process, imports.directory, options.signal);
+        outputs.push({ identity: captured.identity, format, requested, process, ...compiled,
+          diagnostics: originalDiagnostics(compiled.diagnostics, imports.closure) });
+        if (process.end !== "exited") break;
+      }
+      const status = options.signal?.aborted || outputs.some(o => o.process.end === "cancelled") ? "cancelled"
+        : outputs[0]?.artifact == null ? "failed" : outputs.length === 7 && outputs.every(o => o.artifact !== null) ? "complete" : "partial";
+      return { identity: captured.identity, requested, closure: imports.closure, imports: imports.process, outputs, status };
+    });
+  }
+
   // [impl->req~native-source-identity~1]
   // [impl->req~native-results~1]
   // [impl->req~native-outcomes~1]
   async solve(source: SourceDocument, settings: SolverSettings, options: RunOptions = {}): Promise<SolveResult> {
+    options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
     const captured = snapshot(source);
     const requested = Object.freeze({ ...settings });
     // Validate before allocating a workspace or starting a process.
     solverArguments(source.entry, ".", requested, source.importBase);
     await this.verifyInstallation();
-    const process = await withWorkspace(captured.source, (entry, root) => runProcess(this.installation.java ?? "java",
-      ["--enable-native-access=ALL-UNNAMED", "-jar", this.installation.solverJar,
-        ...solverArguments(entry, root, requested, captured.source.importBase)],
-      { ...options, cwd: root, onOutput: event => options.onOutput?.({ ...event, identity: captured.identity }) }));
+    let sequence = 0;
+    const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
+    const { process, closure } = await withWorkspace(captured.source, async (_entry, root) => {
+      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
+      if (!imports.closure) return { process: imports.process, closure: null };
+      const process = await runProcess(this.installation.java ?? "java",
+        ["--enable-native-access=ALL-UNNAMED", "-jar", this.installation.solverJar,
+          ...solverArguments(imports.closure.entry, imports.directory, requested)],
+        { ...options, cwd: imports.directory, onOutput });
+      return { process, closure: imports.closure };
+    });
     const { records, malformed } = readSolutions(process.stdout);
-    return { identity: captured.identity, requested, process, records,
+    return { identity: captured.identity, requested, process, records, ...(closure ? { closure } : {}),
       observedBackend: observedBackend(requested.backend, process.stdout, process.stderr),
       outcome: solveOutcome(process, records.length, requested.limit, malformed) };
   }

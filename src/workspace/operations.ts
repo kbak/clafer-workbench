@@ -1,13 +1,16 @@
-import type { CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../toolchain/contract.ts";
+import type { LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../toolchain/contract.ts";
 import type { Operation, OperationResult } from "./workspace.ts";
 import { Workspace } from "./workspace.ts";
 
 /** Implemented by the native adapter; an HTTP client can preserve the same correlation contract. */
 export interface AnalysisClient {
+  loadSourceUrl?(url: string, options: ClientOptions): Promise<LoadedSource>;
+  compileAll?(source: SourceDocument, options: ClientOptions): Promise<CompileAllResult>;
   compile(source: SourceDocument, format: CompilerFormat, options: ClientOptions): Promise<CompileResult>;
   solve(source: SourceDocument, settings: SolverSettings, options: ClientOptions): Promise<SolveResult>;
 }
 export interface ClientOptions {
+  readonly imports?: SourceClosure;
   readonly compiler?: CompilerOptions;
   readonly signal: AbortSignal;
   readonly onOutput: (event: RawOutput & { readonly identity: RunIdentity }) => void;
@@ -17,9 +20,12 @@ export interface ClientOptions {
 export async function executeOperation(workspace: Workspace, client: AnalysisClient, operation: Operation): Promise<boolean> {
   if (!workspace.claimOperation(operation)) return false;
   const options: ClientOptions = { signal: operation.signal,
-    onOutput: event => { workspace.appendOutput(operation.ticket, event); } };
+    onOutput: event => { workspace.appendOutput(operation.ticket, event); }, ...(operation.imports ? { imports: operation.imports } : {}) };
   try {
-    const result: OperationResult = operation.kind === "compile"
+    if (operation.kind === "compile-all" && !client.compileAll) throw new Error("This analysis service does not support complete compilation");
+    const result: OperationResult = operation.kind === "compile-all"
+      ? { kind: "compile-all", value: await client.compileAll!(operation.source, { ...options, compiler: operation.compiler }) }
+      : operation.kind === "compile"
       ? { kind: "compile", value: await client.compile(operation.source, operation.format, { ...options, compiler: operation.compiler }) }
       : { kind: "solve", value: await client.solve(operation.source, operation.settings, options) };
     const accepted = workspace.complete(operation.ticket, result);
