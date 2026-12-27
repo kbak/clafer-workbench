@@ -406,22 +406,28 @@ function showOverlay(title: string): HTMLElement {
   button("close-overlay").focus(); return element("overlay-body");
 }
 // [impl->req~session-dock~1]
+// [impl->req~session-declarations~1]
 button("bounds").onclick = () => {
   const captured = sessionRun(); if (!captured) return;
   const body = showOverlay(`Solver scopes · ${captured.ticket.slot} · revision ${captured.ticket.revision}`);
-  body.innerHTML = `<p>Effective bounds reported by the loaded solver. Names are native declaration UIDs, including internal entries. A global change can affect named bounds differently on each backend.</p><div class="scope-toolbar"><label>Find scope <input id="scope-search" type="search"></label><label>Step <input id="named-step" type="number" value="1"></label><button id="refresh-bounds">Refresh</button></div><p id="scope-status" role="status"></p><div class="scope-toolbar"><button id="scope-previous">Previous</button><span id="scope-page"></span><button id="scope-next">Next page</button></div><table class="scope-table"><thead><tr><th>Declaration UID</th><th>Effective</th><th>Requested</th><th>Actions</th></tr></thead><tbody id="scope-rows"></tbody></table>`;
+  body.innerHTML = `<div class="scope-toolbar"><label title="Search declaration paths or exact native UIDs">Find <input id="scope-search" type="search" aria-label="Find scope" placeholder="Path or UID"></label><label>Step <input id="named-step" type="number" value="1"></label><button id="refresh-bounds">Refresh</button></div><p id="scope-status" role="status" hidden></p><div class="scope-toolbar"><button id="scope-previous">Previous</button><span id="scope-page"></span><button id="scope-next">Next page</button></div><table class="scope-table"><thead><tr><th>Declaration · UID</th><th title="Effective bounds reported by the native solver">Actual</th><th>Requested</th><th>Actions</th></tr></thead><tbody id="scope-rows"></tbody></table>`;
   let page = 0, key = "";
   const refresh = () => {
     const run = workspace.document(captured.ticket)?.runs.find(run => run.ticket.operationId === captured.ticket.operationId), view = run?.session, snapshot = view?.snapshot;
     const ready = liveSession(run) && view?.connection === "connected" && snapshot?.state === "ready";
     button("refresh-bounds").disabled = !ready;
     element("scope-status").textContent = run ? describeSession(run) : "The source was replaced";
+    element("scope-status").hidden = Boolean(ready);
     const bounds = snapshot?.generation.bounds;
     body.querySelectorAll<HTMLButtonElement>("[data-scope-action]").forEach(b => b.disabled = !ready || !bounds);
     if (!bounds) return;
-    const entries = Object.entries(bounds.named).filter(([uid]) => uid.toLowerCase().includes(input("scope-search").value.toLowerCase()));
+    const metadata = snapshot?.generation.declarations;
+    if (metadata?.error) { element("scope-status").hidden = false; element("scope-status").textContent += ` · Declaration paths unavailable: ${metadata.error}`; }
+    const names = new Map(metadata?.declarations.map(d => [d.uid, d]) ?? []);
+    const query = input("scope-search").value.toLowerCase();
+    const entries = Object.entries(bounds.named).filter(([uid]) => [uid, names.get(uid)?.path.join(" :: ") ?? ""].some(text => text.toLowerCase().includes(query)));
     page = Math.min(page, Math.max(0, Math.ceil(entries.length / 50) - 1));
-    const nextKey = JSON.stringify([bounds, input("scope-search").value, page]);
+    const nextKey = JSON.stringify([bounds, metadata, input("scope-search").value, page]);
     if (key === nextKey) return;
     key = nextKey;
     element("scope-page").textContent = entries.length ? `${page * 50 + 1}–${Math.min(entries.length, (page + 1) * 50)} of ${entries.length}` : "No matching declarations";
@@ -429,7 +435,9 @@ button("bounds").onclick = () => {
     const rows = element("scope-rows"); rows.replaceChildren();
     for (const [uid, value] of entries.slice(page * 50, (page + 1) * 50)) {
       const row = document.createElement("tr"), name = document.createElement("th"), effective = document.createElement("td"), field = document.createElement("td"), actions = document.createElement("td");
-      name.scope = "row"; name.textContent = uid; effective.textContent = String(value);
+      const declaration = names.get(uid), nativeId = document.createElement("small");
+      name.scope = "row"; name.textContent = declaration ? `${declaration.abstract ? "abstract " : ""}${declaration.path.join(" :: ")}` : "Native scope · no declaration mapping";
+      nativeId.textContent = uid; nativeId.title = uid; name.append(nativeId); effective.textContent = String(value);
       const requested = document.createElement("input"); requested.type = "number"; requested.min = "0"; requested.value = String(value); requested.setAttribute("aria-label", `Requested scope for ${uid}`); field.append(requested);
       for (const [text, action] of [["Set", () => ({ kind: "named-scope" as const, uid, value: requested.valueAsNumber })], ["Inc", () => ({ kind: "increment-scope" as const, uid, delta: input("named-step").valueAsNumber })]] as const) {
         const control = document.createElement("button"); control.textContent = text; control.dataset.scopeAction = uid; control.disabled = !ready;

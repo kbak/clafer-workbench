@@ -10,6 +10,7 @@ import { captureImports, stagedSource, originalDiagnostics, importArguments } fr
 import { collectCompilation, clearCompilerMetadata } from "./compiler.ts";
 import { runProcess } from "./process.ts";
 import { NativeSession } from "./native-session.ts";
+import { declarations } from "./declarations.ts";
 
 export interface ToolchainInstallation {
   readonly sourceRoot: string;
@@ -25,6 +26,11 @@ export interface RunOptions {
   readonly timeoutMs?: number;
   readonly maxOutputBytes?: number;
   readonly onOutput?: (event: RawOutput & { readonly identity: RunIdentity }) => void;
+}
+
+export interface SessionRunOptions extends RunOptions {
+  /** Internal reload policy, never a user-provided arbitrary native command. */
+  readonly retainedZ3Domain?: "source" | "choco-range";
 }
 
 // [impl->req~native-source-identity~1]
@@ -173,12 +179,13 @@ export class ClaferToolchain {
   }
 
   // [impl->req~session-source~1]
-  async openSession(source: SourceDocument, settings: SolverSettings, options: RunOptions = {}): Promise<{
+  async openSession(source: SourceDocument, settings: SolverSettings, options: SessionRunOptions = {}): Promise<{
     identity: RunIdentity; requested: Readonly<SolverSettings>; imports: ProcessResult; session: NativeSession | null;
   }> {
     options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
     const captured = snapshot(source), requested = Object.freeze({ ...settings });
     replArguments(source.entry, ".", requested);
+    if (options.retainedZ3Domain !== undefined && (!["source", "choco-range"].includes(options.retainedZ3Domain) || !["auto", "z3"].includes(requested.backend))) throw new Error("Invalid retained Z3 dispatch policy");
     await this.verifyInstallation();
     const root = await createWorkspace(captured.source);
     const cleanup = () => rm(root, { recursive: true, force: true });
@@ -190,11 +197,13 @@ export class ClaferToolchain {
         await cleanup();
         return { identity: captured.identity, requested, imports: imports.process, session: null };
       }
+      const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput });
       const classes = path.resolve(import.meta.dirname, "../dist/native");
       const session = new NativeSession(this.installation.java ?? "java", ["--enable-native-access=ALL-UNNAMED", "-cp",
         [classes, this.installation.solverJar].join(path.delimiter), "org.clafer.workbench.WorkbenchRepl",
+        ...(options.retainedZ3Domain ? [`--workbench-z3-${options.retainedZ3Domain}`] : []),
         ...replArguments(imports.closure.entry, imports.directory, requested)],
-      { ...captured, requested, closure: imports.closure }, { ...options, cwd: imports.directory, onOutput }, cleanup);
+      { ...captured, requested, closure: imports.closure, declarations: metadata, z3Domain: options.retainedZ3Domain ?? null }, { ...options, cwd: imports.directory, onOutput }, cleanup);
       return { identity: captured.identity, requested, imports: imports.process, session };
     } catch (error) { await cleanup(); throw error; }
   }

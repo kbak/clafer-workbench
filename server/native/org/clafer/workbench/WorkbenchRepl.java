@@ -62,7 +62,9 @@ public final class WorkbenchRepl {
         System.setIn(new CommandInput(System.in));
         System.setOut(new PrintStream(new FramedOutput("stdout"), true, StandardCharsets.UTF_8));
         System.setErr(new PrintStream(new FramedOutput("stderr"), true, StandardCharsets.UTF_8));
-        Main.main(args);
+        if (args.length > 0 && (args[0].equals("--workbench-z3-source") || args[0].equals("--workbench-z3-choco-range")))
+            org.clafer.cli.WorkbenchZ3.run(Arrays.copyOfRange(args, 1, args.length), args[0].equals("--workbench-z3-choco-range"));
+        else Main.main(args);
         System.out.flush(); System.err.flush();
         frame("{\"type\":\"returned\"}");
     }
