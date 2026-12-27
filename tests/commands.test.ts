@@ -11,6 +11,7 @@ test("legacy workspace defaults and supported backend controls are explicit", ()
   assert.equal(defaults("ide", "alloy").maxInt, 31);
   assert.equal(defaults("ide", "z3").maxInt, undefined);
   assert.equal(defaults("ide", "auto").maxInt, undefined);
+  assert.equal(defaults("optimize", "auto").maxInt, 127);
   assert.equal(BACKENDS.alloy.optimize, false);
 });
 
@@ -54,7 +55,8 @@ test("interactive arguments retain backend settings without a finite process lim
   for (const backend of ["auto", "choco", "alloy"] as const) {
     assert.throws(() => replArguments("m.cfr", ".", { ...defaults("ide", backend), scope: 0 }));
   }
-  assert.throws(() => replArguments("m.cfr", ".", defaults("optimize", "choco")), /complete-front/);
+  const optimization = replArguments("m.cfr", ".", defaults("optimize", "choco"));
+  assert.ok(optimization.includes("--moo")); assert.ok(optimization.includes("--repl")); assert.ok(!optimization.includes("-n"));
 });
 
 // [utest->req~native-commands~1]

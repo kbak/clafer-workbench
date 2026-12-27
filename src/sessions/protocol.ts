@@ -16,7 +16,7 @@ function integer(name: string, value: unknown, min = 0, max = 2147483647): asser
 export function sessionAction(value: unknown): SessionAction {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("A session action is required");
   const action = value as Record<string, unknown>;
-  const keys: Record<string, string[]> = { "clafer-model": [], check: ["line"], fork: ["state", "ordinal", "boundsRevision"], "next-configuration": ["ordinal", "boundsRevision"], "trace-length": ["value"], next: ["count"], bounds: [], "default-scope": ["value"], "increment-global": ["delta"],
+  const keys: Record<string, string[]> = { optimize: [], "clafer-model": [], check: ["line"], fork: ["state", "ordinal", "boundsRevision"], "next-configuration": ["ordinal", "boundsRevision"], "trace-length": ["value"], next: ["count"], bounds: [], "default-scope": ["value"], "increment-global": ["delta"],
     "named-scope": ["uid", "value"], "increment-scope": ["uid", "delta"], "max-int": ["value"], stop: [], quit: [], kill: [] };
   if (typeof action.kind !== "string" || !Object.hasOwn(keys, action.kind)) throw new Error("Unknown session action");
   const fields = keys[action.kind]!;

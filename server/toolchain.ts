@@ -213,6 +213,10 @@ export class ClaferToolchain {
         return { identity: captured.identity, requested, imports: imports.process, session: null };
       }
       const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, requested.backend);
+      // [impl->req~optimization-session~1]
+      if (requested.tool === "optimize" && (metadata.error || metadata.temporal !== false || !metadata.objectives)) {
+        throw new Error(metadata.error ?? "Optimization supports static models only; use IDE for temporal exploration");
+      }
       const classes = path.resolve(import.meta.dirname, "../dist/native");
       const session = new NativeSession(this.installation.java ?? "java", ["--enable-native-access=ALL-UNNAMED", "-cp",
         [classes, this.installation.solverJar].join(path.delimiter), "org.clafer.workbench.WorkbenchRepl",

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { readFile, stat } from "node:fs/promises";
-import type { AssertionDeclaration, Declaration, DeclarationMetadata } from "../src/sessions/contract.ts";
+import type { AssertionDeclaration, Declaration, DeclarationMetadata, ObjectiveDeclaration } from "../src/sessions/contract.ts";
 import type { ToolchainInstallation } from "./toolchain.ts";
 import type { Backend } from "../src/toolchain/contract.ts";
 import type { ProcessOptions } from "./process.ts";
@@ -39,6 +39,11 @@ export async function declarations(installation: ToolchainInstallation, entry: s
     if (!Array.isArray(assertions) || assertions.some((a, index) => !a || a.index !== index ||
       ["file", "expression", "nativeLabel"].some(key => typeof a[key] !== "string") ||
       ["line", "column", "endLine", "modelLine"].some(key => !Number.isSafeInteger(a[key]) || a[key] < 1) || a.endLine < a.line)) throw new Error("Invalid native assertion metadata");
-    return { alloyEscapes: alloyEscapes === "true", assertions: Object.freeze(assertions.map(a => Object.freeze(a))) as readonly AssertionDeclaration[], alloyTemporal: alloyTemporal as boolean | null, temporal: temporal === "true", traceLength: traceLength as number | null, declarations: schema.declarations, qualityAttributes: Object.freeze([...new Set(attributes as string[])]), error: null };
+    const objectiveFile = output + ".objectives";
+    if ((await stat(objectiveFile)).size > 16 * 1024 * 1024) throw new Error("Objective metadata exceeds its limit");
+    const objectives: unknown = JSON.parse(await readFile(objectiveFile, "utf8"));
+    if (!Array.isArray(objectives) || objectives.some((o, index) => !o || o.index !== index || !["min", "max"].includes(o.direction) ||
+      ["file", "source", "expression"].some(key => typeof o[key] !== "string") || !Number.isSafeInteger(o.line) || o.line < 1)) throw new Error("Invalid native objective metadata");
+    return { objectives: Object.freeze(objectives.map(o => Object.freeze(o))) as readonly ObjectiveDeclaration[], alloyEscapes: alloyEscapes === "true", assertions: Object.freeze(assertions.map(a => Object.freeze(a))) as readonly AssertionDeclaration[], alloyTemporal: alloyTemporal as boolean | null, temporal: temporal === "true", traceLength: traceLength as number | null, declarations: schema.declarations, qualityAttributes: Object.freeze([...new Set(attributes as string[])]), error: null };
   } catch (error) { return { declarations: [], error: error instanceof Error ? error.message : String(error) }; }
 }

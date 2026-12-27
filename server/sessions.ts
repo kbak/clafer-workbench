@@ -1,4 +1,6 @@
-import { ResultDataset } from "../src/results/store.ts";
+import { ResultSchema } from "../src/results/schema.ts";
+import { losslessJson } from "../src/results/json.ts";
+import { ResultState, ResultDataset } from "../src/results/store.ts";
 import { assertionCheck } from "./assertions.ts";
 import { runtimeModelReport } from "./model-report.ts";
 import { initialTraceLength, changeTraceLength, temporalSolutions, traceShape } from "./temporal.ts";
@@ -68,6 +70,7 @@ class ManagedSession {
   private startup: NativeSessionReply | null = null;
   private runtimeMaxInt: number | null = null;
   private traceLength: number | null | undefined;
+  private optimizationSchema: ResultSchema | null = null;
   private feasibility: AssertionCheck["feasibility"] = "unknown";
 
   constructor(owner: string, input: SessionStart, client: SessionToolchain, historyLimit: number, parent: ManagedSession | null = null) {
@@ -76,7 +79,7 @@ class ManagedSession {
     if (parent) this.reload = { fromSessionId: parent.id, status: "preparing", message: null };
     this.generation = { id: randomUUID(), documentId: this.source.documentId, revision: this.source.revision, entry: this.source.entry,
       currentTrace: null, requested: this.startInput.settings, identity: null, backend: null, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
-    this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null, batch: { requested: parent && input.settings.tool === "configure" ? 0 : input.settings.limit, completed: 0 } };
+    this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null, ...(input.settings.tool === "optimize" ? {} : { batch: { requested: parent && input.settings.tool === "configure" ? 0 : input.settings.limit, completed: 0 } }) };
     this.requests.set(input.requestId, { fingerprint: fingerprint(input), state: this.request });
     if (parent) parent.reserve(this);
     this.emit({ kind: "generation", generation: this.generation, source: this.source });
@@ -124,7 +127,8 @@ class ManagedSession {
         try { await this.readBounds(null); } catch (error) { this.notice = message(error); }
       }
       const outcome = this.solutions(first);
-      if (outcome === "instances") await this.enumerate(this.startInput.settings.limit - 1);
+      if (this.startInput.settings.tool === "optimize") await this.optimizeFront(outcome);
+      else if (outcome === "instances") await this.enumerate(this.startInput.settings.limit - 1);
     });
   }
 
@@ -301,6 +305,16 @@ class ManagedSession {
         }
       } catch { target = null; outcome = "protocol-error"; }
     }
+    // [impl->req~optimization-session~1]
+    if (this.startInput.settings.tool === "optimize" && records.length) {
+      try {
+        this.optimizationSchema ??= new ResultSchema(this.native!.declarations.declarations);
+        for (const record of records) {
+          if (record.kind !== "instance") throw new Error("Optimization returned a temporal trace");
+          new ResultState(losslessJson(record.json), this.optimizationSchema);
+        }
+      } catch (error) { outcome = "protocol-error"; this.notice = `Invalid optimization record: ${message(error)}`; }
+    }
     if (records.length && outcome !== "protocol-error" && this.feasibility !== "feasible") {
       try {
         const association = { identity: reply.identity, closureDigest: this.native!.closure.digest };
@@ -343,6 +357,12 @@ class ManagedSession {
     const report = runtimeModelReport(reply, requestId, this.generation.bounds, this.generation.boundsRevision);
     if (this.emit({ kind: "model-report", generationId: this.generation.id, identity: reply.identity, report })) this.notice = report.message;
   }
+  // [impl->req~optimization-session~1]
+  private async optimizeFront(outcome: SessionGeneration["outcome"] = "instances"): Promise<void> {
+    if (outcome === "instances") await this.enumerate(Infinity);
+    // Only a deliberate Stop can resume. An unrecognized/failed point leaves a gap.
+    if (this.generation.outcome !== "instances") this.quitRequested = true;
+  }
   private async enumerate(count: number): Promise<void> {
     for (let i = 0; i < count && !this.stopRequested && !this.quitRequested && this.native?.ready; i++) {
       if (this.solutions(await this.reply("n")) !== "instances") break;
@@ -356,8 +376,11 @@ class ManagedSession {
     }
     if (!this.active) throw new SessionError(409, "The solver session is closed");
     if (this.requests.size >= 4096) throw new SessionError(429, "Session command history is full; retain results and start another session");
-    if (action.kind === "stop" && !this.replacement && (!this.task || !["start", "next", "fork", "next-configuration"].includes(this.request.action.kind))) throw new SessionError(409, "No batch is running");
+    if (action.kind === "stop" && !this.replacement && (!this.task || !["start", "next", "optimize", "fork", "next-configuration"].includes(this.request.action.kind))) throw new SessionError(409, "No batch is running");
     if (!["stop", "quit", "kill"].includes(action.kind) && (this.task || this.replacement || !this.native?.ready)) throw new SessionError(409, "The solver is busy");
+    // Optimization has one fixed captured bounds context; changing it requires a new Run.
+    if (this.startInput.settings.tool === "optimize" && !["optimize", "bounds", "stop", "quit", "kill"].includes(action.kind)) throw new SessionError(409, "Start a new optimization to change its bounds; Continue resumes the captured front");
+    if (action.kind === "optimize" && this.startInput.settings.tool !== "optimize") throw new SessionError(409, "Continue optimization requires an optimization session");
     let command: string | undefined;
     if (action.kind === "clafer-model") {
       if (this.startInput.settings.tool !== "ide" || this.generation.backend !== "alloy") throw new SessionError(409, "Clafer Model requires a loaded Alloy IDE session");
@@ -373,7 +396,7 @@ class ManagedSession {
         if (action.kind === "fork" && action.state >= current.states) throw new SessionError(400, "Choose a zero-based state in the active trace");
         command = action.kind === "fork" ? `fork ${action.state}` : "config";
       }
-    } else if (!["next", "bounds", "stop", "quit", "kill"].includes(action.kind)) {
+    } else if (!["optimize", "next", "bounds", "stop", "quit", "kill"].includes(action.kind)) {
       if (!this.generation.backend || !this.generation.bounds) throw new SessionError(409, "Refresh effective bounds before changing settings");
       command = scopeCommand(action, this.generation.backend, this.generation.bounds);
     }
@@ -400,6 +423,7 @@ class ManagedSession {
     this.run(async () => {
       if (action.kind === "clafer-model") await this.inspectModel(requestId);
       else if (action.kind === "check") await this.checkAssertions(requestId, action.line);
+      else if (action.kind === "optimize") await this.optimizeFront();
       else if (action.kind === "next") await this.enumerate(action.count);
       else if (action.kind === "bounds") await this.readBounds(null);
       else if (action.kind === "fork" || action.kind === "next-configuration") this.solutions(await this.reply(command!), action.kind);
@@ -464,6 +488,7 @@ export class SolverSessions {
     }
     if (input.reloadFrom === input.sessionId) throw new SessionError(409, "A session cannot replace itself");
     const parent = input.reloadFrom === undefined ? null : this.get(owner, input.reloadFrom);
+    if (parent && input.settings.tool === "optimize") throw new SessionError(409, "Optimization requires a new run, not a reload");
     if (parent && !input.imports) throw new SessionError(409, "Reload requires captured imports for the source being loaded");
     const session = new ManagedSession(owner, input, this.options.client, this.options.historyBytes, parent);
     this.sessions.set(key, session); this.used.add(key); return session.snapshot();
