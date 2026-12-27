@@ -55,6 +55,11 @@ export class OutputConsole {
         title.textContent = `${run.reloadFrom ? "Reload (includes provisional startup output)" : run.kind.startsWith("compile") ? "Compile" : run.kind === "load-model" ? "Load model (no solver run)" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}\n`;
         block.append(title); view.node.append(block); view.blocks.set(run.ticket.operationId, block);
       }
+      if (run.session?.snapshot?.generation.cache?.status === "hit") {
+        const title = block.querySelector(".output-origin")!;
+        const label = `Cached optimization (includes original solver output) · ${run.ticket.slot} · revision ${run.ticket.revision}\n`;
+        if (title.textContent !== label) title.textContent = label;
+      }
       for (const output of run.output.slice(count)) {
         const chunk = document.createElement("span"); chunk.className = output.stream;
         chunk.textContent = output.text; block.append(chunk); appended = true;

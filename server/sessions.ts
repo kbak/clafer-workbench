@@ -1,3 +1,5 @@
+import { OptimizationCache } from "./optimization-cache.ts";
+import type { CacheInput, CachedFront } from "./optimization-cache.ts";
 import { searchInterruption } from "../src/sessions/interruption.ts";
 import { ResultSchema } from "../src/results/schema.ts";
 import { losslessJson } from "../src/results/json.ts";
@@ -16,12 +18,13 @@ import { replArguments } from "../src/toolchain/commands.ts";
 import type { AssertionCheck, SessionAction, SessionEvent, SessionEventPayload, SessionGeneration, SessionPoll, SessionRequestState, SessionReload, SessionSnapshot } from "../src/sessions/contract.ts";
 import { scopeCommand, sessionAction, sessionBackend } from "../src/sessions/protocol.ts";
 
-export interface SessionToolchain { openSession: ClaferToolchain["openSession"] }
+export interface SessionToolchain { openSession: ClaferToolchain["openSession"]; loadModel?: ClaferToolchain["loadModel"] }
 export class SessionError extends Error {
   readonly status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 export interface SessionStart {
+  readonly useCache?: boolean;
   readonly sessionId: string;
   readonly requestId: string;
   readonly source: SourceDocument;
@@ -34,7 +37,7 @@ interface Request { fingerprint: string; state: SessionRequestState }
 function canonical(value: unknown): string {
   if (!value || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(",")}}`;
+  return `{${Object.keys(value).filter(key => (value as Record<string, unknown>)[key] !== undefined).sort().map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(",")}}`;
 }
 function fingerprint(value: unknown): string { return createHash("sha256").update(canonical(value)).digest("hex"); }
 function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }
@@ -49,6 +52,8 @@ class ManagedSession {
   readonly requests = new Map<string, Request>();
   touched = Date.now();
   private readonly client: SessionToolchain;
+  private readonly cache: OptimizationCache;
+  private cacheInput: CacheInput | null = null;
   private readonly startInput: SessionStart;
   private readonly abort = new AbortController();
   private readonly history: SessionEvent[] = [];
@@ -75,12 +80,13 @@ class ManagedSession {
   private optimizationSchema: ResultSchema | null = null;
   private feasibility: AssertionCheck["feasibility"] = "unknown";
 
-  constructor(owner: string, input: SessionStart, client: SessionToolchain, historyLimit: number, parent: ManagedSession | null = null) {
+  constructor(owner: string, input: SessionStart, client: SessionToolchain, historyLimit: number, parent: ManagedSession | null, cache: OptimizationCache) {
+    this.cache = cache;
     this.owner = owner; this.id = input.sessionId; this.client = client; this.historyLimit = historyLimit;
     this.startInput = structuredClone(input); this.source = this.startInput.source; this.parent = parent;
     if (parent) this.reload = { fromSessionId: parent.id, status: "preparing", message: null };
     this.generation = { id: randomUUID(), documentId: this.source.documentId, revision: this.source.revision, entry: this.source.entry,
-      currentTrace: null, requested: this.startInput.settings, identity: null, backend: null, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
+      currentTrace: null, requested: this.startInput.settings, ...(input.useCache ? { cache: { status: "checking" as const } } : {}), identity: null, backend: null, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
     this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null, ...(input.settings.tool === "optimize" ? {} : { batch: { requested: parent && input.settings.tool === "configure" ? 0 : input.settings.limit, completed: 0 } }) };
     this.requests.set(input.requestId, { fingerprint: fingerprint(input), state: this.request });
     if (parent) parent.reserve(this);
@@ -91,9 +97,33 @@ class ManagedSession {
       if (this.abort.signal.aborted) throw new Error(this.notice ?? "Session start was cancelled");
       const launch = seed ? transferSettings(seed, this.startInput.settings, this.startInput.settings.limit) : this.startInput.settings;
       this.generation = { ...this.generation, launch };
+      let imports = this.startInput.imports;
+      // [impl->req~optimization-cache~1]
+      if (this.startInput.useCache) {
+        const loaded = await this.client.loadModel!(this.source, { ...(imports ? { imports } : {}), signal: this.abort.signal });
+        if (this.abort.signal.aborted || this.quitRequested) {
+          this.generation = { ...this.generation, cache: { status: "unavailable", message: "Cache lookup cancelled" } };
+          this.forcedReason ??= this.quitRequested ? "quit" : "cancelled";
+          return;
+        }
+        if (loaded.status !== "loaded" || !loaded.closure || !loaded.declarations) {
+          this.identity(loaded.identity);
+          this.notice = loaded.message ?? `Cache model preparation ${loaded.status}`;
+          this.generation = { ...this.generation, cache: { status: "unavailable", message: this.notice },
+            ...(!loaded.closure ? { interruption: searchInterruption(loaded.imports, null, "imports") } : {}) };
+          this.output({ identity: loaded.identity, sequence: 0, stream: "stderr", text: this.notice + "\n" });
+          this.forcedReason ??= !loaded.closure && loaded.imports.end !== "exited" ? loaded.imports.end : "tool-error"; return;
+        }
+        this.cacheInput = { source: this.source, settings: launch, closure: loaded.closure, declarations: loaded.declarations };
+        const cached = this.cache.get(this.owner, this.cacheInput);
+        if (cached) { this.replayCache(cached, loaded.identity, loaded.closure); return; }
+        this.generation = { ...this.generation, cache: { status: "miss", message: "No matching cached front; running a fresh optimization" } };
+        imports = loaded.closure;
+      }
+      if (this.abort.signal.aborted || this.quitRequested) { this.forcedReason ??= this.quitRequested ? "quit" : "cancelled"; return; }
       const opened = await this.client.openSession(this.source, launch, {
         ...(seed ? transferOptions(seed) : {}),
-        ...(this.startInput.imports ? { imports: this.startInput.imports } : {}), signal: this.abort.signal,
+        ...(imports ? { imports } : {}), signal: this.abort.signal,
         onOutput: output => this.output(output), maxOutputBytes: Math.floor(historyLimit / 4),
       });
       this.identity(opened.identity);
@@ -133,6 +163,49 @@ class ManagedSession {
       if (this.startInput.settings.tool === "optimize") await this.optimizeFront(outcome);
       else if (outcome === "instances") await this.enumerate(this.startInput.settings.limit - 1);
     });
+  }
+
+  // [impl->req~optimization-cache~1]
+  private replayCache(front: CachedFront, identity: RunIdentity, closure: SourceClosure): void {
+    this.identity(identity);
+    this.generation = { ...this.generation, backend: front.backend, bounds: front.bounds, declarations: front.declarations, temporal: false,
+      cache: { status: "hit", origin: { identity: front.identity, completedAt: front.completedAt } } };
+    if (!this.emit({ kind: "imports", generationId: this.generation.id, closure })) {
+      this.generation = { ...this.generation, outcome: "output-limit", interruption: { kind: "output-limit", stage: "search" } };
+      return;
+    }
+    let sequence = 0;
+    this.output({ identity, sequence: sequence++, stream: "stdout", text: `Cache hit: replaying the completed ${front.backend} optimization from ${new Date(front.completedAt).toISOString()}. No solver was started.\nOriginal solver output follows.\n` });
+    for (const output of front.output) {
+      if (this.forcedReason) break;
+      this.output({ identity, ...output, sequence: sequence++ });
+    }
+    for (const record of front.records) {
+      if (this.forcedReason || !this.emit({ kind: "solutions", generationId: this.generation.id, identity, boundsRevision: 0,
+        bounds: front.bounds, records: [record], outcome: "instances" })) break;
+      this.generation = { ...this.generation, records: this.generation.records + 1, epochRecords: this.generation.epochRecords + 1 };
+    }
+    if (this.forcedReason) {
+      this.generation = { ...this.generation, outcome: "output-limit", interruption: { kind: "output-limit", stage: "search" } };
+      return;
+    }
+    this.generation = { ...this.generation, outcome: front.outcome };
+    this.forcedReason = "cache-hit";
+    this.notice = "Cached complete result; original solver provenance retained";
+  }
+  private saveCache(exit: NativeSessionExit | null): void {
+    const input = this.cacheInput, front = this.generation;
+    if (!input || !this.native || this.forcedReason || exit?.end !== "exited" || exit.code !== 0 || exit.cleanupError || front.interruption ||
+      !front.identity || !front.backend || !front.bounds || !front.declarations || !["exhausted", "infeasible-within-bounds"].includes(front.outcome ?? "")) return;
+    try {
+      if (canonical(input.closure) !== canonical(this.native.closure)) throw new Error("The run's captured imports changed during cache preparation");
+      const records = this.history.flatMap(event => event.kind === "solutions" ? event.records : []);
+      if (records.length !== front.records) throw new Error("The cached front does not match the retained records");
+      const stored = this.cache.put(this.owner, input, { identity: front.identity, completedAt: Date.now(), backend: front.backend, bounds: front.bounds,
+        declarations: front.declarations, outcome: front.outcome as CachedFront["outcome"], records,
+        output: this.history.flatMap(event => event.kind === "output" ? [event.output] : []) });
+      this.generation = { ...this.generation, cache: { status: "miss", stored: stored === "stored", message: stored === "stored" ? "Fresh complete result stored in this browser session's cache" : "Fresh complete result retained; too large for the cache" } };
+    } catch (error) { this.generation = { ...this.generation, cache: { status: "miss", stored: false, message: `Fresh result retained; cache storage failed: ${message(error)}` } }; }
   }
 
   get active(): boolean { return this.state !== "closed"; }
@@ -238,6 +311,7 @@ class ManagedSession {
   private run(work: () => Promise<void>, recordRequest = true): void {
     this.task = Promise.resolve().then(work).catch(error => {
       this.notice = message(error);
+      if (this.generation.cache?.status === "checking") this.generation = { ...this.generation, cache: { status: "unavailable", message: this.notice } };
       if (recordRequest) this.updateRequest({ ...this.request, status: "failed", message: this.notice });
       if (this.reload?.status === "preparing") this.force("reload-failed", this.notice);
     }).then(async () => {
@@ -254,6 +328,7 @@ class ManagedSession {
   private close(exit: NativeSessionExit | null): void {
     if (this.closedEvent) return;
     this.state = "closed"; this.closedEvent = true; this.exit = exit;
+    this.saveCache(exit);
     // [impl->req~search-limits~1]
     if (!this.generation.interruption && exit && ["timed-out", "output-limit", "killed", "cancelled"].includes(exit.end)) {
       this.generation = { ...this.generation, interruption: searchInterruption({ end: exit.end, stdout: "", stderr: "" }, null,
@@ -423,7 +498,10 @@ class ManagedSession {
       if (action.kind === "kill") this.force("killed", "Solver killed; completed results retained");
       else {
         this.stopRequested = true;
-        if (action.kind === "quit") this.quitRequested = true;
+        if (action.kind === "quit") {
+          this.quitRequested = true;
+          if (!this.native) this.abort.abort();
+        }
         this.state = action.kind === "quit" ? "closing" : "stopping";
         if (!this.task) this.run(async () => {});
       }
@@ -473,6 +551,7 @@ export class SolverSessions {
   readonly serviceId = randomUUID();
   private readonly used = new Set<string>();
   private readonly sessions = new Map<string, ManagedSession>();
+  private readonly cache = new OptimizationCache();
   private readonly options: Required<SessionsOptions>;
   private readonly timer: NodeJS.Timeout;
   private closing = false;
@@ -491,6 +570,8 @@ export class SolverSessions {
     }
     if (this.used.has(key)) throw new SessionError(410, "This solver session expired; start a new session explicitly");
     if (this.used.size >= this.options.maxCreated) throw new SessionError(429, "The service session-identity history is full; restart the service before creating sessions");
+    if (input.useCache !== undefined && typeof input.useCache !== "boolean") throw new SessionError(400, "Invalid cache preference");
+    if (input.useCache && (input.settings.tool !== "optimize" || !this.options.client.loadModel)) throw new SessionError(400, "Optimization caching requires static model loading");
     replArguments(input.source.entry, ".", input.settings);
     if ([...this.sessions.values()].filter(session => session.active).length >= this.options.maxActive) throw new SessionError(429, "The active solver-session limit was reached; Quit or Kill a session first");
     if (this.sessions.size >= this.options.maxRetained) {
@@ -502,7 +583,7 @@ export class SolverSessions {
     const parent = input.reloadFrom === undefined ? null : this.get(owner, input.reloadFrom);
     if (parent && input.settings.tool === "optimize") throw new SessionError(409, "Optimization requires a new run, not a reload");
     if (parent && !input.imports) throw new SessionError(409, "Reload requires captured imports for the source being loaded");
-    const session = new ManagedSession(owner, input, this.options.client, this.options.historyBytes, parent);
+    const session = new ManagedSession(owner, input, this.options.client, this.options.historyBytes, parent, this.cache);
     this.sessions.set(key, session); this.used.add(key); return session.snapshot();
   }
   // [impl->req~configuration-reset~1]
@@ -534,5 +615,6 @@ export class SolverSessions {
   async close(): Promise<void> {
     this.closing = true; clearInterval(this.timer);
     await Promise.all([...this.sessions.values()].map(session => session.shutdown()));
+    this.cache.clear();
   }
 }

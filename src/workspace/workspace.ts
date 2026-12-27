@@ -34,6 +34,7 @@ export interface OperationTicket extends Target {
   readonly revision: number;
 }
 export interface Operation {
+  readonly useCache?: boolean;
   readonly reloadTarget?: string;
   readonly reloadFrom?: string;
   readonly imports?: SourceClosure;
@@ -355,9 +356,10 @@ export class Workspace {
   }
 
   // [impl->req~workspace-operations~1]
-  begin(kind: OperationKind, format: CompilerFormat = "json"): Operation {
+  begin(kind: OperationKind, format: CompilerFormat = "json", preference: { useCache?: boolean } = {}): Operation {
     if (kind !== "compile" && kind !== "compile-all" && kind !== "solve" && kind !== "session" && kind !== "load-model") throw new TypeError("Unsupported operation");
     const target = this.active, doc = this.require(target);
+    if (preference.useCache !== undefined && (typeof preference.useCache !== "boolean" || kind !== "session" || target.tool !== "optimize")) throw new Error("Cache choice belongs to an optimization run");
     if (doc.lanes.reload && isActive(doc.runs.get(doc.lanes.reload)!) && ["compile", "compile-all", "session"].includes(kind)) throw new Error("Finish or cancel the pending reload before starting another Compile or Run");
     if (kind === "load-model" && target.tool !== "optimize") throw new Error("Model-only analysis belongs to Optimize");
     if (target.tool === "optimize" && (kind === "session" || kind === "load-model")) {
@@ -381,7 +383,7 @@ export class Workspace {
     const imports = ["solve", "session", "load-model"].includes(kind) && (captured?.result?.kind === "compile-all" || captured?.result?.kind === "load-model") ? captured.result.value.closure : null;
     const activeSession = doc.lanes.session ? doc.runs.get(doc.lanes.session) : undefined;
     const reloadTarget = kind === "compile-all" && target.tool !== "optimize" && activeSession && isActive(activeSession) ? doc.lanes.session : undefined;
-    const operation = Object.freeze({ ...(reloadTarget ? { reloadTarget } : {}), ...(imports ? { imports } : {}), ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
+    const operation = Object.freeze({ ...(preference.useCache === undefined ? {} : { useCache: preference.useCache }), ...(reloadTarget ? { reloadTarget } : {}), ...(imports ? { imports } : {}), ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
     doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null, result: null, error: null, session: kind === "session" ? { closure: null, snapshot: null, connection: "connecting", message: null, cursor: 0, generationId: null, records: [] } : null });
     doc.lanes[lane] = ticket.operationId;
     if (kind === "session" && target.tool === "optimize") doc.lanes.analysis = ticket.operationId;

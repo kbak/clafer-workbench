@@ -245,6 +245,7 @@ export class MatrixPanel {
     const record = this.#run.session?.records[variant.ordinal - 1];
     const imported = importedOrigin(this.#run, variant.ordinal);
     if (imported) paragraph(host, "Data origin", `${imported.name} · imported; feasibility and optimality not verified`);
+    else if (this.#run.session?.snapshot?.generation.cache?.origin) paragraph(host, "Data origin", `Cached native result from ${new Date(this.#run.session.snapshot.generation.cache.origin.completedAt).toLocaleString()}; no new solver search`);
     if (record) paragraph(host, "Captured bounds", `Revision ${record.boundsRevision} · scope ${record.bounds?.defaultScope ?? "unavailable"}`);
     if (variant.record.kind === "trace") paragraph(host, "Trace", `${variant.states.length} states · loop to state ${variant.loop}`);
   }
