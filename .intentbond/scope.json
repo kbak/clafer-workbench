@@ -39,7 +39,6 @@
     "timeout_seconds": 180
   },
   "trace_exclude": [
-    ".agents",
     "docs/parity",
     "mock/fixtures"
   ]

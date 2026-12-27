@@ -1,6 +1,6 @@
 # Clafer Workbench
 
-Read the project IntentBond skill at `.agents/skills/intentbond/SKILL.md` before changing requirements or implementation. Its matching property-testing guidance is vendored beside it. Tooling is pinned in `requirements-dev.txt`; do not silently substitute a different installed version.
+Use the external IntentBond installation pinned in `requirements-dev.txt`. Before changing requirements or implementation, read its packaged IntentBond workflow and relevant property-testing guidance; the matching [upstream workflow](https://github.com/kbak/intentbond/blob/5393ff0068553d2bb07479916b0f5c8e5069eaf3/intentbond/skills/intentbond/SKILL.md) is also available. Keep tool code and agent skills outside this repository. See `.intentbond/tooling.md` for setup.
 
 Read `docs/intent.md`, the affected requirements in `docs/spec.md`, `docs/design.md`, and the matching rows in `docs/parity/current-review.md`. The implementation plan and GitHub Project track sequencing; requirements own behavior.
 

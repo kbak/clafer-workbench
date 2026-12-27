@@ -23,4 +23,4 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-IntentBond skills are reproduced from the pinned revision under their MIT license, retained in `.agents/INTENTBOND-LICENSE`. Ace is loaded from its pinned CDN release and is distributed under the BSD license. Playwright is a development dependency under the Apache 2.0 license.
+Ace is loaded from its pinned CDN release and is distributed under the BSD license. Playwright is a development dependency under the Apache 2.0 license.
