@@ -2,6 +2,8 @@ import { ResultDataset } from "../results/store.ts";
 import { analysisDataset, analysisRecords } from "../results/analysis.ts";
 import type { ImportedBatch } from "../results/analysis.ts";
 import { DATA_BYTES, savedData } from "../results/saved-data.ts";
+import { validateSavedRun } from "../results/saved-run.ts";
+import type { SavedRunBundle, SavedRunProvenance } from "../results/saved-run.ts";
 import type { SessionConnection, SessionPoll, SessionView } from "../sessions/contract.ts";
 import { defaults, solverArguments } from "../toolchain/commands.ts";
 import { TOOLCHAIN } from "../toolchain/contract.ts";
@@ -48,6 +50,7 @@ export interface Operation {
 }
 export interface RunView {
   readonly imported?: readonly ImportedBatch[];
+  readonly savedRun?: SavedRunProvenance;
   readonly reloadFrom?: string;
   readonly imports?: SourceClosure;
   readonly ticket: OperationTicket;
@@ -91,6 +94,7 @@ export interface SaveCapture extends Target {
 }
 interface RunState {
   imported?: readonly ImportedBatch[];
+  savedRun?: SavedRunProvenance;
   operation: Operation;
   reloadAttempted?: boolean;
   controller: AbortController;
@@ -115,7 +119,7 @@ interface DocumentState {
   lanes: Partial<Record<OperationKind | "reload" | "analysis", string>>;
 }
 interface ToolState { slot: Slot; draft: DocumentState; reference: DocumentState | null }
-interface PendingOpen { proposal: OpenProposal; content: SourceContent; expected: string; unsaved: boolean }
+interface PendingOpen { proposal: OpenProposal; content: SourceContent; expected: string; unsaved: boolean; savedRun?: SavedRunBundle }
 
 const tools: readonly Tool[] = ["ide", "configure", "optimize"];
 const blank: SourceContent = { title: "Untitled", entry: "model.cfr", files: { "model.cfr": "" } };
@@ -193,6 +197,7 @@ export class Workspace {
       canUndo: doc.position > 0, canRedo: doc.position < doc.history.length - 1, settings: doc.settings,
       editorViews: Object.freeze({ ...doc.editorViews }), runs: Object.freeze([...doc.runs.values()].map(run => Object.freeze({
         ...(run.imported ? { imported: run.imported } : {}),
+        ...(run.savedRun ? { savedRun: run.savedRun } : {}),
         ...(run.operation.reloadFrom ? { reloadFrom: run.operation.reloadFrom } : {}),
         ...((run.session?.closure ?? (run.result?.kind === "load-model" ? run.result.value.closure : null) ?? run.operation.imports) ? { imports: (run.session?.closure ?? (run.result?.kind === "load-model" ? run.result.value.closure : null) ?? run.operation.imports)! } : {}), ticket: run.operation.ticket, kind: run.operation.kind, source: run.operation.source, settings: run.operation.settings,
         status: run.status, matchesCurrentSource: run.operation.source.revision === doc.revision,
@@ -318,6 +323,24 @@ export class Workspace {
     this.proposals.set(proposal.id, { proposal, content: captured, expected: this.stamp(destination), unsaved });
     return proposal;
   }
+  // [impl->req~saved-results~1]
+  proposeSavedRun(bundle: SavedRunBundle, destination?: Target): OpenProposal {
+    const validated = validateSavedRun(bundle);
+    const target: Target = destination ? Object.freeze({ ...destination }) : Object.freeze({ tool: validated.provenance.tool, slot: this.state[validated.provenance.tool].slot });
+    validTarget(target);
+    const captured = captureContent(validated.source), doc = this.find(target);
+    const reasons: OpenProposal["reasons"][number][] = [];
+    if (doc) {
+      if (Object.values(contentOf(doc).files).some(text => text.length > 0)) reasons.push("existing-source");
+      if (!sameContent(doc.saved, contentOf(doc))) reasons.push("unsaved-source");
+      if ([...doc.runs.values()].some(run => run.result !== null || run.output.length > 0)) reasons.push("results");
+      if ([...doc.runs.values()].some(isActive)) reasons.push("active-work");
+    }
+    const proposal = Object.freeze({ id: crypto.randomUUID(), destination: target,
+      title: captured.title, requiresConfirmation: reasons.length > 0, reasons: Object.freeze(reasons) });
+    this.proposals.set(proposal.id, { proposal, content: captured, expected: this.stamp(target), unsaved: false, savedRun: validated });
+    return proposal;
+  }
   proposeCopy(destination: Target): OpenProposal {
     if (destination.tool === this.active.tool && destination.slot === this.active.slot) throw new TypeError("Copy destination must be a different document");
     return this.proposeOpen(contentOf(this.require(this.active)), destination, true);
@@ -330,14 +353,66 @@ export class Workspace {
   open(id: string, confirmed = false): "opened" | "confirmation-required" | "stale" {
     const pending = this.proposals.get(id);
     if (!pending) return "stale";
-    const { proposal, content, expected, unsaved } = pending;
+    const { proposal, content, expected, unsaved, savedRun } = pending;
     if (expected !== this.stamp(proposal.destination)) { this.proposals.delete(id); return "stale"; }
     if (proposal.requiresConfirmation && !confirmed) return "confirmation-required";
     this.proposals.delete(id);
     const old = this.find(proposal.destination);
     if (old) for (const run of old.runs.values()) if (isActive(run)) this.supersede(run);
     const { tool, slot } = proposal.destination;
-    this.state[tool][slot] = newDocument(content, old?.settings ?? Object.freeze(defaults(tool, "auto")), unsaved);
+    const restoredSettings = savedRun && savedRun.provenance.requestedSettings.tool === tool
+      ? Object.freeze({ ...savedRun.provenance.requestedSettings })
+      : old?.settings ?? Object.freeze(defaults(tool, "auto"));
+    const doc = newDocument(content, restoredSettings, unsaved);
+    if (savedRun) {
+      const ticket = Object.freeze({ tool, slot, sessionId: this.sessionId, operationId: crypto.randomUUID(), documentId: doc.id, revision: doc.revision });
+      const source = sourceOf(doc);
+      const identity = Object.freeze({
+        runId: ticket.operationId,
+        documentId: doc.id,
+        revision: doc.revision,
+        sourceDigest: savedRun.closure.inputDigest,
+        toolchainRevision: savedRun.provenance.originalToolchainRevision,
+      });
+      const controller = new AbortController();
+      const operation: Operation = Object.freeze({
+        ticket,
+        kind: "load-model",
+        source,
+        settings: restoredSettings,
+        format: "json",
+        compiler: Object.freeze(restoredSettings.scopeStrategy ? { scopeStrategy: restoredSettings.scopeStrategy } : {}),
+        imports: savedRun.closure,
+        signal: controller.signal,
+      });
+      const loaded: LoadedModel = freezeDeep(structuredClone({
+        identity,
+        closure: savedRun.closure,
+        imports: { end: "exited", code: 0, signal: null, stdout: "", stderr: "" },
+        declarations: savedRun.declarations,
+        status: "loaded",
+        message: null,
+      }));
+      const imported = savedRun.records.length
+        ? Object.freeze([Object.freeze({ name: `${savedRun.source.title} (${savedRun.provenance.membership})`, records: savedRun.records, provenance: "unknown" as const })])
+        : undefined;
+      doc.runs.set(ticket.operationId, {
+        ...(imported ? { imported } : {}),
+        savedRun: freezeDeep(structuredClone(savedRun.provenance)),
+        operation,
+        controller,
+        dispatched: true,
+        status: "finished",
+        output: [],
+        identity,
+        result: Object.freeze({ kind: "load-model" as const, value: loaded }),
+        session: null,
+        error: null,
+      });
+      doc.lanes.analysis = ticket.operationId;
+      doc.epoch++;
+    }
+    this.state[tool][slot] = doc;
     this.state[tool].slot = slot;
     this.selected = tool;
     return "opened";
@@ -377,7 +452,7 @@ export class Workspace {
     const controller = new AbortController();
     const ticket = Object.freeze({ ...target, sessionId: this.sessionId, operationId: crypto.randomUUID(),
       documentId: doc.id, revision: doc.revision });
-    const captured = [...doc.runs.values()].findLast(run => run.operation.source.revision === doc.revision &&
+    const captured = [...doc.runs.values()].findLast(run => !run.savedRun && run.operation.source.revision === doc.revision &&
       ((run.result?.kind === "compile-all" && run.result.value.closure && run.result.value.outputs.some(output => output.format === "json" && output.artifact !== null)) ||
         (run.result?.kind === "load-model" && run.result.value.status === "loaded")));
     const imports = ["solve", "session", "load-model"].includes(kind) && (captured?.result?.kind === "compile-all" || captured?.result?.kind === "load-model") ? captured.result.value.closure : null;
@@ -569,7 +644,8 @@ export class Workspace {
     if (!name || typeof name !== "string" || name.length > 1024) throw new Error("A saved-data filename is required");
     const view = this.document(ticket)!.runs.find(item => item.ticket.operationId === ticket.operationId)!;
     const dataset = analysisDataset(view); if (!dataset) throw new Error("Load a static model before adding instances");
-    const records = savedData(text), existing = analysisRecords(view);
+    // [impl->req~saved-results~1]
+    const records = savedData(text, dataset.schema), existing = analysisRecords(view);
     const bytes = [...existing, ...records].reduce((sum, record) => sum + new TextEncoder().encode(record.json).length, 0);
     if (bytes > DATA_BYTES) throw new Error("The combined analysis exceeds the 64 MiB data limit; previous results are retained");
     // Validation is atomic, independent of the visible matrix and its current filters.

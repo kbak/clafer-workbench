@@ -909,3 +909,22 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+
+### Complete saved-result round trips and explicit export membership
+`req~saved-results~1`
+
+Expose explicit export membership choices across all retained records (`all`), non-removed working records (`working`), currently matching working records across every page (`matching`), and in Optimize all selected retained records across every page including filtered-out and working-removed choices (`selected`). Display each set's exact definition and record count before export, and preserve original lossless native JSON record text, concrete identities and original retained order without rounding or renumbering.
+
+Extend saved-data import to accept both native lossless JSON `.data` records and legacy text `.data` files (`=== Instance N Begin === ... --- Instance N End ---`, supporting both legacy Choco `c0_... : ... = ...` and 0.6.2 `SolutionView` `... -> ...` encodings) bound strictly to the captured declaration schema. Preserve integers beyond JavaScript's safe integer range, exact rationals, decimals, doubles (including nonfinite values), strings (with quotes, escapes, semicolons and Unicode), bitvectors, concrete references and repeated multiplicity. Atomically reject truncated blocks, mismatched instance markers, malformed indentation, unknown or ambiguous declarations, duplicate concrete IDs, invalid typed values, unresolved or incompatible references and trailing data while leaving existing analysis intact.
+
+Support exporting and reopening self-contained paired saved-run bundles (`.clafer-run.json`) that pair the editable source bundle, captured import closure, declaration metadata, backend/bounds/outcome/membership provenance and exact lossless original records (instances or traces). Reopening a paired saved-run bundle validates structure, schema and every record atomically before prompting to replace the chosen Draft or Reference slot, preserves unsaved drafts when loading into Reference, restores the analysis without invoking a solver, and labels its provenance explicitly. Appending a paired saved-run bundle to an existing analysis verifies schema compatibility atomically before adding static records with unknown solver-verification provenance.
+
+Sources: [legacy MOO data loader](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/utils/utils.js), [legacy instance text converter](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/model/instance_converter.js), [legacy matrix/comparer exports](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_variant_comparer.js).
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

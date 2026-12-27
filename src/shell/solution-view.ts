@@ -1,3 +1,4 @@
+import { analysisContext, analysisRecords } from "../results/analysis.ts";
 import type { SessionAction } from "../sessions/contract.ts";
 import type { RunView } from "../workspace/workspace.ts";
 import type { NativeClient } from "../client/native-client.ts";
@@ -70,7 +71,7 @@ export class SolutionPanel {
     };
   }
   private get<T extends HTMLElement = HTMLElement>(selector: string): T { return this.element.querySelector<T>(selector)!; }
-  private records(): readonly SolutionRecord[] { return this.#run.session?.records.map(item => item.record) ?? (this.#run.result?.kind === "solve" ? this.#run.result.value.records : []); }
+  private records(): readonly SolutionRecord[] { return analysisRecords(this.#run); }
   private artifact(): SolutionViewArtifacts | undefined { const views = this.#cache.get(this.#selected); return this.#diff ? views?.diff : views?.full; }
   private abort(): void { this.#pending?.controller.abort(); this.#pending = null; }
   deactivate(): void { this.abort(); }
@@ -134,12 +135,12 @@ export class SolutionPanel {
   }
   private request(): SolutionViewRequest | null {
     const records = this.records(), record = records[this.#selected]; if (!record) return null;
-    const session = this.#run.session, solve = this.#run.result?.kind === "solve" ? this.#run.result.value : null;
-    const generation = session?.snapshot?.generation, identity = generation?.identity ?? solve?.identity;
-    const closure = session?.closure ?? solve?.closure, declarations = generation?.declarations ?? solve?.declarations;
-    const backend = generation?.backend ?? solve?.observedBackend;
-    if (!identity || !closure || !declarations || !backend || !["choco", "alloy", "z3"].includes(backend)) return null;
-    return { association: { identity, closureDigest: closure.digest }, declarations, backend, ordinal: this.#selected + 1,
+    const context = analysisContext(this.#run);
+    const generation = this.#run.session?.snapshot?.generation, solve = this.#run.result?.kind === "solve" ? this.#run.result.value : null;
+    const backend = generation?.backend ?? solve?.observedBackend ?? this.#run.savedRun?.backend ?? null;
+    if (!context || !backend || !["choco", "alloy", "z3"].includes(backend)) return null;
+    return { association: { identity: context.identity, closureDigest: context.closure.digest }, declarations: context.declarations,
+      backend: backend as "choco" | "alloy" | "z3", ordinal: this.#selected + 1,
       record, previous: records[this.#selected - 1] ?? null };
   }
   private load(): void {
@@ -168,7 +169,8 @@ export class SolutionPanel {
     this.get<HTMLButtonElement>(".solution-retry").hidden = !error;
     for (const type of ["text", "dot", "svg"] as const) this.get<HTMLButtonElement>(`.solution-${type}-download`).disabled = !artifact?.[type];
     const captured = this.#run.session?.records[this.#selected];
-    this.get(".solution-context").textContent = record ? `${captured?.assertion ? "Assertion witness · " : ""}${record.kind === "trace" ? "Trace" : "Instance"} ${this.#selected + 1} · ${this.#diff ? "Diff" : "Full"}${captured ? ` · bounds ${captured.boundsRevision}${captured.bounds?.traceLength == null ? "" : ` · max trace length ${captured.bounds.traceLength}`}` : ""}${this.#pending ? " · Rendering…" : ""}` : "No solution yet";
+    const savedLabel = this.#run.savedRun ? ` · saved run (${this.#run.savedRun.membership})` : "";
+    this.get(".solution-context").textContent = record ? `${captured?.assertion ? "Assertion witness · " : ""}${record.kind === "trace" ? "Trace" : "Instance"} ${this.#selected + 1} · ${this.#diff ? "Diff" : "Full"}${captured ? ` · bounds ${captured.boundsRevision}${captured.bounds?.traceLength == null ? "" : ` · max trace length ${captured.bounds.traceLength}`}` : ""}${savedLabel}${this.#pending ? " · Rendering…" : ""}` : "No solution yet";
     const key = `${this.#selected}:${this.#view}:${this.#diff}:${!!artifact}:${!!this.#pending}:${!!this.request()}:${error ?? ""}`;
     if (key === this.#key) return; this.#key = key;
     const content = this.get(".solution-content"); content.replaceChildren();

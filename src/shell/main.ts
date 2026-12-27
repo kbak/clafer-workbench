@@ -6,6 +6,8 @@ import { ComparisonPanel } from "./comparison-view.ts";
 import { interruptionSummary } from "../sessions/interruption.ts";
 import { analysisContext, analysisRecords, canAppendData, importedOrigin } from "../results/analysis.ts";
 import { DATA_BYTES } from "../results/saved-data.ts";
+import { decodeSavedRun, encodeSavedRun, SAVED_RUN_BYTES, SAVED_RUN_FORMAT, SAVED_RUN_VERSION } from "../results/saved-run.ts";
+import type { ExportMembership } from "../results/saved-run.ts";
 import { optimizationSummary, renderObjectives } from "./optimization-view.ts";
 import { RuntimeModelPanel, modelReportSummary } from "./model-report.ts";
 import { AssertionsPanel, checkSummary } from "./assertions-view.ts";
@@ -15,7 +17,7 @@ import type { AssertionDeclaration, SessionAction } from "../sessions/contract.t
 import "./style.css";
 import { Workspace } from "../workspace/workspace.ts";
 import type { OpenProposal, Operation, OperationTicket, RunView } from "../workspace/workspace.ts";
-import type { Backend, CapturedSource, CompileResult, CompilerDiagnostic, CompilerFormat, SolverSettings, Tool } from "../toolchain/contract.ts";
+import type { Backend, CapturedSource, CompileResult, CompilerDiagnostic, CompilerFormat, SolutionRecord, SolverSettings, Tool } from "../toolchain/contract.ts";
 import { TOOLCHAIN } from "../toolchain/contract.ts";
 import { defaults } from "../toolchain/commands.ts";
 import { NativeClient } from "../client/native-client.ts";
@@ -33,6 +35,7 @@ root.innerHTML = `
 <nav aria-label="Clafer tools"><button data-tool="ide" aria-pressed="true">IDE</button><button data-tool="configure" aria-pressed="false">Configure</button><button data-tool="optimize" aria-pressed="false">Optimize</button></nav>
 <span class="spacer"></span><span class="version">0.6.2</span><button id="help">Help</button></header>
 <div class="filebar"><button id="new-source">New</button><button id="open-source">Open model…</button><input id="file" type="file" accept=".cfr" hidden>
+<button id="open-saved-run" title="Open a paired .clafer-run.json saved run into Draft or Reference">Open saved run…</button><input id="saved-run-file" type="file" accept=".json,.clafer-run.json" hidden>
 <button id="source-files">Files &amp; imports…</button><input id="folder" type="file" webkitdirectory multiple hidden>
 <label class="check"><input id="replace-draft" type="checkbox" checked>Replace Draft</label><button id="save-source">Save source</button>
 <span class="divider"></span><label>Copy source to <select id="copy-target" aria-label="Copy source destination"><option value="configure">Configure</option><option value="optimize">Optimize</option><option value="ide">IDE</option></select></label><button id="copy-source">Copy…</button>
@@ -113,7 +116,7 @@ function safe(action: () => void | Promise<void>): void { try { Promise.resolve(
 // [impl->req~shell-console~1]
 function describe(run: RunView | undefined): string {
   if (!run) return "Ready";
-  if (run.result?.kind === "load-model") return optimizationSummary(run);
+  if (run.savedRun || run.result?.kind === "load-model") return optimizationSummary(run);
   if (run.kind === "load-model" && run.status === "running") return "Loading model without solving…";
   if (run.session) return describeSession(run);
   if (run.status === "running") return run.kind !== "solve" ? "Compiling…" : "Solving…";
@@ -172,7 +175,44 @@ function sessionRun(): RunView | undefined {
 }
 function analysisRun(): RunView | undefined {
   const doc = workspace.document()!;
-  return workspace.active.tool === "optimize" ? doc.runs.find(run => run.ticket.operationId === doc.activeAnalysisId) : sessionRun();
+  return workspace.active.tool === "optimize"
+    ? doc.runs.find(run => run.ticket.operationId === doc.activeAnalysisId)
+    : sessionRun() ?? doc.runs.find(run => run.ticket.operationId === doc.activeAnalysisId);
+}
+// [impl->req~saved-results~1]
+function buildSavedRun(run: RunView, membership: ExportMembership, records: readonly SolutionRecord[]): string {
+  const context = analysisContext(run);
+  if (!context) throw new Error("Captured model metadata is unavailable for saved-run export");
+  const doc = workspace.document(run.ticket);
+  const title = doc?.title ?? run.source.entry;
+  const backend = run.session?.snapshot?.generation.backend ?? (run.result?.kind === "solve" ? run.result.value.observedBackend : run.savedRun?.backend ?? null);
+  const outcome = run.session?.snapshot?.generation.outcome ?? (run.result?.kind === "solve" ? run.result.value.outcome.kind : run.savedRun?.outcome ?? (run.result?.kind === "load-model" ? "loaded" : run.status));
+  const effectiveBounds = run.session?.snapshot?.generation.bounds ?? run.savedRun?.effectiveBounds ?? null;
+  return encodeSavedRun({
+    format: SAVED_RUN_FORMAT,
+    version: SAVED_RUN_VERSION,
+    source: {
+      title,
+      entry: run.source.entry,
+      files: run.source.files,
+      ...(run.source.importBase ? { importBase: run.source.importBase } : {}),
+    },
+    closure: context.closure,
+    declarations: context.declarations,
+    provenance: {
+      tool: run.ticket.tool,
+      backend,
+      outcome,
+      membership,
+      exportedAt: new Date().toISOString(),
+      requestedSettings: run.settings,
+      effectiveBounds,
+      originalRunId: context.identity.runId,
+      originalRevision: run.ticket.revision,
+      originalToolchainRevision: context.identity.toolchainRevision,
+    },
+    records,
+  });
 }
 function pendingReload(): RunView | undefined { const doc = workspace.document()!; return doc.runs.find(run => run.ticket.operationId === doc.pendingReloadId); }
 async function startSession(operation: Operation): Promise<void> {
@@ -188,7 +228,7 @@ async function startSession(operation: Operation): Promise<void> {
       try {
         const dataset = matrixDataset(candidate), previous = matrices.get(candidate.reloadFrom);
         if (dataset) {
-          const panel = new MatrixPanel(candidate, dataset, { overlay: showOverlay, download, notify });
+          const panel = new MatrixPanel(candidate, dataset, { overlay: showOverlay, download, notify, savedRun: (m, r) => buildSavedRun(candidate, m, r) });
           if (previous) panel.retainValueFilters(previous); matrices.set(candidate.ticket.operationId, panel);
         }
       } catch { /* Rendering exposes rejected metadata alongside retained raw results. */ }
@@ -217,7 +257,7 @@ function renderSessionControls(): void {
   input("use-cache").title = "Reuse complete fronts in this browser session. Source/import contents, settings and toolchain must match. The cache expires and is cleared when the service restarts.";
   input("run-optimization").checked = !modelOnly; input("run-optimization").disabled = live;
   button("add-instances").hidden = !optimize; button("add-instances").disabled = !canAppendData(analysisRun());
-  button("add-instances").title = "Append native JSON instances to the captured model. Finish or Quit a live optimization first.";
+  button("add-instances").title = "Append native JSON .data, legacy text .data, or compatible paired .clafer-run.json instances to the captured model. Finish or Quit a live optimization first.";
   select("backend").disabled = live || modelOnly;
   button("run").disabled = live || !!pending;
   button("compile").disabled = !!pending;
@@ -355,7 +395,7 @@ function analysisMatrix(run: RunView): MatrixPanel | undefined {
   if (!panel) {
     const dataset = matrixDataset(run);
     if (dataset) {
-      panel = new MatrixPanel(run, dataset, { overlay: showOverlay, download, notify });
+      panel = new MatrixPanel(run, dataset, { overlay: showOverlay, download, notify, savedRun: (m, r) => buildSavedRun(run, m, r) });
       if (run.ticket.tool === "configure" && run.reloadFrom && run.session?.snapshot?.reload?.status === "committed") {
         const previous = matrices.get(run.reloadFrom); if (previous) panel.retainValueFilters(previous);
       }
@@ -541,6 +581,27 @@ input("file").onchange = () => safe(async () => {
   const text = await file.text();
   const proposal = workspace.proposeLoaded(request, { title: file.name, entry: file.name, files: { [file.name]: text } });
   if (!proposal) { notify("The destination changed while the file was loading. Open the file again."); return; }
+  await acceptOpen(proposal);
+});
+// [impl->req~saved-results~1]
+let savedRunSlot: "draft" | "reference" | undefined;
+button("open-saved-run").onclick = () => {
+  savedRunSlot = input("replace-draft").checked ? "draft" : "reference";
+  input("saved-run-file").value = "";
+  input("saved-run-file").click();
+};
+input("saved-run-file").addEventListener("cancel", () => { savedRunSlot = undefined; });
+input("saved-run-file").onchange = () => safe(async () => {
+  const file = input("saved-run-file").files?.[0], slot = savedRunSlot ?? (input("replace-draft").checked ? "draft" : "reference");
+  input("saved-run-file").value = ""; savedRunSlot = undefined;
+  if (!file) return;
+  if (file.size > SAVED_RUN_BYTES) throw new Error("Saved run exceeds the 64 MiB import limit; existing workspace retained.");
+  const bytes = await file.arrayBuffer();
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { throw new Error("Saved run must be valid UTF-8; existing workspace retained."); }
+  const bundle = decodeSavedRun(text);
+  const proposal = workspace.proposeSavedRun(bundle, { tool: bundle.provenance.tool, slot });
   await acceptOpen(proposal);
 });
 button("new-source").onclick = () => safe(() => acceptOpen(workspace.proposeOpen({ title: "Untitled", entry: "model.cfr", files: { "model.cfr": "" } })));
@@ -883,8 +944,11 @@ button("run-details").onclick = () => {
   if (!runs.length) { body.textContent = "No operations have run for this document."; return; }
   [...runs].reverse().forEach(run => {
     const section = document.createElement("section"), heading = document.createElement("h3"), detail = document.createElement("p"), pre = document.createElement("pre");
-    heading.textContent = `${run.reloadFrom ? "Reload" : run.kind.startsWith("compile") ? "Compile" : run.kind === "load-model" ? "Load model" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}`;
-    detail.textContent = describe(run); pre.textContent = run.kind === "load-model" ? `Source: ${run.source.entry}\nModel-only analysis; no solver run\nToolchain: ${TOOLCHAIN.version}` : run.kind.startsWith("compile") ? `Source: ${run.source.entry}\nRepresentation: ${run.result?.kind === "compile-all" ? "All representations" : run.result?.kind === "compile" ? run.result.value.artifacts[0]?.label ?? run.result.value.format : "pending"}\nRequested scope inference: ${run.settings.scopeStrategy ?? "native / source default"}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}` : `Source: ${run.source.entry}\nRequested backend: ${run.settings.backend}\nScope: ${run.settings.scope ?? "native/source"}\n${run.ticket.tool === "optimize" ? "Search: full front at fixed bounds" : `Batch limit: ${run.settings.limit}`}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`;
+    heading.textContent = `${run.savedRun ? "Saved run" : run.reloadFrom ? "Reload" : run.kind.startsWith("compile") ? "Compile" : run.kind === "load-model" ? "Load model" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}`;
+    detail.textContent = describe(run);
+    pre.textContent = run.savedRun
+      ? `Source: ${run.source.entry}\nRestored from saved run (no solver started)\nMembership: ${run.savedRun.membership}\nOriginal run: ${run.savedRun.originalRunId} · revision ${run.savedRun.originalRevision}\nOriginal backend: ${run.savedRun.backend ?? "model-only"}\nOriginal outcome: ${run.savedRun.outcome}\nExported: ${new Date(run.savedRun.exportedAt).toLocaleString()}\nOriginal toolchain revision: ${run.savedRun.originalToolchainRevision}${run.savedRun.effectiveBounds ? `\nCaptured effective bounds: ${JSON.stringify(run.savedRun.effectiveBounds)}` : ""}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`
+      : run.kind === "load-model" ? `Source: ${run.source.entry}\nModel-only analysis; no solver run\nToolchain: ${TOOLCHAIN.version}` : run.kind.startsWith("compile") ? `Source: ${run.source.entry}\nRepresentation: ${run.result?.kind === "compile-all" ? "All representations" : run.result?.kind === "compile" ? run.result.value.artifacts[0]?.label ?? run.result.value.format : "pending"}\nRequested scope inference: ${run.settings.scopeStrategy ?? "native / source default"}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}` : `Source: ${run.source.entry}\nRequested backend: ${run.settings.backend}\nScope: ${run.settings.scope ?? "native/source"}\n${run.ticket.tool === "optimize" ? "Search: full front at fixed bounds" : `Batch limit: ${run.settings.limit}`}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`;
     const generation = run.session?.snapshot?.generation, reload = run.session?.snapshot?.reload;
     if (run.kind === "session" && run.settings.backend === "z3") pre.textContent += `\nRequested time per solver check: ${run.settings.solverTimeoutMs === undefined ? "native/source default" : `${run.settings.solverTimeoutMs} ms`}\nRequested encoding time limit: ${run.settings.encodingTimeoutMs === undefined ? "native/source default" : `${run.settings.encodingTimeoutMs} ms`}`;
     if (generation?.cache) {
