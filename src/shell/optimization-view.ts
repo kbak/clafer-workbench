@@ -8,6 +8,10 @@ import type { RunView } from "../workspace/workspace.ts";
 export function optimizationSummary(run: RunView): string {
   // [impl->req~model-data~1]
   const imported = run.imported?.reduce((sum, batch) => sum + batch.records.length, 0) ?? 0;
+  if (run.savedRun) {
+    const prov = run.savedRun;
+    return `Saved run (${prov.membership} · ${prov.backend ?? "model-only"} · ${prov.outcome}) · ${imported} restored · not re-verified by a solver`;
+  }
   if (run.result?.kind === "load-model") {
     const loaded = run.result.value;
     if (loaded.status !== "loaded") return `Model loading ${loaded.status}${loaded.message ? ` · ${loaded.message}` : ""} · previous analysis retained`;

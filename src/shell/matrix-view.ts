@@ -2,6 +2,8 @@ import { AnalysisSelection } from "../results/selection.ts";
 import type { AnalysisChange } from "../results/selection.ts";
 import { analysisContext, analysisDataset, analysisRecords, importedOrigin } from "../results/analysis.ts";
 import type { RunView } from "../workspace/workspace.ts";
+import type { SolutionRecord } from "../toolchain/contract.ts";
+import type { ExportMembership } from "../results/saved-run.ts";
 import { ResultDataset } from "../results/store.ts";
 import type { ResultNode, ResultVariant } from "../results/store.ts";
 import { featureConstraints } from "../results/constraints.ts";
@@ -12,6 +14,7 @@ interface MatrixActions {
   readonly overlay: (title: string) => HTMLElement;
   readonly download: (text: string, name: string, type?: string) => void;
   readonly notify: (text: string) => void;
+  readonly savedRun?: (membership: ExportMembership, records: readonly SolutionRecord[]) => string;
 }
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node;
@@ -36,6 +39,7 @@ export const matrixDataset = analysisDataset;
 // [impl->req~matrix-dock~1]
 // [impl->req~matrix-rows~1]
 // [impl->req~matrix-filters~1]
+// [impl->req~saved-results~1]
 export class MatrixPanel {
   readonly element = make("div");
   readonly model: MatrixModel;
@@ -55,7 +59,7 @@ export class MatrixPanel {
 <button class="matrix-distinct" aria-pressed="false" title="Dim uniform rows across all matching variants">Distinct</button><button class="matrix-reset">Reset filters</button>
 <label class="matrix-qualities"><input type="checkbox" checked>Nested qualities</label>
 <label class="matrix-state" hidden>State <select aria-label="Matrix trace state"></select></label>
-<button class="matrix-constraints" hidden>Constraints…</button><button class="matrix-undo" hidden>Undo removal</button><button class="matrix-save" title="Save every working variant, including filtered-out ones, as original native JSON records">Save working</button></div>
+<button class="matrix-constraints" hidden>Constraints…</button><button class="matrix-undo" hidden>Undo removal</button><button class="matrix-save" title="Save every working variant, including filtered-out ones, as original native JSON records">Save working</button><button class="matrix-export" title="Export all retained, working, matching or selected records as native .data or a paired saved run">Export…</button></div>
 <div class="matrix-selection" hidden><button class="matrix-select-matching">Select matching</button><button class="matrix-clear-selection">Clear selection</button><span class="matrix-selected-count" role="status"></span></div>
 <div class="matrix-meta"><span class="matrix-counts" role="status"></span><span class="matrix-objective-filters"></span><div class="matrix-filters" aria-label="Active matrix filters"></div></div>
 <div class="matrix-reload" hidden></div>
@@ -78,6 +82,7 @@ export class MatrixPanel {
       this.#actions.download(this.model.exportWorking(), name, "text/plain;charset=utf-8");
       this.#actions.notify(`Saved ${this.model.dataset.working().length} working variants from ${this.#run.ticket.slot}, revision ${this.#run.ticket.revision}.`);
     };
+    this.get<HTMLButtonElement>(".matrix-export").onclick = () => this.inspectExport();
     this.get<HTMLButtonElement>(".matrix-previous").onclick = () => { this.model.page(Math.max(0, this.model.snapshot().page - 1)); this.render(); };
     this.get<HTMLButtonElement>(".matrix-next").onclick = () => { this.model.page(this.model.snapshot().page + 1); this.render(); };
     this.get<HTMLInputElement>(".matrix-page").onchange = event => {
@@ -288,13 +293,87 @@ export class MatrixPanel {
     const ref = this.model.dataset.schema.reference(row.declaration.uid);
     if (ref) paragraph(host, "Reference type", ref.primitive ?? (ref.targets.map(id => this.model.dataset.schema.declaration(id).path.join("/")).join(" | ") || "Unresolved native type"));
   }
+  // [impl->req~saved-results~1]
+  private inspectExport(): void {
+    const run = this.#run;
+    const host = this.#actions.overlay("Export results");
+    const stem = run.source.entry.split("/").at(-1)!.replace(/\.cfr$/u, "");
+    paragraph(host, "Source", `${run.source.entry} · ${run.ticket.tool} / ${run.ticket.slot} · revision ${run.ticket.revision}`);
+    if (!run.matchesCurrentSource) host.append(make("p", "The editor has newer edits. Exports contain the captured run above, preserving original lossless JSON records and concrete identities in retained order."));
+
+    const options: { key: ExportMembership; label: string; definition: string }[] = [
+      { key: "all", label: "All retained", definition: "Every retained record from this run, including removed and filtered-out variants, in original order." },
+      { key: "working", label: "Working", definition: "Every non-removed variant, including filtered-out variants, in original order." },
+      { key: "matching", label: "Matching", definition: "Every non-removed variant matching active feature, value, objective and ID filters across all pages, in original order." },
+      ...(this.selection ? [{ key: "selected" as const, label: "Selected", definition: "Every selected retained variant across all pages, including filtered-out and working-removed variants, in original order." }] : []),
+    ];
+
+    const counts = new Map<ExportMembership, number>(options.map(opt => [opt.key, this.model.exportRecords(opt.key, this.selection).length]));
+    let chosen: ExportMembership = (counts.get("working") ?? 0) > 0 ? "working" : "all";
+
+    const fieldset = make("fieldset");
+    fieldset.className = "export-membership";
+    fieldset.append(make("legend", "Choose record set"));
+    const status = make("p"); status.className = "export-status"; status.setAttribute("role", "status");
+    const downloadData = make("button", "Download .data (native JSON)"); downloadData.type = "button"; downloadData.className = "export-download-data";
+    const downloadRun = make("button", "Download saved run (.clafer-run.json)"); downloadRun.type = "button"; downloadRun.className = "export-download-run";
+
+    const syncButtons = (): void => {
+      const count = counts.get(chosen) ?? 0;
+      downloadData.disabled = count === 0;
+      downloadRun.disabled = !this.#actions.savedRun || !analysisContext(this.#run);
+    };
+
+    for (const opt of options) {
+      const count = counts.get(opt.key) ?? 0;
+      const row = make("label"); row.className = "export-option";
+      const radio = make("input"); radio.type = "radio"; radio.name = "export-membership"; radio.value = opt.key; radio.checked = opt.key === chosen;
+      radio.onchange = () => { if (radio.checked) { chosen = opt.key; syncButtons(); } };
+      const title = make("strong", `${opt.label} (${count})`);
+      const desc = make("span", ` — ${opt.definition}`);
+      row.append(radio, " ", title, desc);
+      fieldset.append(row);
+    }
+
+    downloadData.onclick = () => {
+      const records = this.model.exportRecords(chosen, this.selection);
+      const text = this.model.exportData(chosen, this.selection);
+      const name = `${stem}.${chosen}.data`;
+      this.#actions.download(text, name, "text/plain;charset=utf-8");
+      const msg = `Exported ${records.length} ${chosen} records to ${name} from ${run.ticket.slot}, revision ${run.ticket.revision}.`;
+      status.textContent = msg;
+      this.#actions.notify(msg);
+    };
+    downloadRun.onclick = () => {
+      if (!this.#actions.savedRun) return;
+      try {
+        const records = this.model.exportRecords(chosen, this.selection);
+        const text = this.#actions.savedRun(chosen, records);
+        const name = `${stem}.${chosen}.clafer-run.json`;
+        this.#actions.download(text, name, "application/json;charset=utf-8");
+        const msg = `Exported paired saved run (${records.length} ${chosen} records) to ${name}.`;
+        status.textContent = msg;
+        this.#actions.notify(msg);
+      } catch (error) {
+        status.textContent = `Saved-run export failed: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    };
+
+    syncButtons();
+    const actionsRow = make("div"); actionsRow.className = "constraint-actions"; actionsRow.append(downloadData, downloadRun);
+    host.append(fieldset, actionsRow, status);
+  }
   private context(host: HTMLElement, variant: ResultVariant): void {
     paragraph(host, "Source", `${this.#run.ticket.tool} / ${this.#run.ticket.slot} · revision ${this.#run.ticket.revision}`);
     const record = this.#run.session?.records[variant.ordinal - 1];
     const imported = importedOrigin(this.#run, variant.ordinal);
-    if (imported) paragraph(host, "Data origin", `${imported.name} · imported; feasibility and optimality not verified`);
+    if (this.#run.savedRun) {
+      const p = this.#run.savedRun;
+      paragraph(host, "Data origin", `Restored from saved run (${p.membership} · ${p.backend ?? "model-only"} · ${p.outcome} · exported ${new Date(p.exportedAt).toLocaleString()}); not re-verified by a solver`);
+    } else if (imported) paragraph(host, "Data origin", `${imported.name} · imported; feasibility and optimality not verified`);
     else if (this.#run.session?.snapshot?.generation.cache?.origin) paragraph(host, "Data origin", `Cached native result from ${new Date(this.#run.session.snapshot.generation.cache.origin.completedAt).toLocaleString()}; no new solver search`);
     if (record) paragraph(host, "Captured bounds", `Revision ${record.boundsRevision} · scope ${record.bounds?.defaultScope ?? "unavailable"}`);
+    else if (this.#run.savedRun?.effectiveBounds) paragraph(host, "Captured bounds", `Saved effective scope ${this.#run.savedRun.effectiveBounds.defaultScope}`);
     if (variant.record.kind === "trace") paragraph(host, "Trace", `${variant.states.length} states · loop to state ${variant.loop}`);
   }
   inspectVariant(variant: ResultVariant): void {

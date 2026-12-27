@@ -6,6 +6,9 @@ import { compareExact, decimal, rational } from "./exact.ts";
 import type { ExactNumber } from "./exact.ts";
 import type { ResultDeclaration } from "./schema.ts";
 import type { ResultDataset, ResultNode, ResultValue, ResultVariant } from "./store.ts";
+import type { ExportMembership } from "./saved-run.ts";
+import type { AnalysisSelection } from "./selection.ts";
+import type { SolutionRecord } from "../toolchain/contract.ts";
 
 export type Choice = "any" | "require" | "exclude";
 export type SortDirection = "original" | "ascending" | "descending";
@@ -227,7 +230,27 @@ export class MatrixModel {
   rowPage(value: number): void { if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid row page"); this.#rowPage = value; this.#revision++; }
   remove(id: string): void { if (this.dataset.remove(id)) this.#revision++; }
   undo(): void { if (this.dataset.undo() !== null) this.#revision++; }
-  exportWorking(): string { const records = this.dataset.exportRecords("working"); return records.map(r => r.json).join("\n") + (records.length ? "\n" : ""); }
+  // [impl->req~saved-results~1]
+  exportRecords(membership: ExportMembership, selection?: AnalysisSelection | null): readonly SolutionRecord[] {
+    if (membership === "all") return this.dataset.exportRecords("retained");
+    if (membership === "working") return this.dataset.exportRecords("working");
+    if (membership === "matching") {
+      // Preserve original retained order across every page, independent of active sorting.
+      const matchingIds = new Set(this.snapshot().matching.map(v => v.id));
+      return Object.freeze(this.dataset.records.filter(v => matchingIds.has(v.id)).map(v => v.record));
+    }
+    if (membership === "selected") {
+      if (!selection) throw new Error("Selected export is only available when variant selection is enabled");
+      return Object.freeze(selection.selected().map(v => v.record));
+    }
+    throw new Error(`Unsupported export membership: ${String(membership)}`);
+  }
+  // [impl->req~saved-results~1]
+  exportData(membership: ExportMembership, selection?: AnalysisSelection | null): string {
+    const records = this.exportRecords(membership, selection);
+    return records.map(r => r.json).join("\n") + (records.length ? "\n" : "");
+  }
+  exportWorking(): string { return this.exportData("working"); }
   cell(row: MatrixRow, variant: ResultVariant): MatrixCell {
     const state = variant.states[this.#state];
     if (!state) return { text: "(state unavailable)", nodes: [], stateAvailable: false, numeric: null };
