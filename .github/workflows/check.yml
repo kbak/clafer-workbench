@@ -6,8 +6,6 @@ jobs:
   check:
     name: Native adapter and IntentBond
     runs-on: ubuntu-24.04
-    env:
-      CLAFER_TOOLCHAIN_ROOT: ${{ runner.temp }}/clafer-toolchain
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Set external toolchain location
+        run: echo "CLAFER_TOOLCHAIN_ROOT=$RUNNER_TEMP/clafer-toolchain" >> "$GITHUB_ENV"
       - name: Build the pinned external compiler and solver
         run: npm run toolchain:prepare
       - name: Install external IntentBond
