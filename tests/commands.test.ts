@@ -58,11 +58,15 @@ test("interactive arguments retain backend settings without a finite process lim
 });
 
 // [utest->req~native-commands~1]
-test("static Auto configuration omits inferred trace bounds while native temporal models retain length one", () => {
-  const settings = defaults("configure", "auto");
-  assert.ok(!solverArguments("m.cfr", ".", settings, undefined, false).includes("--tl"));
-  assert.ok(!replArguments("m.cfr", ".", settings, false).includes("--tl"));
-  for (const args of [solverArguments("m.cfr", ".", settings, undefined, true), replArguments("m.cfr", ".", settings, true)]) {
-    assert.equal(args[args.indexOf("--tl") + 1], "1"); assert.equal(args[1], "auto");
+// [utest->req~configuration-batches~1]
+test("static configuration omits inferred trace bounds while native temporal models retain length one", () => {
+  for (const backend of ["auto", "choco", "alloy", "z3"] as const) {
+    const settings = defaults("configure", backend);
+    assert.ok(!solverArguments("m.cfr", ".", settings, undefined, false).includes("--tl"));
+    assert.ok(!replArguments("m.cfr", ".", settings, false).includes("--tl"));
+    if (backend === "choco") continue;
+    for (const temporal of [true, undefined]) for (const args of [solverArguments("m.cfr", ".", settings, undefined, temporal), replArguments("m.cfr", ".", settings, temporal)]) {
+      assert.equal(args[args.indexOf("--tl") + 1], "1"); assert.equal(args[1], backend);
+    }
   }
 });

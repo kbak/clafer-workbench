@@ -76,7 +76,7 @@ class ManagedSession {
     if (parent) this.reload = { fromSessionId: parent.id, status: "preparing", message: null };
     this.generation = { id: randomUUID(), documentId: this.source.documentId, revision: this.source.revision, entry: this.source.entry,
       currentTrace: null, requested: this.startInput.settings, identity: null, backend: null, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
-    this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null };
+    this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null, batch: { requested: input.settings.limit, completed: 0 } };
     this.requests.set(input.requestId, { fingerprint: fingerprint(input), state: this.request });
     if (parent) parent.reserve(this);
     this.emit({ kind: "generation", generation: this.generation, source: this.source });
@@ -307,6 +307,8 @@ class ManagedSession {
     }
     this.generation = { ...this.generation, currentTrace: target ?? null, outcome, records: this.generation.records + records.length,
       epochRecords: this.generation.epochRecords + records.length };
+    // [impl->req~configuration-batches~1]
+    if (this.request.batch && records.length) this.updateRequest({ ...this.request, batch: { ...this.request.batch, completed: this.request.batch.completed + records.length } });
     return outcome;
   }
   // [impl->req~assertion-checks~1]
@@ -368,7 +370,7 @@ class ManagedSession {
       if (!this.generation.backend || !this.generation.bounds) throw new SessionError(409, "Refresh effective bounds before changing settings");
       command = scopeCommand(action, this.generation.backend, this.generation.bounds);
     }
-    const request: SessionRequestState = { requestId, action, status: "running", message: null };
+    const request: SessionRequestState = { requestId, action, status: "running", message: null, ...(action.kind === "next" ? { batch: { requested: action.count, completed: 0 } } : {}) };
     this.requests.set(requestId, { fingerprint: signature, state: request }); this.touched = Date.now();
     if (["stop", "quit", "kill"].includes(action.kind)) {
       if (this.reload?.status === "preparing") {

@@ -96,7 +96,7 @@ test("selected console text survives appended native output and clear preserves 
   await page.locator("#clear-output").click(); await page.locator("#confirm-accept").click();
   await page.waitForFunction(() => document.querySelector(".output-log")!.textContent === "");
   assert.equal((await page.locator(".output-log").innerText()).length, 0);
-  await page.locator("#run-details").click(); assert.match(await page.locator("#overlay-body").innerText(), /256 results/);
+  await page.locator("#run-details").click(); assert.match(await page.locator("#overlay-body").innerText(), /Batch: 256 of 300 · 256 retained/);
   assert.equal(await page.locator("#results h3").count(), results);
   const raw = page.locator("#overlay-body details").filter({ has: page.locator("summary", { hasText: "Raw output for this run" }) }).first();
   await raw.locator("summary").click();

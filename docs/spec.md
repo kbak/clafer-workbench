@@ -143,7 +143,7 @@ These requirements refine the document, capability, lifecycle and data obligatio
 
 Compile `.cfr` source directly with the Java compiler and solve it with clafersg from the pinned 0.6.2 build. Validate the installed source revision, unchanged source checkout and reported compiler/solver versions before operations; the build must have produced the jars from that checkout. Installations are immutable for the lifetime of an adapter instance. Pass argv without a shell. Preserve the IDE/Configurator scope default of 1, optimizer scope default of 25, Configurator batch default of 10, Choco max integer 127 and Alloy max integer 31. Z3 has no UI integer-bound control. Keep requested settings separate from the backend observed in native diagnostics.
 
-Auto selection belongs to the native tool, including numeric fallback; do not infer capabilities by scanning source text. Until its backend is resolved, Auto has no guessed max-integer default. Reject Alloy optimization, Choco trace bounds, unsupported solver-specific timeouts and invalid numeric settings before launching. Configurator requests length-1 temporal configurations, using native frontend temporal metadata to avoid injecting a trace limit into static Auto runs; this does not imply full temporal exploration. Finite command requests always name an instance limit; the optimizer UI's complete-front operation will use its persistent-session adapter.
+Auto selection belongs to the native tool, including numeric fallback; do not infer capabilities by scanning source text. Until its backend is resolved, Auto has no guessed max-integer default. Reject Alloy optimization, Choco trace bounds, unsupported solver-specific timeouts and invalid numeric settings before launching. Configurator requests length-1 temporal configurations, using native frontend and Alloy translated-model capability to omit injected trace limits for static models and static reductions; this does not imply full temporal exploration. Finite command requests always name an instance limit; the optimizer UI's complete-front operation will use its persistent-session adapter.
 
 Covers:
 - `intent~trusted-analysis~1`
@@ -625,3 +625,19 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [legacy Clafer Model operation](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json), [pinned native report and unsat mapping](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloyBackend.java), [native core inspection](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloySession.java).
+
+### Generate honest configuration batches
+`req~configuration-batches~1`
+
+Run starts a Configurator batch with the captured limit (default 10); Get instances requests that many additional configurations from the same loaded session. Retain each completed native record once, append rather than replace earlier results, and keep feature/value filters and working-set removals when a batch appends. Report completed and requested counts for the active/finished request separately from cumulative retained and currently matching variants. Stop waits for the current search and keeps its result; Quit/Kill and errors preserve completed results with their actual outcome. A batch limit, an empty filtered view, interrupted work and native search exhaustion are distinct. A requested count is never completion evidence. Request replay cannot generate or count a second batch.
+
+Static configurations remain static instances, with no invented state controls. Do not inject a trace bound into known-static Choco/Alloy/Z3 or Auto models. Use the pinned native Alloy translated-model capability for final-only static reductions; source syntax alone does not determine that capability. Temporal configuration retains the native length-one workflow. A temporal model requiring a longer trace is bounded-infeasible at length one; do not substitute a longer trace, near-miss or relaxed instance. Imported options and actual backend/default/named/integer bounds remain captured. Keep source and Output visible through append, partial completion and failure.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+Sources: [legacy batch controller](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/utils/worker.js), [legacy length-one backend](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Backends/backends.json), [native Alloy enumeration and near-miss explanations](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloyBackend.java).

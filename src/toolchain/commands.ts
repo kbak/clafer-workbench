@@ -58,7 +58,8 @@ export function solverArguments(entry: string, root: string, settings: SolverSet
   const values: readonly [string, number | undefined, number][] = [
     ["scope", settings.scope, settings.backend === "z3" ? 0 : 1], ["maxint", settings.maxInt, 0],
     ["minint", settings.minInt, -2147483648],
-    ["tl", settings.tool === "configure" && settings.backend !== "choco" && !(settings.backend === "auto" && temporal === false) ? 1 : settings.traceLength, 1],
+    // [impl->req~configuration-batches~1]
+    ["tl", settings.tool === "configure" ? (settings.backend === "choco" || temporal === false ? undefined : 1) : settings.traceLength, 1],
   ];
   for (const [name, value, minimum] of values) {
     if (value !== undefined) { integer(name, value, minimum); args.push(`--${name}`, String(value)); }

@@ -55,12 +55,14 @@ async function until(sessions: SolverSessions, id: string, predicate: (poll: Ret
 
 // [utest->req~session-recovery~1]
 // [utest->req~session-controls~1]
+// [utest->req~configuration-batches~1]
 test("request retries cannot restart or advance a session twice; ownership and source remain stable", async t => {
   const fake = fixture(), sessions = new SolverSessions({ client: fake.client }); t.after(() => sessions.close());
   const start = input(); sessions.start("owner", start);
   sessions.start("owner", structuredClone(start));
   const initial = await until(sessions, start.sessionId, p => p.snapshot.state === "ready");
   assert.equal(fake.calls, 1); assert.equal(initial.snapshot.generation.records, 1);
+  assert.deepEqual(initial.snapshot.request.batch, { requested: 1, completed: 1 });
   assert.throws(() => sessions.start("owner", { ...start, source: { ...start.source, revision: 8 } }), /different work/);
   assert.throws(() => sessions.poll("foreign", start.sessionId, 0), /belongs to this tab/);
   const requestId = randomUUID(); sessions.action("owner", start.sessionId, requestId, { kind: "next", count: 1 });
@@ -71,6 +73,8 @@ test("request retries cannot restart or advance a session twice; ownership and s
   sessions.action("owner", start.sessionId, requestId, { kind: "next", count: 1 });
   assert.equal(fake.commands.filter(command => command === "n").length, 1);
   assert.equal(done.snapshot.generation.records, 2);
+  assert.deepEqual(done.snapshot.request.batch, { requested: 1, completed: 1 });
+  assert.deepEqual(sessions.poll("owner", start.sessionId, 0).snapshot.request.batch, done.snapshot.request.batch);
   const cursor = initial.cursor, replay = sessions.poll("owner", start.sessionId, cursor);
   assert.deepEqual(replay.events.map(e => e.cursor), replay.events.map((_, i) => cursor + i + 1));
   assert.ok(replay.events.some(e => e.kind === "solutions" && e.identity.revision === 7));
@@ -81,6 +85,7 @@ test("request retries cannot restart or advance a session twice; ownership and s
 });
 
 // [utest->req~session-controls~1]
+// [utest->req~configuration-batches~1]
 test("Stop finishes the current search and retains enumeration; queued Quit closes normally", async t => {
   const fake = fixture(), sessions = new SolverSessions({ client: fake.client }); t.after(() => sessions.close());
   const start = input(); sessions.start("owner", start); await until(sessions, start.sessionId, p => p.snapshot.state === "ready");
@@ -88,12 +93,14 @@ test("Stop finishes the current search and retains enumeration; queued Quit clos
   await until(sessions, start.sessionId, p => p.events.some(e => e.kind === "output" && e.output.text.includes("searching")));
   sessions.action("owner", start.sessionId, randomUUID(), { kind: "stop" });
   const stopped = await until(sessions, start.sessionId, p => p.snapshot.state === "ready");
+  assert.deepEqual(stopped.snapshot.request.batch, { requested: 10, completed: 1 });
   assert.equal(stopped.snapshot.request.status, "stopped"); assert.equal(stopped.snapshot.generation.records, 2);
   assert.equal(fake.native[0]!.alive, true);
   sessions.action("owner", start.sessionId, randomUUID(), { kind: "next", count: 10 });
   await until(sessions, start.sessionId, p => p.events.filter(e => e.kind === "output" && e.output.text.includes("searching")).length === 2);
   sessions.action("owner", start.sessionId, randomUUID(), { kind: "quit" });
   const quit = await until(sessions, start.sessionId, p => p.snapshot.state === "closed");
+  assert.deepEqual(quit.snapshot.request.batch, { requested: 10, completed: 1 });
   assert.equal(quit.snapshot.generation.records, 3); assert.equal(quit.snapshot.exit?.code, 0);
   assert.equal(quit.events.at(-1)?.kind, "closed"); assert.equal(fake.commands.at(-1), "q");
   assert.equal(fake.commands.filter(command => command === "n").length, 2);
@@ -102,6 +109,7 @@ test("Stop finishes the current search and retains enumeration; queued Quit clos
 
 // [utest->req~session-controls~1]
 // [utest->req~session-recovery~1]
+// [utest->req~configuration-batches~1]
 test("Kill interrupts an active command and preserves earlier records and the actual signal", async t => {
   const fake = fixture(), sessions = new SolverSessions({ client: fake.client }); t.after(() => sessions.close());
   const start = input(); sessions.start("owner", start); await until(sessions, start.sessionId, p => p.snapshot.state === "ready");
@@ -109,6 +117,7 @@ test("Kill interrupts an active command and preserves earlier records and the ac
   await until(sessions, start.sessionId, p => p.events.some(e => e.kind === "output" && e.output.text.includes("searching")));
   sessions.action("owner", start.sessionId, randomUUID(), { kind: "kill" });
   const killed = await until(sessions, start.sessionId, p => p.snapshot.state === "closed");
+  assert.deepEqual(killed.snapshot.request.batch, { requested: 10, completed: 0 });
   assert.equal(killed.snapshot.exit?.end, "killed"); assert.equal(killed.snapshot.generation.records, 1);
   if (process.platform !== "win32") assert.equal(killed.snapshot.exit?.signal, "SIGKILL");
   assert.equal(killed.snapshot.exit?.code, null); assert.equal(fake.native[0]!.alive, false);

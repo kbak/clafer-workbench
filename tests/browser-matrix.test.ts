@@ -19,6 +19,7 @@ async function workingDownload(page: Page): Promise<string[]> {
 
 // [utest->req~matrix-dock~1]
 // [utest->req~matrix-filters~1]
+// [utest->req~configuration-batches~1]
 test('Configure matrix filters, exact inspection, removal/undo and working export preserve source/output and raw results', async t => {
   const { page } = await pageFor(t);
   await page.locator('[data-tool="configure"]').click();
@@ -26,6 +27,7 @@ test('Configure matrix filters, exact inspection, removal/undo and working expor
   await open(page, model); await page.locator('#limit').fill('10'); await page.locator('#run').click(); await matrixReady(page, 6);
   assert.equal(await page.locator('[data-view="matrix"]').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('.matrix-state').isVisible(), false); await anchors(page);
+  await waitStatus(page, /Search exhausted within these bounds · Batch: 6 of 10 · 6 retained/);
   const original = await workingDownload(page), initial = await boxes(page); assert.equal(original.length, 6);
   const requests: string[] = []; page.on('request', req => { if (/\/api\//.test(req.url()) && req.method() === 'POST') requests.push(req.url()); });
   await page.getByRole('combobox', { name: 'Choice for Device/feature', exact: true }).selectOption('require');
@@ -61,21 +63,31 @@ test('Configure matrix filters, exact inspection, removal/undo and working expor
 
 // [utest->req~matrix-dock~1]
 // [utest->req~matrix-filters~1]
+// [utest->req~configuration-batches~1]
 test('matrix appends and pages native variants, retaining filters, focus and scroll with Distinct across pages', async t => {
   const { page } = await pageFor(t);
   await page.locator('[data-tool="configure"]').click();
   await open(page, 'Root\n' + Array.from({ length: 8 }, (_, i) => `  bit${i} ?\n`).join('') + '  score -> int = 1\n');
-  await page.locator('#limit').fill('100'); await page.locator('#run').click(); await matrixReady(page, 100); await waitStatus(page, /Batch complete/);
+  await page.locator('#limit').fill('100'); await page.locator('#run').click(); await matrixReady(page, 100); await waitStatus(page, /Batch complete · Batch: 100 of 100 · 100 retained/);
+  await page.getByRole('combobox', { name: 'Choice for Root', exact: true }).selectOption('require');
   await page.getByRole('button', { name: 'Value filter for Root/score', exact: true }).click();
+  await page.locator('[name="min"]').fill('2'); await page.getByRole('button', { name: 'Apply filter', exact: true }).click();
+  assert.match(await page.locator('.matrix-counts').innerText(), /0 matching \/ 100 working/);
+  await waitStatus(page, /Batch complete · Batch: 100 of 100/);
   await page.locator('[name="min"]').fill('1'); await page.getByRole('button', { name: 'Apply filter', exact: true }).click(); await page.keyboard.press('Escape');
+  const removed = await page.locator('.matrix-remove').first().getAttribute('aria-label'); await page.locator('.matrix-remove').first().click();
   await page.locator('.matrix-search').fill('Root/score');
   await page.locator('.matrix-scroll').evaluate(el => { el.scrollLeft = 500; });
   await page.locator('#limit').fill('200'); await page.locator('#next').click(); await page.locator('.matrix-search').focus();
-  await matrixReady(page, 256); await waitStatus(page, /Search exhausted/);
+  await page.waitForFunction(() => document.querySelector('.matrix-counts')?.textContent?.includes('255 matching / 255 working · 256 retained'), undefined, { timeout: 30_000 });
+  await waitStatus(page, /Search exhausted within these bounds · Batch: 156 of 200 · 256 retained/);
+  assert.equal(await page.getByRole('button', { name: removed!, exact: true }).count(), 0);
   assert.equal(await page.locator('.matrix-search').inputValue(), 'Root/score');
   assert.equal(await page.evaluate(() => document.activeElement?.className), 'matrix-search');
   assert.equal(await page.locator('.matrix-scroll').evaluate(el => el.scrollLeft), 500);
   assert.match(await page.locator('.matrix-filters').innerText(), /1…∞/);
+  assert.match(await page.locator('.matrix-filters').innerText(), /Root: require/);
+  await page.locator('.matrix-undo').click(); await matrixReady(page, 256);
   await page.locator('.matrix-search').fill(''); await page.locator('.matrix-distinct').click();
   const score = page.locator('tr').filter({ has: page.getByRole('combobox', { name: 'Choice for Root/score', exact: true }) });
   assert.match((await score.getAttribute('class'))!, /matrix-uniform/);
@@ -155,4 +167,25 @@ test('matrix keeps native trace states inside one variant and limits state contr
   await page.getByRole('button', { name: 'Inspect trace 1', exact: true }).click();
   assert.match(await page.locator('#overlay-body').innerText(), /loop to state/); await page.keyboard.press('Escape');
   await anchors(page);
+});
+
+// [utest->req~configuration-batches~1]
+test('explicit Alloy Configure distinguishes static batches, one-state traces and bounded-infeasible models in the stable dock', async t => {
+  const { page } = await pageFor(t, { width: 1024, height: 720 });
+  await page.locator('[data-tool="configure"]').click();
+  await open(page, 'Feature ?\n'); await page.locator('#backend').selectOption('alloy');
+  assert.equal(await page.locator('#limit').inputValue(), '10');
+  const initial = await boxes(page); await page.locator('#run').click();
+  await waitStatus(page, /Search exhausted within these bounds · Batch: 2 of 10 · 2 retained/); await matrixReady(page, 2);
+  assert.equal(await page.locator('.matrix-state').isVisible(), false); assert.deepEqual(await boxes(page), initial);
+  const temporal = 'initial Anchor\nfinal Feature ?\n'; await open(page, temporal); await page.locator('#run').click();
+  await waitStatus(page, /Search exhausted within these bounds · Batch: 2 of 10 · 2 retained/); await matrixReady(page, 2);
+  assert.equal(await page.locator('.matrix-state select option').count(), 1); assert.equal(await page.locator('.trace-fork').isVisible(), false);
+  const infeasible = 'Machine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\n';
+  await open(page, infeasible); await page.locator('#run').click();
+  await waitStatus(page, /No feasible instance within these bounds · Batch: 0 of 10 · 0 retained/);
+  assert.equal(await source(page), infeasible); assert.match(await page.locator('.output-log').innerText(), /No instances found/);
+  assert.match(await page.locator('.output-log').innerText(), /near-miss example/);
+  assert.equal(await page.locator('.matrix-save').isDisabled(), true);
+  assert.match(await page.locator('.matrix-counts').innerText(), /0 matching \/ 0 working · 0 retained/); await anchors(page); assert.deepEqual(await boxes(page), initial);
 });
