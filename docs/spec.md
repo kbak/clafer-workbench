@@ -641,3 +641,19 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [legacy batch controller](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/utils/worker.js), [legacy length-one backend](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Backends/backends.json), [native Alloy enumeration and near-miss explanations](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloyBackend.java).
+
+### Reuse captured feature choices as constraints
+`req~feature-constraints~1`
+
+Configure exposes the current matrix's Require/Exclude decisions as copyable top-level Clafer presence constraints. Require means some occurrence along the full containment projection across all parent instances; Exclude means none. Inheritance, repeated names and deeply nested projections retain their captured declaration identity. Use native source names with an explicit root qualifier, never stripped compiler UIDs or concrete instance IDs. Check each path segment against the captured declaration namespace; report ambiguous, unrepresentable or reference-traversing paths and disable copying/downloading the incomplete set rather than silently omitting a decision or choosing another feature.
+
+Export all feature decisions, including hidden/collapsed/off-page rows, regardless of matching variants, working removals, sorting or Distinct. Do not translate regex, numeric range or display filters. A presence choice on a valued feature remains a feature choice. Any removes its constraint. The view identifies the captured tool/source/revision and warns when the editor is newer; copy/download never edits source, executes a solver, changes bounds or targets another Draft/Reference. Keep text selectable when clipboard access fails. Users manually paste into the corresponding model at top level and Compile; temporal constraints apply in every state, not only a selected state. Source and Output remain visible and stable. Empty choices and rejected paths have explicit messages.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+Sources: [legacy feature constraints](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/modules/md_constraints.js), [native root and inherited name resolution](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/frontend/src/main/java/org/clafer/frontend/Resolver.java).

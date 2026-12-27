@@ -1,6 +1,7 @@
 import type { RunView } from "../workspace/workspace.ts";
 import { ResultDataset } from "../results/store.ts";
 import type { ResultNode, ResultVariant } from "../results/store.ts";
+import { featureConstraints } from "../results/constraints.ts";
 import { MatrixModel, MATRIX_COLUMNS, MATRIX_ROWS, valueText } from "../results/matrix.ts";
 import type { Choice, MatrixRow, RowFilter, SortDirection } from "../results/matrix.ts";
 
@@ -55,7 +56,7 @@ export class MatrixPanel {
 <button class="matrix-distinct" aria-pressed="false" title="Dim uniform rows across all matching variants">Distinct</button><button class="matrix-reset">Reset filters</button>
 <label class="matrix-qualities"><input type="checkbox" checked>Nested qualities</label>
 <label class="matrix-state" hidden>State <select aria-label="Matrix trace state"></select></label>
-<button class="matrix-undo" hidden>Undo removal</button><button class="matrix-save" title="Save every working variant, including filtered-out ones, as original native JSON records">Save working</button></div>
+<button class="matrix-constraints" hidden>Constraints…</button><button class="matrix-undo" hidden>Undo removal</button><button class="matrix-save" title="Save every working variant, including filtered-out ones, as original native JSON records">Save working</button></div>
 <div class="matrix-meta"><span class="matrix-counts" role="status"></span><div class="matrix-filters" aria-label="Active matrix filters"></div></div>
 <p class="matrix-warning" role="status" hidden></p>
 <div class="matrix-scroll" tabindex="0" aria-label="Feature and quality matrix"><table class="matrix-table"><thead></thead><tbody></tbody></table></div>
@@ -68,6 +69,8 @@ export class MatrixPanel {
     this.get<HTMLButtonElement>(".matrix-reset").onclick = () => { this.model.resetFilters(); this.render(); };
     this.get<HTMLInputElement>(".matrix-qualities input").onchange = event => { this.model.showQualities((event.target as HTMLInputElement).checked); this.render(); };
     this.get<HTMLSelectElement>(".matrix-state select").onchange = event => { this.model.selectState(Number((event.target as HTMLSelectElement).value)); this.render(); };
+    this.get<HTMLButtonElement>(".matrix-constraints").hidden = run.ticket.tool !== "configure";
+    this.get<HTMLButtonElement>(".matrix-constraints").onclick = () => this.inspectConstraints();
     this.get<HTMLButtonElement>(".matrix-undo").onclick = () => { this.model.undo(); this.render(); };
     this.get<HTMLButtonElement>(".matrix-save").onclick = () => {
       const name = this.#run.source.entry.split("/").at(-1)!.replace(/\.cfr$/u, "") + ".working.data";
@@ -188,6 +191,32 @@ export class MatrixPanel {
     this.get<HTMLButtonElement>(".matrix-next").disabled = (snapshot.page + 1) * MATRIX_COLUMNS >= snapshot.matching.length;
     viewport.scrollTop = top; viewport.scrollLeft = left;
     if (focused) (this.element.querySelector<HTMLElement>(`[data-matrix-focus="${CSS.escape(focused)}"]`) ?? viewport).focus({ preventScroll: true });
+  }
+  // [impl->req~feature-constraints~1]
+  private inspectConstraints(): void {
+    const run = this.#run, result = featureConstraints(this.model);
+    const overlay = this.#actions.overlay("Feature-choice constraints"), host = make("section");
+    host.className = "constraint-view"; overlay.append(host);
+    paragraph(host, "Source", `${run.source.entry} · ${run.ticket.tool} / ${run.ticket.slot} · revision ${run.ticket.revision}`);
+    if (!run.matchesCurrentSource) host.append(make("p", "The editor has newer changes. These choices belong to the captured model above; review their paths before pasting."));
+    const help = make("details"); help.append(make("summary", "How to apply these choices"), make("p", "Paste at the top level of the matching model, then Compile. Require means some occurrence across all parent instances; Exclude means none. Value/range and display filters are not included. Temporal constraints apply in every state.")); host.append(help);
+    if (result.issues.length) {
+      host.append(make("p", "The complete constraint set cannot be exported. Feature filtering remains available."));
+      const list = make("ul"); list.className = "constraint-issues";
+      for (const issue of result.issues) list.append(make("li", `${issue.projection} (declared at ${issue.declaration}): ${issue.message}`));
+      host.append(list);
+    } else if (!result.choices) host.append(make("p", "No feature choices yet. Choose Require or Exclude on a matrix row; value filters alone do not generate constraints."));
+    const text = make("textarea"); text.className = "feature-constraints"; text.readOnly = true;
+    text.setAttribute("aria-label", "Generated feature constraints"); text.value = result.text ?? ""; text.rows = 3; text.hidden = result.text === null;
+    host.append(text);
+    const message = make("p"); message.className = "constraint-status"; message.setAttribute("role", "status");
+    const copy = action("Copy constraints", () => { void (async () => {
+      try { await navigator.clipboard.writeText(result.text!); message.textContent = "Constraints copied."; }
+      catch { text.focus(); text.select(); message.textContent = "Clipboard access failed. The constraints are selected; copy them manually."; }
+    })(); });
+    const save = action("Save constraints", () => this.#actions.download(result.text!, run.source.entry.split("/").at(-1)!.replace(/\.cfr$/u, "") + ".constraints.cfr", "text/plain;charset=utf-8"));
+    copy.disabled = save.disabled = !result.text;
+    const buttons = make("div"); buttons.className = "constraint-actions"; buttons.append(copy, save); host.append(buttons, message);
   }
   private inspectRow(row: MatrixRow): void {
     const host = this.#actions.overlay(`Feature · ${row.names.join("/")}`); this.describeRow(host, row);
