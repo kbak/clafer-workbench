@@ -19,6 +19,28 @@ export interface SourceDocument {
   readonly importBase?: string;
 }
 
+export interface LoadedSource {
+  readonly title: string;
+  readonly entry: string;
+  readonly files: Readonly<Record<string, string>>;
+  readonly importBase?: string;
+}
+
+export interface CapturedSource {
+  /** Original bundle path or URL. */
+  readonly id: string;
+  /** Relative path used by the native compiler for this captured source. */
+  readonly path: string;
+  /** Original text evaluated by the native importer, with its final newline normalization. */
+  readonly text: string;
+}
+export interface SourceClosure {
+  readonly inputDigest: string;
+  readonly digest: string;
+  readonly entry: string;
+  readonly files: readonly CapturedSource[];
+}
+
 export interface RunIdentity {
   readonly runId: string;
   readonly documentId: string;
@@ -82,8 +104,18 @@ export interface CompileResult {
   readonly requested: Readonly<CompilerOptions>;
   readonly artifacts: readonly CompilerArtifact[];
   readonly diagnostics: readonly CompilerDiagnostic[];
+  readonly diagnosticArtifact?: CompilerArtifact;
   readonly preview?: string;
   readonly previewError?: string;
+}
+
+export interface CompileAllResult {
+  readonly identity: RunIdentity;
+  readonly requested: Readonly<CompilerOptions>;
+  readonly closure: SourceClosure | null;
+  readonly imports: ProcessResult;
+  readonly outputs: readonly CompileResult[];
+  readonly status: "complete" | "partial" | "failed" | "cancelled";
 }
 
 /** Raw JSON is authoritative: parsing into JS numbers would round large integers. */
@@ -100,6 +132,7 @@ export type SolveOutcome =
   | { readonly kind: "cancelled" | "timed-out" | "output-limit" | "tool-error" | "protocol-error" };
 
 export interface SolveResult {
+  readonly closure?: SourceClosure;
   readonly identity: RunIdentity;
   readonly requested: Readonly<SolverSettings>;
   readonly observedBackend: Exclude<Backend, "auto"> | null;

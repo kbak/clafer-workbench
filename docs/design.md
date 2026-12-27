@@ -105,8 +105,21 @@ Covers:
 ### Inspect native compiler representations and diagnostics
 `dsn~compiler-artifacts~1`
 
-`src/toolchain/commands.ts` supplies representation-specific flags and captures scope inference. `server/compiler.ts` reads native metadata before workspace cleanup, retains raw artifacts and renders DOT through Graphviz. `src/shell/compiler-view.ts` provides exact artifact downloads and isolated HTML/SVG previews. The shell selects the last successful result for the requested format, retaining older results through errors. Diagnostic links use the captured file bundle and revision; current-entry annotations are cleared on edits, and older sources are read-only.
+`src/toolchain/commands.ts` supplies representation-specific flags and captures scope inference. `server/compiler.ts` reads native metadata before workspace cleanup, retains raw artifacts and renders DOT through Graphviz. `src/shell/compiler-view.ts` provides exact artifact downloads and isolated HTML/SVG previews. The shell selects the last successful result for the requested format, retaining older results through errors. Diagnostic links use the captured file bundle and revision; current-file annotations are cleared on edits, and older sources are read-only.
 
 Covers:
 - `req~compiler-artifacts~1`
 - `req~compiler-diagnostics~1`
+
+### Compile and solve over captured native imports
+`dsn~compiler-workflow~1`
+
+`server/native/org/clafer/frontend/WorkbenchImports.java` is a small adapter over the pinned frontend APIs, built against its prepared JAR. It delegates import discovery, option tokenization and resolution to the native implementation. It captures original text and identities, and rewrites only import arguments in private staging copies so later native passes cannot refetch remote content. `server/imports.ts` binds that closure to the editable-source snapshot and verifies cached reuse. `server/toolchain.ts` runs the representation passes independently over that staging directory, retaining diagnostic HTML separately from successful artifacts and stopping remaining passes on interruption.
+
+The workspace captures the latest successful compilation closure only for a matching source revision. `server/import-cache.ts` retains bounded, tab-scoped closures; the HTTP client sends a source/capture reference instead of retransmitting all remote text on every Run. Missing references fail explicitly and require Compile. The server retains at most 64 captures and 128 MiB of capture data, evicting least recently used entries. This does not establish persistent solver sessions or portable saved analysis.
+
+`src/shell/source-bundle.ts` exports editable files and small entry/base metadata in a ZIP; folder loading restores that metadata. The editor owns one Ace session per document/file. File, bundle and URL actions preserve asynchronous Draft/Reference targeting. The compiler selector chooses captured views without submitting another job; failure labels distinguish diagnostic HTML, unavailable outputs and older valid artifacts.
+
+Covers:
+- `req~compiler-workflow~1`
+- `req~source-imports~1`

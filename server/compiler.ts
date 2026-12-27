@@ -1,4 +1,4 @@
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { CompilerArtifact, CompilerDiagnostic, CompilerFormat, ProcessResult, SourceDocument } from "../src/toolchain/contract.ts";
 import { runProcess } from "./process.ts";
@@ -49,11 +49,21 @@ export function compilerDiagnostics(source: SourceDocument, process: ProcessResu
   return diagnostics;
 }
 
+export async function clearCompilerMetadata(source: SourceDocument, root: string): Promise<void> {
+  const base = path.join(root, source.entry.slice(0, -4));
+  await Promise.all(sidecars.map(([extension]) => rm(`${base}.${extension}`, { force: true })));
+}
+
 // [impl->req~compiler-artifacts~1]
 export async function collectCompilation(source: SourceDocument, format: CompilerFormat, process: ProcessResult,
   root: string, signal?: AbortSignal) {
   const diagnostics = compilerDiagnostics(source, process, root);
-  if (process.end !== "exited" || process.code !== 0) return { artifact: null, artifacts: [], diagnostics };
+  if (process.end !== "exited" || process.code !== 0) {
+    const end = process.stdout.lastIndexOf("</html>");
+    const diagnosticArtifact = format === "html" && process.end === "exited" && process.stdout.startsWith("<!DOCTYPE html>") && end >= 0
+      ? { name: `${path.basename(source.entry, ".cfr")}.errors.html`, label: "HTML diagnostics", mediaType: "text/html", text: process.stdout.slice(0, end + 7) } : undefined;
+    return { artifact: null, artifacts: [], diagnostics, ...(diagnosticArtifact ? { diagnosticArtifact } : {}) };
+  }
   const base = path.join(root, source.entry.slice(0, -4));
   const name = path.basename(source.entry, ".cfr"), artifacts: CompilerArtifact[] = [];
   for (const [extension, label, mediaType] of sidecars) {

@@ -4,6 +4,7 @@ import { createServer, request } from "node:http";
 import path from "node:path";
 import { startService } from "../server/http.ts";
 import { ClaferToolchain, installationFromRoot } from "../server/toolchain.ts";
+import { ImportCache } from "../server/import-cache.ts";
 import { NativeClient } from "../src/client/native-client.ts";
 import type { AnalysisClient } from "../src/workspace/operations.ts";
 
@@ -24,7 +25,7 @@ test("reject foreign origins, malformed bodies and oversized requests before nat
     assert.equal(foreignHost, 403);
     assert.equal((await post("not JSON")).status, 400);
     assert.equal((await post(JSON.stringify({ requestId: crypto.randomUUID(), source: {} }))).status, 400);
-    assert.equal((await post("x".repeat(2 * 1024 * 1024 + 1))).status, 413);
+    assert.equal((await post("x".repeat(16 * 1024 * 1024 + 1))).status, 413);
     assert.equal((await post("{}", { "Content-Type": "text/plain" })).status, 415);
     assert.equal(invoked, false);
   } finally { await service.close(); }
@@ -114,4 +115,36 @@ test("cancellation before submission reaches native execution as a pre-aborted r
     assert.equal(result.process.end, "cancelled");
     assert.equal(result.artifact, null);
   } finally { await service.close(); }
+});
+
+// [utest->req~source-imports~1]
+// [utest->req~shell-transport~1]
+test("compiled import references survive HTTP solving only in their originating tab and source snapshot", async () => {
+  const root = process.env.CLAFER_TOOLCHAIN_ROOT; if (!root) throw new Error("Native toolchain required");
+  const service = await startService({ client: new ClaferToolchain(installationFromRoot(root)), assets: path.resolve("dist") });
+  try {
+    const client = new NativeClient(service.origin, crypto.randomUUID()), other = new NativeClient(service.origin, crypto.randomUUID());
+    const model = { documentId: "capture", revision: 2, entry: "model.cfr", files: {
+      "model.cfr": '//# OPTIONS --import=base.cfr\nDevice : Base\n', "base.cfr": "abstract Base\n  value -> integer = 3\n",
+    } };
+    const options = { signal: new AbortController().signal, onOutput: () => {} };
+    const compiled = await client.compileAll(model, options); assert.equal(compiled.status, "complete");
+    const captured = { ...options, imports: compiled.closure! }, settings = { tool: "ide" as const, backend: "choco" as const, limit: 2 };
+    const solved = await client.solve(model, settings, captured);
+    assert.equal(solved.closure!.digest, compiled.closure!.digest); assert.equal(solved.outcome.kind, "exhausted");
+    assert.match(solved.records[0]!.json, /"value"\s*:\s*3/);
+    await assert.rejects(other.solve(model, settings, captured), /no longer available in this session/);
+    await assert.rejects(client.solve({ ...model, files: { ...model.files, "base.cfr": "abstract Base\n  value -> integer = 4\n" } }, settings, captured), /different source contents/);
+  } finally { await service.close(); }
+});
+
+// [utest->req~source-imports~1]
+test("capture retention is bounded and eviction cannot resolve to a different tab or source", () => {
+  const make = (inputDigest: string, text = "A\n") => ({ inputDigest, digest: text, entry: "model.cfr", files: [{ id: "model.cfr", path: "model.cfr", text }] });
+  const cache = new ImportCache(2500, 2), a = make("first"), b = make("second"), c = make("third");
+  cache.put("tab", a); cache.put("tab", b); assert.equal(cache.get("other", a), undefined);
+  assert.equal(cache.get("tab", a), a); cache.put("tab", c);
+  assert.equal(cache.get("tab", b), undefined); assert.equal(cache.get("tab", a), a);
+  const oversized = make("large", "A".repeat(2500)); cache.put("tab", oversized);
+  assert.equal(cache.get("tab", oversized), undefined); assert.equal(cache.get("tab", c), c);
 });

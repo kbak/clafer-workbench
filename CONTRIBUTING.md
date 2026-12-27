@@ -6,7 +6,7 @@ Read the affected requirements in `docs/spec.md`, their design mapping and the r
 
 ## Native checks
 
-Use Node 24.12+ (24.x), a full Java 21 JDK and Maven. Set `CLAFER_TOOLCHAIN_ROOT` to an absolute directory outside this repository, then run `npm run toolchain:prepare`. This builds the exact source revision pinned in `src/toolchain/contract.ts`. An existing checkout must match the pin and be clean. Set `MAVEN_EXECUTABLE` if Maven is not on PATH. The runtime assumes its prepared jars remain unchanged for the adapter instance's lifetime.
+Use Node 24.12+ (24.x), a full Java 21 JDK and Maven. Set `JAVA_HOME` to that JDK when the default Java installation lacks compiler modules. Set `CLAFER_TOOLCHAIN_ROOT` to an absolute directory outside this repository, then run `npm run toolchain:prepare`. This builds the exact source revision pinned in `src/toolchain/contract.ts`. An existing checkout must match the pin and be clean. Set `MAVEN_EXECUTABLE` if Maven is not on PATH. The runtime assumes its prepared jars remain unchanged for the adapter instance's lifetime.
 
 Run `npm ci` and `npm test`. Tests include actual compiler and Choco/Alloy/Z3 invocations; a missing toolchain fails rather than skipping them. `npm run test:unit` supports focused adapter development. Run `npm run browser:install` once to prepare Chromium. The full suite builds the shell and exercises real browser workflows against the pinned native toolchain; it does not replay recorded solver fixtures. The HTTP boundary also checks request isolation, cancellation and explicit limits.
 
@@ -25,3 +25,5 @@ IntentBond runs the native suite in a clean source snapshot. Keep detailed resul
 The initial browser result view is exact native text with explicit pagination. Persistent REPL commands, typed instance/matrix views, assertion presentation and charts remain with their sequenced tickets. Browser checks prove the connected shell workflows, not full suite parity.
 
 Graph previews use the system Graphviz `dot` executable. Install Graphviz for the full local workflow and native/browser checks. If rendering fails, the workbench retains the compiler's DOT and reports the unavailable preview.
+
+The build compiles the small native import adapter against the pinned frontend JAR; it does not copy the frontend implementation. Import integration checks exercise the actual native loader and an owned loopback HTTP fixture through a test-only harness. Production URL loading retains the native public-address restrictions. A Compile captures imports once for all representation passes; the same source revision can reuse that capture for solving. Folder/URL changes, import failures, optional export failures, diagnostic HTML and per-file browser editing have explicit coverage.

@@ -1,6 +1,6 @@
 import { defaults, solverArguments } from "../toolchain/commands.ts";
 import { TOOLCHAIN } from "../toolchain/contract.ts";
-import type { CompilerFormat, CompilerOptions, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, Tool, CompileResult } from "../toolchain/contract.ts";
+import type { CompileAllResult, SourceClosure, CompilerFormat, CompilerOptions, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, Tool, CompileResult } from "../toolchain/contract.ts";
 
 export type Slot = "draft" | "reference";
 export type Target = Readonly<{ tool: Tool; slot: Slot }>;
@@ -17,6 +17,7 @@ export interface EditorView {
   readonly scrollLeft: number;
 }
 export type OperationResult =
+  | { readonly kind: "compile-all"; readonly value: CompileAllResult }
   | { readonly kind: "compile"; readonly value: CompileResult }
   | { readonly kind: "solve"; readonly value: SolveResult };
 export type OperationKind = OperationResult["kind"];
@@ -27,6 +28,7 @@ export interface OperationTicket extends Target {
   readonly revision: number;
 }
 export interface Operation {
+  readonly imports?: SourceClosure;
   readonly ticket: OperationTicket;
   readonly kind: OperationKind;
   readonly source: SourceDocument;
@@ -65,6 +67,7 @@ export interface OpenProposal {
   readonly reasons: readonly ("existing-source" | "unsaved-source" | "results" | "active-work")[];
 }
 export interface SaveCapture extends Target {
+  readonly file?: string;
   readonly id: string;
   readonly sessionId: string;
   readonly source: SourceDocument;
@@ -115,7 +118,7 @@ function captureContent(content: SourceContent): SourceContent {
   }
   if (content.importBase) {
     const url = new URL(content.importBase);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new TypeError("Import base must use HTTP(S) without credentials");
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash) throw new TypeError("Import base must use HTTP(S) without credentials");
   }
   return Object.freeze({ ...content, files: Object.freeze({ ...content.files }) });
 }
@@ -191,6 +194,28 @@ export class Workspace {
     doc.revision++;
     doc.epoch++;
   }
+  // [impl->req~source-imports~1]
+  addFile(name: string, text = "", target: Target = this.active): void {
+    const doc = this.require(target), content = contentOf(doc);
+    if (Object.hasOwn(content.files, name)) throw new Error("A source file with that path already exists");
+    this.commitContent(doc, captureContent({ ...content, files: { ...content.files, [name]: text } }));
+  }
+  removeFile(name: string, target: Target = this.active): void {
+    const doc = this.require(target), content = contentOf(doc);
+    if (name === content.entry) throw new Error("Choose another entry file before removing this one");
+    if (!Object.hasOwn(content.files, name)) throw new Error("This file is not in the source bundle");
+    const files = { ...content.files }; delete files[name];
+    this.commitContent(doc, captureContent({ ...content, files }));
+  }
+  setSourceOptions(entry: string, importBase: string, target: Target = this.active): void {
+    const doc = this.require(target), { importBase: _old, ...content } = contentOf(doc);
+    const next = captureContent({ ...content, entry, ...(importBase.trim() ? { importBase: importBase.trim() } : {}) });
+    if (!sameContent(contentOf(doc), next)) this.commitContent(doc, next);
+  }
+  private commitContent(doc: DocumentState, next: SourceContent): void {
+    doc.history.splice(doc.position + 1); doc.history.push(next); doc.position++;
+    doc.revision++; doc.epoch++;
+  }
   undo(target: Target = this.active): boolean { return this.moveHistory(-1, target); }
   redo(target: Target = this.active): boolean { return this.moveHistory(1, target); }
   private moveHistory(delta: number, target: Target): boolean {
@@ -216,10 +241,11 @@ export class Workspace {
   }
 
   // [impl->req~workspace-state~1]
-  prepareSave(): SaveCapture {
+  prepareSave(file?: string): SaveCapture {
     const target = this.active, doc = this.require(target);
+    if (file !== undefined && !Object.hasOwn(contentOf(doc).files, file)) throw new Error("Unknown source file");
     const capture = Object.freeze({ ...target, id: crypto.randomUUID(), sessionId: this.sessionId,
-      source: sourceOf(doc), title: contentOf(doc).title });
+      source: sourceOf(doc), title: contentOf(doc).title, ...(file ? { file } : {}) });
     this.saves.set(capture.id, { capture, content: contentOf(doc) });
     return capture;
   }
@@ -229,7 +255,8 @@ export class Workspace {
     this.saves.delete(id);
     const doc = this.find(pending.capture);
     if (!saved || doc?.id !== pending.capture.source.documentId) return false;
-    doc.saved = pending.content;
+    doc.saved = pending.capture.file ? { ...(doc.saved ?? { ...pending.content, files: {} }),
+      files: { ...doc.saved?.files, [pending.capture.file]: pending.content.files[pending.capture.file]! } } : pending.content;
     doc.epoch++;
     return true;
   }
@@ -306,9 +333,10 @@ export class Workspace {
 
   // [impl->req~workspace-operations~1]
   begin(kind: OperationKind, format: CompilerFormat = "json"): Operation {
-    if (kind !== "compile" && kind !== "solve") throw new TypeError("Unsupported operation");
+    if (kind !== "compile" && kind !== "compile-all" && kind !== "solve") throw new TypeError("Unsupported operation");
     const target = this.active, doc = this.require(target);
-    const previous = doc.lanes[kind];
+    const lane = kind === "compile-all" ? "compile" : kind;
+    const previous = doc.lanes[lane];
     if (previous) {
       const run = doc.runs.get(previous)!;
       if (isActive(run)) this.supersede(run);
@@ -316,9 +344,12 @@ export class Workspace {
     const controller = new AbortController();
     const ticket = Object.freeze({ ...target, sessionId: this.sessionId, operationId: crypto.randomUUID(),
       documentId: doc.id, revision: doc.revision });
-    const operation = Object.freeze({ ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
+    const compiled = [...doc.runs.values()].findLast(run => run.result?.kind === "compile-all" &&
+      run.operation.source.revision === doc.revision && run.result.value.closure && run.result.value.outputs.some(output => output.format === "json" && output.artifact !== null));
+    const imports = kind === "solve" && compiled?.result?.kind === "compile-all" ? compiled.result.value.closure : null;
+    const operation = Object.freeze({ ...(imports ? { imports } : {}), ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
     doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null, result: null, error: null });
-    doc.lanes[kind] = ticket.operationId;
+    doc.lanes[lane] = ticket.operationId;
     doc.epoch++;
     return operation;
   }
@@ -333,7 +364,7 @@ export class Workspace {
     if (ticket.sessionId !== this.sessionId) return null;
     const doc = this.find(ticket), run = doc?.runs.get(ticket.operationId);
     if (!doc || doc.id !== ticket.documentId || !run || !isActive(run) ||
-      ticket.revision !== run.operation.ticket.revision || doc.lanes[run.operation.kind] !== ticket.operationId) return null;
+      ticket.revision !== run.operation.ticket.revision || doc.lanes[run.operation.kind === "compile-all" ? "compile" : run.operation.kind] !== ticket.operationId) return null;
     return { doc, run };
   }
   private identityMatches(run: RunState, identity: RunIdentity): boolean {
@@ -355,7 +386,14 @@ export class Workspace {
     if (!pending || result.kind !== pending.run.operation.kind || !this.identityMatches(pending.run, result.value.identity)) return false;
     if (result.kind === "compile" && (result.value.format !== pending.run.operation.format ||
       result.value.requested.scopeStrategy !== pending.run.operation.compiler.scopeStrategy)) return false;
+    if (result.kind === "compile-all" && (result.value.requested.scopeStrategy !== pending.run.operation.compiler.scopeStrategy ||
+      (result.value.closure && result.value.closure.inputDigest !== result.value.identity.sourceDigest) ||
+      result.value.outputs.some(output => !this.identityMatches(pending.run, output.identity) || output.identity.runId !== result.value.identity.runId ||
+        output.identity.sourceDigest !== result.value.identity.sourceDigest || output.requested.scopeStrategy !== pending.run.operation.compiler.scopeStrategy))) return false;
     if (result.kind === "solve") {
+      if (pending.run.operation.imports && (result.value.closure
+        ? result.value.closure.digest !== pending.run.operation.imports.digest
+        : result.value.records.length > 0 || (result.value.process.end === "exited" && result.value.process.code === 0))) return false;
       const a = pending.run.operation.settings, b = result.value.requested;
       if (Object.keys(a).length !== Object.keys(b).length || Object.entries(a).some(([key, value]) => b[key as keyof SolverSettings] !== value)) return false;
     }

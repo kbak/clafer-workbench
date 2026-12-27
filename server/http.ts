@@ -3,7 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { AnalysisClient } from "../src/workspace/operations.ts";
-import type { CompilerFormat, CompilerOptions, SolverSettings, SourceDocument } from "../src/toolchain/contract.ts";
+import { ImportCache } from "./import-cache.ts";
+import type { SourceClosure, CompilerFormat, CompilerOptions, SolverSettings, SourceDocument } from "../src/toolchain/contract.ts";
 
 interface Job { controller: AbortController; done: Promise<void> }
 export interface ServiceOptions { readonly client: AnalysisClient; readonly assets: string; readonly port?: number }
@@ -17,9 +18,9 @@ async function readRequest(req: IncomingMessage): Promise<Record<string, unknown
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size <= 2 * 1024 * 1024) chunks.push(chunk);
+    if (size <= 16 * 1024 * 1024) chunks.push(chunk);
   }
-  if (size > 2 * 1024 * 1024) throw new RequestError(413, "The source request exceeds the 2 MiB limit");
+  if (size > 16 * 1024 * 1024) throw new RequestError(413, "The encoded request exceeds the 16 MiB limit");
   try {
     const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
@@ -33,6 +34,7 @@ function sourceFrom(value: unknown): SourceDocument {
     !source.files || typeof source.files !== "object" || Array.isArray(source.files) ||
     Object.values(source.files).some(text => typeof text !== "string") ||
     (source.importBase !== undefined && typeof source.importBase !== "string")) throw new RequestError(400, "Invalid source snapshot");
+  if (Object.values(source.files).reduce((size, text) => size + Buffer.byteLength(text), 0) > 2 * 1024 * 1024) throw new RequestError(413, "The editable source bundle exceeds the 2 MiB limit");
   return source;
 }
 function identifier(value: unknown): string {
@@ -48,7 +50,7 @@ function sendError(res: ServerResponse, status: number, message: string): void {
 
 // [impl->req~shell-transport~1]
 export async function startService(options: ServiceOptions) {
-  const jobs = new Map<string, Job>();
+  const jobs = new Map<string, Job>(), captures = new ImportCache();
   const server = createServer((req, res) => { void handle(req, res).catch(error =>
     sendError(res, error instanceof RequestError ? error.status : 500, error instanceof Error ? error.message : "Request failed")); });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(options.port ?? 0, "127.0.0.1", resolve); });
@@ -73,7 +75,7 @@ export async function startService(options: ServiceOptions) {
       res.writeHead(200, { "Content-Type": `${asset[1]}; charset=utf-8`, "Cache-Control": "no-store" }); res.end(data); return;
     }
     if (req.method !== "POST") throw new RequestError(405, "Method not allowed");
-    if (!["/api/compile", "/api/solve", "/api/cancel"].includes(route)) throw new RequestError(404, "Not found");
+    if (!["/api/compile", "/api/compile-all", "/api/load-url", "/api/solve", "/api/cancel"].includes(route)) throw new RequestError(404, "Not found");
     const session = identifier(req.headers["x-workbench-session"]), body = await readRequest(req);
     const requestId = identifier(body.requestId), key = `${session}:${requestId}`;
     if (route === "/api/cancel") {
@@ -83,7 +85,8 @@ export async function startService(options: ServiceOptions) {
     }
     if (jobs.has(key)) throw new RequestError(409, "Operation is already active");
     if (jobs.size >= 4) throw new RequestError(429, "Four operations are already active; wait or cancel one");
-    const source = sourceFrom(body.source);
+    const source = route === "/api/load-url" ? undefined : sourceFrom(body.source);
+    if (route === "/api/load-url" && typeof body.url !== "string") throw new RequestError(400, "A model URL is required");
     const format = body.format ?? "json";
     if (route === "/api/compile" && !["json", "alloy", "html", "clafer", "core", "graph", "cvlgraph"].includes(String(format))) throw new RequestError(400, "Unsupported compiler format");
     const compiler = body.compiler as CompilerOptions | undefined;
@@ -91,6 +94,15 @@ export async function startService(options: ServiceOptions) {
     const settings = body.settings as SolverSettings | undefined;
     if (route === "/api/solve" && (!settings || typeof settings !== "object" || Array.isArray(settings))) throw new RequestError(400, "Solver settings are required");
     if (body.cancelRequested !== undefined && typeof body.cancelRequested !== "boolean") throw new RequestError(400, "Invalid cancellation state");
+    let imports: SourceClosure | undefined;
+    if (body.imports !== undefined) {
+      const ref = body.imports as Pick<SourceClosure, "inputDigest" | "digest"> | null;
+      if (route !== "/api/solve" || !ref || typeof ref !== "object" ||
+        typeof ref.inputDigest !== "string" || !/^[a-f0-9]{64}$/.test(ref.inputDigest) ||
+        typeof ref.digest !== "string" || !/^[a-f0-9]{64}$/.test(ref.digest)) throw new RequestError(400, "Invalid import capture reference");
+      imports = captures.get(session, ref);
+      if (!imports) throw new RequestError(409, "The captured imports are no longer available in this session. Compile this model again before running.");
+    }
     const controller = new AbortController();
     if (body.cancelRequested) controller.abort();
     res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
@@ -102,11 +114,18 @@ export async function startService(options: ServiceOptions) {
     res.on("close", disconnect);
     emit({ type: "started", requestId });
     try {
-      const runOptions = { signal: controller.signal, onOutput: (event: unknown) => emit({ type: "output", event }) };
-      const value = route === "/api/compile"
-        ? await options.client.compile(source, format as CompilerFormat, { ...runOptions, ...(compiler ? { compiler } : {}) })
-        : await options.client.solve(source, settings!, runOptions);
-      emit({ type: "result", kind: route === "/api/compile" ? "compile" : "solve", value });
+      const runOptions = { ...(imports ? { imports } : {}), signal: controller.signal, onOutput: (event: unknown) => emit({ type: "output", event }) };
+      if (route === "/api/compile-all" && !options.client.compileAll) throw new RequestError(501, "Complete compilation is unavailable");
+      if (route === "/api/load-url" && !options.client.loadSourceUrl) throw new RequestError(501, "URL loading is unavailable");
+      const value = route === "/api/load-url"
+        ? await options.client.loadSourceUrl!(body.url as string, runOptions)
+        : route === "/api/compile-all"
+        ? await options.client.compileAll!(source!, { ...runOptions, ...(compiler ? { compiler } : {}) })
+        : route === "/api/compile"
+        ? await options.client.compile(source!, format as CompilerFormat, { ...runOptions, ...(compiler ? { compiler } : {}) })
+        : await options.client.solve(source!, settings!, runOptions);
+      if ("closure" in value && value.closure) captures.put(session, value.closure);
+      emit({ type: "result", kind: route.slice("/api/".length), value });
       res.end();
     } catch (error) { sendError(res, 400, error instanceof Error ? error.message : "Native operation failed"); }
     finally { jobs.delete(key); res.off("close", disconnect); resolveDone(); }
