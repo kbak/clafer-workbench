@@ -127,10 +127,64 @@ public final class WorkbenchDeclarations {
             return "{\"kind\":\"join\",\"left\":" + projection(j.left(), ids, depth + 1) + ",\"uid\":" + quote(n.name()) + "}";
         if (expression instanceof Ir.Dref r) return unary("reference", r.left(), ids, depth + 1);
         if (expression instanceof Ir.ParentOf r) return unary("parent", r.left(), ids, depth + 1);
-        if (expression instanceof Ir.Unary u && u.op() == Ir.UnaryOp.CARD) return unary("cardinality", u.arg(), ids, depth + 1);
-        if (expression instanceof Ir.Unary u && u.op() == Ir.UnaryOp.SUM) return unary("sum", u.arg(), ids, depth + 1);
-        if (expression instanceof Ir.Binary b && (b.op() == Ir.BinaryOp.UNION || b.op() == Ir.BinaryOp.ADD))
-            return "{\"kind\":" + quote(b.op() == Ir.BinaryOp.UNION ? "union" : "add") + ",\"arguments\":[" + String.join(",", b.operands().stream().map(e -> projection(e, ids, depth + 1)).toList()) + "]}";
+        if (expression instanceof Ir.IfThenElse i)
+            return "{\"kind\":\"conditional\",\"condition\":" + projection(i.condition(), ids, depth + 1)
+                + ",\"then\":" + projection(i.then(), ids, depth + 1)
+                + ",\"otherwise\":" + projection(i.otherwise(), ids, depth + 1) + "}";
+        if (expression instanceof Ir.QuantifiedSet q) {
+            String quant = switch (q.quantifier()) {
+                case SOME -> "some";
+                case NO -> "no";
+                case LONE -> "lone";
+                case ONE -> "one";
+                default -> null;
+            };
+            if (quant != null)
+                return "{\"kind\":\"quantify\",\"quantifier\":" + quote(quant) + ",\"argument\":" + projection(q.set(), ids, depth + 1) + "}";
+        }
+        if (expression instanceof Ir.Unary u) {
+            String kind = switch (u.op()) {
+                case CARD -> "cardinality";
+                case SUM -> "sum";
+                case PRODUCT -> "product";
+                case MINUS -> "negate";
+                case MIN -> "min";
+                case MAX -> "max";
+                case NOT -> "not";
+                default -> null;
+            };
+            if (kind != null) return unary(kind, u.arg(), ids, depth + 1);
+        }
+        if (expression instanceof Ir.Binary b) {
+            if (b.op() == Ir.BinaryOp.DECIMAL_MUL || b.op() == Ir.BinaryOp.DECIMAL_DIV)
+                return "{\"kind\":\"unavailable\",\"reason\":" + quote("Fixed-point decimal multiplication and division depend on solver decimal scale; exact value unavailable") + "}";
+            String kind = switch (b.op()) {
+                case UNION -> "union";
+                case DIFF -> "difference";
+                case INTER -> "intersection";
+                case ADD -> "add";
+                case SUB -> "subtract";
+                case MUL -> "multiply";
+                case DIV -> "divide";
+                case MOD -> "modulo";
+                case AND -> "and";
+                case OR -> "or";
+                case IMPLIES -> "implies";
+                case IFF -> "iff";
+                case XOR -> "xor";
+                case EQ -> "eq";
+                case NE -> "ne";
+                case IN -> "in";
+                case NOT_IN -> "not-in";
+                case LT -> "lt";
+                case LE -> "le";
+                case GT -> "gt";
+                case GE -> "ge";
+                default -> null;
+            };
+            if (kind != null)
+                return "{\"kind\":" + quote(kind) + ",\"arguments\":[" + String.join(",", b.operands().stream().map(e -> projection(e, ids, depth + 1)).toList()) + "]}";
+        }
         return "{\"kind\":\"unavailable\",\"reason\":" + quote("This expression needs an objective-value operator that is not yet available") + "}";
     }
     private static String unary(String kind, Ir.Exp expression, Set<String> ids, int depth) {

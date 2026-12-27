@@ -41,7 +41,7 @@ test('native five-objective parallel chart retains raw scales, direct/keyboard a
 // [utest->req~parallel-chart~1]
 test('incomplete native paths show gaps and every imported record remains reachable at compact width',async t=>{
   const{page}=await pageFor(t,{width:1024,height:720});await page.locator('[data-tool="optimize"]').click();
-  await open(page,'n -> int = 1\n<< max n >>\n<< min n * 1 >>\n<< max n + 1 >>\n');await page.locator('#run-optimization').uncheck();await page.locator('#run').click();await waitStatus(page,/Model loaded/);
+  await open(page,'n -> int = 1\n<< max n >>\n<< min (sum x : n where x >= 0 | x) >>\n<< max n + 1 >>\n');await page.locator('#run-optimization').uncheck();await page.locator('#run').click();await waitStatus(page,/Model loaded/);
   const record='{"elements":[{"ident":"n","uid":"n$1","reference":"int","cardMin":1,"cardMax":1,"value":1,"elements":[]}]}\n';const chooser=page.waitForEvent('filechooser');await page.locator('#add-instances').click();await(await chooser).setFiles({name:'many.data',mimeType:'text/plain',buffer:Buffer.from(record.repeat(1001))});await waitStatus(page,/1001 imported/);
   const before=await boxes(page);await page.locator('[data-view="parallel"]').click();await page.locator('.parallel-line').last().waitFor();assert.equal(await page.locator('.parallel-line').count(),1001);assert.match(await page.locator('.parallel-message').innerText(),/1001 matching paths have unavailable coordinates/);
   assert.equal((await page.locator('.parallel-line .parallel-stroke').first().getAttribute('d'))?.match(/M/g)?.length,2,'unsupported middle coordinate leaves separate path segments');

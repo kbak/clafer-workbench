@@ -36,8 +36,10 @@ export type ObjectiveProjection =
   | { readonly kind: "name"; readonly uid: string }
   | { readonly kind: "root" | "empty" }
   | { readonly kind: "join"; readonly left: ObjectiveProjection; readonly uid: string }
-  | { readonly kind: "reference" | "parent" | "cardinality" | "sum"; readonly argument: ObjectiveProjection }
-  | { readonly kind: "union" | "add"; readonly arguments: readonly ObjectiveProjection[] }
+  | { readonly kind: "reference" | "parent" | "cardinality" | "sum" | "product" | "negate" | "min" | "max" | "not"; readonly argument: ObjectiveProjection }
+  | { readonly kind: "quantify"; readonly quantifier: "some" | "no" | "lone" | "one"; readonly argument: ObjectiveProjection }
+  | { readonly kind: "conditional"; readonly condition: ObjectiveProjection; readonly then: ObjectiveProjection; readonly otherwise: ObjectiveProjection }
+  | { readonly kind: "union" | "difference" | "intersection" | "add" | "subtract" | "multiply" | "divide" | "modulo" | "and" | "or" | "implies" | "iff" | "xor" | "eq" | "ne" | "in" | "not-in" | "lt" | "le" | "gt" | "ge"; readonly arguments: readonly ObjectiveProjection[] }
   | { readonly kind: "unavailable"; readonly reason: string };
 export interface ObjectiveDeclaration {
   readonly projection?: ObjectiveProjection;
