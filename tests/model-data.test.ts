@@ -23,6 +23,8 @@ test('saved JSON preserves exact tokens and embedded braces; every malformed tai
   for (const suffix of ['garbage', '{"elements":[', '{"elements":[],"elements":[]}', '{"states":[],"loop":0}', '[{"elements":[]}]', '\u00a0', '{"elements":[}]']) assert.throws(() => savedData(first + '\n' + suffix));
   for (const empty of ['', ' \n\t', '=== Instance 1 Begin ===\n']) assert.throws(() => savedData(empty));
   assert.throws(() => savedData(' '.repeat(DATA_BYTES + 1)), /64 MiB/);
+  assert.doesNotThrow(() => savedData('{"elements":[],"d":' + '['.repeat(511) + ']'.repeat(511) + '}'));
+  assert.throws(() => savedData('{"elements":[],"d":' + '['.repeat(512) + ']'.repeat(512) + '}'), /nesting/);
 });
 // [utest->req~model-data~1]
 test('append is atomic, retains repeated concrete IDs and exact values, and never certifies imported instances against constraints', () => {
@@ -54,6 +56,10 @@ test('late data stays with captured Reference; replacement rejects it, while fai
   assert.equal(analysisRecords(w.document(draft.op.ticket)!.runs[0]!).length, 0);
   w.selectTool('optimize'); w.selectSource('draft');
   const failure = w.begin('load-model'); w.complete(failure.ticket, { kind: 'load-model', value: { ...loaded(failure), status: 'failed', message: 'model error' } });
+  assert.equal(w.document()!.activeAnalysisId, draft.op.ticket.operationId);
+  const cancelledCapture = w.begin('load-model'); assert.ok(cancelledCapture.imports, 'same revision carries prior capture');
+  w.cancel(cancelledCapture.ticket);
+  assert.equal(w.complete(cancelledCapture.ticket, { kind: 'load-model', value: { ...loaded(cancelledCapture), closure: null, declarations: null, status: 'cancelled', message: 'Import capture cancelled' } }), true);
   assert.equal(w.document()!.activeAnalysisId, draft.op.ticket.operationId);
   const cancelled = w.begin('load-model'); w.cancel(cancelled.ticket);
   assert.equal(w.complete(cancelled.ticket, { kind: 'load-model', value: loaded(cancelled) }), false);

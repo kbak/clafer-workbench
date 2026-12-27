@@ -568,6 +568,7 @@ button("add-instances").onclick = () => {
   const run = analysisRun(); if (!canAppendData(run)) return;
   dataTarget = run!.ticket; input("saved-data").click();
 };
+input("saved-data").addEventListener("cancel", () => { dataTarget = null; });
 input("saved-data").onchange = () => safe(async () => {
   const file = input("saved-data").files?.[0], target = dataTarget; input("saved-data").value = ""; dataTarget = null;
   if (!file || !target) return;

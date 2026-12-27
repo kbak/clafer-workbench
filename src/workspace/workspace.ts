@@ -538,7 +538,7 @@ export class Workspace {
         output.identity.sourceDigest !== result.value.identity.sourceDigest || output.requested.scopeStrategy !== pending.run.operation.compiler.scopeStrategy))) return false;
     if (result.kind === "load-model") {
       if ((result.value.closure && result.value.closure.inputDigest !== result.value.identity.sourceDigest) ||
-        (pending.run.operation.imports && result.value.closure?.digest !== pending.run.operation.imports.digest)) return false;
+        (pending.run.operation.imports && (result.value.closure ? result.value.closure.digest !== pending.run.operation.imports.digest : result.value.status === "loaded"))) return false;
       if (result.value.status === "loaded") {
         if (pending.run.controller.signal.aborted || !result.value.closure || result.value.declarations?.error !== null || result.value.declarations.temporal !== false || !result.value.declarations.objectives) return false;
         try { new ResultDataset({ identity: result.value.identity, closureDigest: result.value.closure.digest }, result.value.declarations); } catch { return false; }

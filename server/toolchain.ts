@@ -212,7 +212,7 @@ export class ClaferToolchain {
     const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
     return withWorkspace(captured.source, async (_entry, root) => {
       const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
-      const metadata = imports.closure ? await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, "choco") : null;
+      const metadata = imports.closure ? originalMetadata(await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, "choco"), imports.closure) : null;
       const message = metadata?.error ?? (metadata?.temporal === true ? "Optimization analysis supports static models only; use IDE for temporal exploration" : null)
         ?? (!imports.closure ? imports.process.error ?? (imports.process.stderr || `Import capture ${imports.process.end}`) : null);
       const status = options.signal?.aborted ? "cancelled" : !message && metadata?.temporal === false && metadata.objectives ? "loaded" : "failed";
