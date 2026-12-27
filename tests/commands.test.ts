@@ -1,0 +1,44 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { BACKENDS, compilerArguments, defaults, solverArguments } from "../src/toolchain/commands.ts";
+
+// [utest->req~native-commands~1]
+test("legacy workspace defaults and supported backend controls are explicit", () => {
+  assert.equal(defaults("ide", "choco").scope, 1);
+  assert.equal(defaults("configure", "choco").limit, 10);
+  assert.equal(defaults("optimize", "choco").scope, 25);
+  assert.equal(defaults("ide", "choco").maxInt, 127);
+  assert.equal(defaults("ide", "alloy").maxInt, 31);
+  assert.equal(defaults("ide", "z3").maxInt, undefined);
+  assert.equal(defaults("ide", "auto").maxInt, undefined);
+  assert.equal(BACKENDS.alloy.optimize, false);
+});
+
+// [utest->req~native-commands~1]
+test("commands preserve literal paths and delegate Auto to the native tool", () => {
+  const file = "/a path/model '$(touch injected)'.cfr";
+  const args = solverArguments(file, "/a path", defaults("ide", "auto"));
+  assert.equal(args[1], "auto");
+  assert.equal(args[3], file);
+  assert.ok(args.includes("--json"));
+  assert.ok(!args.includes("--maxint"));
+  assert.ok(!args.includes("--repl"));
+  assert.ok(compilerArguments(file, "/a path", "json").includes(file));
+});
+
+// [utest->req~native-commands~1]
+test("reject unsupported and malformed settings before invoking a solver", () => {
+  const base = defaults("ide", "choco");
+  for (const limit of [0, -1, 1.5, NaN, Infinity, 2147483648]) {
+    assert.throws(() => solverArguments("m.cfr", ".", { ...base, limit }));
+  }
+  assert.throws(() => solverArguments("m.cfr", ".", { ...base, traceLength: 2 }));
+  assert.throws(() => solverArguments("m.cfr", ".", { ...base, solverTimeoutMs: 1 }));
+  assert.throws(() => solverArguments("m.cfr", ".", { ...base, backend: "z3" }));
+  assert.throws(() => solverArguments("m.cfr", ".", { ...base, backend: "alloy", tool: "optimize" }));
+  assert.throws(() => solverArguments("m.cfr", ".", { ...base, scope: 0 }));
+  assert.throws(() => solverArguments("m.cfr", ".", { ...base, minInt: 10, maxInt: 2 }));
+  assert.throws(() => solverArguments("m.cfr", ".", { backend: "alloy", tool: "configure", limit: 10, traceLength: 2 }));
+  const args = solverArguments("m.cfr", ".", { backend: "alloy", tool: "configure", limit: 10 });
+  assert.equal(args[args.indexOf("--tl") + 1], "1");
+});

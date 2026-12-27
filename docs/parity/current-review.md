@@ -2,9 +2,13 @@
 
 This is the feature and workflow audit for the Clafer IDE, Configurator and multi-objective visualizer. It combines the existing behavior, acceptance checks, migration findings and semantic source citations. The [GitHub Project](https://github.com/users/kbak/projects/6) owns implementation sequencing; [issue #1](https://github.com/kbak/clafer-workbench/issues/1) owns the remaining parity decisions.
 
-Production implementation has not begun. Migration notes record the earlier design review, including prototype limitations; statements about recorded or simulated behavior are historical observations, not claims of working product code or connected 0.6.2 validation. The mock is no longer part of this repository. Update these notes with real implementation findings as the linked tickets are delivered.
+The native toolchain adapter is the first production slice; UI and persistent-session parity remain unfinished. Migration notes record the earlier design review, including prototype limitations; statements about recorded or simulated behavior are historical observations, not claims of working product code or connected 0.6.2 validation. The mock is no longer part of this repository. Update these notes with real implementation findings as the linked tickets are delivered.
 
 The main proposed workflow differences are docked rather than freely floating panels, matrix pagination beyond the old first-100 limit, and an explicit Draft/Reference target. Source and raw output remain visible. Temporal optimization, unbounded-time checks and new semantic diagram projections are outside the existing web-tool parity baseline.
+
+## Implementation evidence
+
+The native adapter now invokes the pinned compiler and Choco/Alloy/Z3 directly, with source/run identities, companion imports, raw output, process cancellation and finite-result classification. Real-tool tests cover static and temporal models, exact numeric values, bounded infeasibility and optimization. This advances S01/S08/S10/S14/S16/S18/S19, C01/C06, N02/N03/N06 and the integration prerequisites of F01/F03/F10/F11; it does not complete their UI or persistent-session workflows. Named scopes, reload, assertion presentation, cache handling and browser interactions remain with their existing tickets.
 
 ## Features
 

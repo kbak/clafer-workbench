@@ -1,0 +1,80 @@
+export const TOOLCHAIN = Object.freeze({
+  version: "0.6.2",
+  repository: "https://github.com/gsdlab/chocosolver.git",
+  revision: "78720d28247f5d48294c465e096c2105d9f31211",
+  languageRevision: "8aaddbf0c309c6e065305396df04885547d8f2c5",
+});
+
+export type Backend = "auto" | "choco" | "alloy" | "z3";
+export type Tool = "ide" | "configure" | "optimize";
+export type CompilerFormat = "json" | "alloy" | "html" | "clafer" | "graph" | "cvlgraph";
+
+export interface SourceDocument {
+  readonly documentId: string;
+  readonly revision: number;
+  readonly entry: string;
+  /** A snapshot of the entry and local companion files, keyed by relative path. */
+  readonly files: Readonly<Record<string, string>>;
+  /** Original public URL, used by the native importer for relative URL imports. */
+  readonly importBase?: string;
+}
+
+export interface RunIdentity {
+  readonly runId: string;
+  readonly documentId: string;
+  readonly revision: number;
+  /** Digest of the supplied file bundle and import base, not remote import contents. */
+  readonly sourceDigest: string;
+  readonly toolchainRevision: string;
+}
+
+export interface SolverSettings {
+  readonly backend: Backend;
+  readonly tool: Tool;
+  readonly scope?: number;
+  readonly maxInt?: number;
+  readonly minInt?: number;
+  readonly traceLength?: number;
+  readonly scopeStrategy?: "none" | "simple";
+  readonly limit: number;
+  readonly solverTimeoutMs?: number;
+  readonly encodingTimeoutMs?: number;
+}
+
+export interface RawOutput {
+  readonly sequence: number;
+  readonly stream: "stdout" | "stderr";
+  readonly text: string;
+}
+
+export type ProcessEnd = "exited" | "cancelled" | "timed-out" | "output-limit" | "spawn-error" | "consumer-error";
+export interface ProcessResult {
+  readonly end: ProcessEnd;
+  readonly code: number | null;
+  readonly signal: NodeJS.Signals | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly error?: string;
+}
+
+/** Raw JSON is authoritative: parsing into JS numbers would round large integers. */
+export interface SolutionRecord {
+  readonly kind: "instance" | "trace";
+  readonly json: string;
+}
+
+export type SolveOutcome =
+  | { readonly kind: "limited"; readonly count: number }
+  | { readonly kind: "exhausted"; readonly count: number }
+  | { readonly kind: "infeasible-within-bounds" }
+  | { readonly kind: "inconclusive"; readonly phase: "encoding" | "solving" | "unknown" }
+  | { readonly kind: "cancelled" | "timed-out" | "output-limit" | "tool-error" | "protocol-error" };
+
+export interface SolveResult {
+  readonly identity: RunIdentity;
+  readonly requested: Readonly<SolverSettings>;
+  readonly observedBackend: Exclude<Backend, "auto"> | null;
+  readonly records: readonly SolutionRecord[];
+  readonly outcome: SolveOutcome;
+  readonly process: ProcessResult;
+}

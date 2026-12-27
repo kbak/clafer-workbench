@@ -1,13 +1,19 @@
 # Development
 
-Use the [GitHub Project](https://github.com/users/kbak/projects/6) for sequencing and blocking dependencies. Keep acceptance criteria in issues; do not maintain a second implementation plan or exported planning JSON in this repository.
+The [GitHub Project](https://github.com/users/kbak/projects/6) owns sequencing and blocking dependencies. Keep acceptance criteria in issues and behavior in the specification; do not maintain duplicate implementation plans or planning exports.
 
-Read the affected requirements in `docs/spec.md`, their design mapping and the relevant rows in `docs/parity/current-review.md`. Update these when behavior or a semantic decision changes. Product requirements currently request design coverage because no production code exists. Each implemented slice must add meaningful `impl` and `utest` links beside actual code and assertions, and strengthen the relevant requirement's coverage obligations before claiming completion.
+Read the affected requirements in `docs/spec.md`, their design mapping and the relevant parity rows. Add `impl` and `utest` links beside actual behavior and meaningful assertions. The native adapter requirements demand design, implementation and tests; broader UI requirements remain explicitly unfinished.
+
+## Native checks
+
+Use Node 24.12+ (24.x), a full Java 21 JDK and Maven. Set `CLAFER_TOOLCHAIN_ROOT` to an absolute directory outside this repository, then run `npm run toolchain:prepare`. This builds the exact source revision pinned in `src/toolchain/contract.ts`. An existing checkout must match the pin and be clean. Set `MAVEN_EXECUTABLE` if Maven is not on PATH. The runtime assumes its prepared jars remain unchanged for the adapter instance's lifetime.
+
+Run `npm ci` and `npm test`. Tests include actual compiler and Choco/Alloy/Z3 invocations; a missing toolchain fails rather than skipping them. `npm run test:unit` supports focused adapter development. There is no browser mock in the suite.
 
 ## IntentBond
 
-Install `requirements-dev.txt` into a Python environment outside the checkout, then run `ib install-oft`. The pinned tool needs Python 3.11+ and Java 17+. Use the workflow guidance supplied by that package. The optional `ib install-skill` command links discovery guidance into an agent installation; reuse your existing installation. Keep tool code and skills outside this repository.
+Install `requirements-dev.txt` into a Python environment outside the checkout, then run `ib install-oft`. Use the matching packaged workflow. Reuse your existing agent-level discovery installation; keep tool code and skills external.
 
-The mock-specific scope and CI job have been removed with the prototype. There is currently no application test command or accepted checking scope. [Issue #3](https://github.com/kbak/clafer-workbench/issues/3), the first production slice, must introduce the real test runner, proposed `.intentbond/scope.json` and CI together. Review their initial adoption explicitly; do not substitute a no-op command or prototype tests for implementation validation.
+The first implementation PR proposes `.intentbond/scope.json` with the real native test command. Its CI compares against the accepted requirements baseline using that explicitly proposed policy; a passing run does not adopt the policy. Review adoption with the PR. After adoption, capture the target baseline before edits and run `ib check` against it, keeping `CLAFER_TOOLCHAIN_ROOT` set. The baseline owns checking scope; candidate policy changes cannot approve themselves.
 
-Once adopted, capture the target baseline before edits and run `ib check` against that baseline. The baseline owns the scope; candidate policy changes cannot approve themselves. Retain detailed results outside the repository and review semantic changes separately from automated results. Initial policy adoption and later preservation checks are different claims.
+IntentBond runs the native suite in a clean source snapshot. Keep detailed results outside the checkout and review semantic changes separately from automation. A pending semantic review is not approval.
