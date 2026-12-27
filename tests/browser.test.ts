@@ -645,7 +645,7 @@ test('matrix exposes exact Z3 values and optimization quality controls with inde
 // [utest->req~matrix-dock~1]
 test('matrix keeps native trace states inside one variant and limits state controls to temporal results', async t => {
   const { page } = await pageFor(t);
-  await open(page, '//# OPTIONS --trace-length=3\nMachine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\n');
+  await open(page, '//# OPTIONS --tl=3\nMachine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\n');
   await page.locator('#run').click(); await waitStatus(page, /Batch complete/); await page.locator('[data-view="matrix"]').click(); await matrixReady(page, 1);
   assert.equal(await page.locator('.matrix-state').isVisible(), true);
   const count = await page.locator('.matrix-state select option').count(); assert.ok(count > 1);
@@ -712,7 +712,7 @@ test('IDE native views preserve Diff choice, exact downloads, retained selection
 // [utest->req~ide-views~1]
 test('native temporal views and Draft/Reference preferences retain the captured source across edits and tools', async t => {
   const { page } = await pageFor(t, { width: 1440, height: 900 }, true);
-  await open(page, '//# OPTIONS --trace-length=3\nMachine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\n');
+  await open(page, '//# OPTIONS --tl=3\nMachine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\n');
   await page.locator('#run').click(); await waitStatus(page, /Batch complete/); await solutionReady(page, 1);
   assert.match(await page.locator('.solution-text').innerText(), /State 1/);
   await page.locator('#solution-diff').uncheck(); const full = await page.locator('.solution-text').textContent();
@@ -762,4 +762,70 @@ test('cancelled or mismatched rendering cannot replace a captured solution and p
   assert.match((await solutionDownload(page, 'dot')).text, /digraph/);
   await page.locator('[data-view="text"]').click(); assert.equal(await page.locator('.solution-text-download').isDisabled(), false);
   mode = 'normal'; await page.locator('#next').click(); await solutionReady(page, 2); await anchors(page);
+});
+
+// [utest->req~temporal-dock~1]
+// [utest->req~temporal-controls~1]
+test('temporal dock targets the active trace, preserves retained bounds and keeps source/output stationary', async t => {
+  const { page } = await pageFor(t, { width: 1440, height: 900 }, true);
+  const text = '//# OPTIONS --tl=3\nfinal Feature ?\nMachine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\nFlag ?\n';
+  await open(page, text); await page.locator('#backend').selectOption('alloy');
+  const before = await boxes(page);
+  await page.locator('#run').click(); await waitStatus(page, /Batch complete/); await solutionReady(page, 1);
+  assert.equal(await page.locator('.trace-length').inputValue(), '3'); assert.match(await page.locator('.trace-status').innerText(), /Active trace 1 · states 0–/);
+  assert.match(await page.locator('.solution-context').innerText(), /max trace length 3/); assert.deepEqual(await boxes(page), before);
+  await page.locator('.trace-state').fill('1'); await page.locator('.trace-fork').click(); await solutionReady(page, 2);
+  await page.locator('.solution-previous').click(); await solutionReady(page, 1);
+  assert.equal(await page.locator('.trace-fork').isDisabled(), true); assert.equal(await page.locator('.trace-config').isDisabled(), true);
+  assert.match(await page.locator('.trace-status').innerText(), /active trace 2/);
+  await page.locator('.trace-active').click(); await solutionReady(page, 2);
+  assert.equal(await page.locator('.solution-follow').isChecked(), false);
+  await page.locator('.trace-config').click(); await solutionReady(page, 3);
+  assert.equal(await page.locator('.solution-follow').isChecked(), true);
+  const retained = await page.locator('.solution-text').textContent();
+  await page.locator('.trace-length').fill('0'); assert.equal(await page.locator('.trace-set').isDisabled(), true);
+  await page.locator('.trace-length').fill('2'); await page.locator('.trace-set').click();
+  await page.waitForFunction(() => document.querySelector('.trace-status')?.textContent?.includes('current maximum 2'));
+  assert.equal(await page.locator('.trace-fork').isDisabled(), true); assert.equal(await page.locator('.trace-config').isDisabled(), true);
+  assert.match(await page.locator('.trace-status').innerText(), /Use Next/);
+  assert.match(await page.locator('.solution-context').innerText(), /max trace length 3/); assert.equal(await page.locator('.solution-text').textContent(), retained);
+  await page.locator('#next').click(); await solutionReady(page, 4);
+  assert.match(await page.locator('.solution-context').innerText(), /bounds 1 · max trace length 2/);
+  await page.locator('.solution-previous').click(); await solutionReady(page, 3);
+  assert.equal(await page.locator('.trace-config').isDisabled(), true); assert.match(await page.locator('.solution-context').innerText(), /max trace length 3/);
+  assert.deepEqual(await boxes(page), before); await anchors(page);
+  await open(page, '//# OPTIONS --tl=1\nfinal Reference\n[ G some Reference ]\n', 'Reference.cfr', true); await page.locator('#run').click(); await solutionReady(page, 1);
+  assert.equal(await page.locator('.solution-temporal').isVisible(), false);
+  await page.locator('[data-slot="draft"]').click(); await solutionReady(page, 3);
+  assert.equal(await page.locator('.trace-length').inputValue(), '2'); assert.equal(await page.locator('.trace-config').isDisabled(), true);
+  await page.locator('.trace-active').click(); await solutionReady(page, 4);
+  await edit(page, text + '// edited\n');
+  const revision = /revision ([0-9]+)/.exec(await page.locator('#source-state').innerText())![1];
+  await page.locator('#compile').click();
+  await page.waitForFunction(revision => (document.querySelector('#session-state')?.textContent ?? '').includes(`Loaded revision ${revision}`) && /Batch complete/.test(document.querySelector('#session-state')?.textContent ?? ''), revision, { timeout: 30_000 });
+  await solutionReady(page, 1); assert.equal(await page.locator('.trace-length').inputValue(), '2');
+  assert.match(await page.locator('.solution-context').innerText(), /max trace length 2/); assert.deepEqual(await boxes(page), before);
+  if (process.env.WORKBENCH_SCREENSHOTS) { await mkdir(process.env.WORKBENCH_SCREENSHOTS, { recursive: true }); await page.screenshot({ path: path.join(process.env.WORKBENCH_SCREENSHOTS, 'temporal-dock.png') }); }
+});
+
+// [utest->req~temporal-dock~1]
+test('startup trace bounds can recover an empty temporal search and no-alternative messages keep their meaning', async t => {
+  const { page } = await pageFor(t, { width: 1024, height: 720 }, true);
+  await open(page, '//# OPTIONS --tl=3\nMachine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\n');
+  await page.locator('#backend').selectOption('z3'); const before = await boxes(page);
+  await page.locator('#settings').click(); await page.locator('#startup-trace-length').fill('1'); await page.locator('#apply-settings').click();
+  await page.locator('#run').click(); await waitStatus(page, /No feasible instance within these bounds/);
+  assert.equal(await page.locator('.trace-length').inputValue(), '1'); assert.equal(await page.locator('.trace-fork').isVisible(), false);
+  await page.locator('.trace-length').fill('2'); await page.locator('.trace-set').click();
+  await page.waitForFunction(() => document.querySelector('.trace-status')?.textContent?.includes('current maximum 2'));
+  await page.locator('#next').click(); await solutionReady(page, 1); assert.match(await page.locator('.trace-status').innerText(), /states 0–1/);
+  assert.deepEqual(await boxes(page), before); await anchors(page);
+  await page.locator('#quit').click(); await waitStatus(page, /closed/i);
+  await open(page, '//# OPTIONS --tl=1\nA\n[ G some A ]\n'); await page.locator('#backend').selectOption('z3');
+  await page.locator('#settings').click(); await page.locator('#startup-trace-length').fill(''); await page.locator('#apply-settings').click();
+  await page.locator('#run').click(); await solutionReady(page, 1); await page.locator('.trace-fork').click();
+  await waitStatus(page, /No alternative trace for this fork/);
+  await page.locator('.trace-config').click(); await waitStatus(page, /No other configuration within these bounds/);
+  await page.locator('#next').click(); await waitStatus(page, /Search exhausted within these bounds/);
+  assert.equal(await page.locator('.solution-total').innerText(), '/ 1'); await anchors(page);
 });

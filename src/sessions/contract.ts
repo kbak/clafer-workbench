@@ -23,18 +23,33 @@ export interface Declaration {
 export interface DeclarationMetadata {
   /** Temporal classification from the native frontend, not source text matching. */
   readonly temporal?: boolean;
+  /** Native Alloy translated-model capability; null when translation is unavailable. */
+  readonly alloyTemporal?: boolean | null;
+  /** Native model option, before an explicit launch/runtime override. */
+  readonly traceLength?: number | null;
   /** The compiler objective metadata attribute UIDs, without presentation heuristics. */
   readonly qualityAttributes?: readonly string[];
   readonly declarations: readonly Declaration[];
   readonly error: string | null;
 }
 export interface EffectiveBounds {
+  /** Present only for temporal sessions; null means the acknowledged bound is unavailable. */
+  readonly traceLength?: number | null;
   readonly defaultScope: number;
   readonly named: Readonly<Record<string, number>>;
   /** Choco reports its upper bound; an unreported lower endpoint stays unknown. */
   readonly integers: { readonly max: number; readonly min: number | null; readonly bitwidth: number | null } | null;
 }
+export interface TraceTarget {
+  readonly ordinal: number;
+  readonly boundsRevision: number;
+  readonly states: number;
+  readonly loop: number;
+}
 export type SessionAction =
+  | { readonly kind: "fork"; readonly state: number; readonly ordinal: number; readonly boundsRevision: number }
+  | { readonly kind: "next-configuration"; readonly ordinal: number; readonly boundsRevision: number }
+  | { readonly kind: "trace-length"; readonly value: number }
   | { readonly kind: "next"; readonly count: number }
   | { readonly kind: "bounds" }
   | { readonly kind: "default-scope"; readonly value: number }
@@ -44,8 +59,11 @@ export type SessionAction =
   | { readonly kind: "max-int"; readonly value: number }
   | { readonly kind: "stop" | "quit" | "kill" };
 export type SessionSearchOutcome = "instances" | "exhausted" | "infeasible-within-bounds" | "inconclusive" |
-  "cancelled" | "timed-out" | "output-limit" | "tool-error" | "protocol-error" | "killed";
+  "no-fork-alternative" | "no-other-configuration" | "cancelled" | "timed-out" | "output-limit" | "tool-error" | "protocol-error" | "killed";
 export interface SessionGeneration {
+  /** Loaded backend capability; native static reduction can differ from source classification. */
+  readonly temporal?: boolean;
+  readonly currentTrace?: TraceTarget | null;
   readonly id: string;
   readonly documentId: string;
   readonly revision: number;

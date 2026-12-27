@@ -206,3 +206,9 @@ dialog p { line-height:1.7; }
 .analysis:has(.native-host) #result-origin { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .analysis:has(.native-host) .result-origin .spacer { display:none; }
 @media(max-width:760px) { .native-host { height:480px; min-height:300px; max-height:600px; } }
+
+.solution-temporal { flex-shrink:0; border-bottom:1px solid #d6e1e8; background:#f5f9fc; font-size:11px; }
+.solution-temporal-tools { display:flex; align-items:center; gap:5px; padding:4px 8px; overflow-x:auto; }
+.solution-temporal-tools input { width:62px; min-height:24px; }
+.solution-temporal-tools button { min-height:24px; padding:2px 6px; font-size:11px; white-space:nowrap; }
+.trace-status { padding:2px 9px 5px; min-height:22px; }

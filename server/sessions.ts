@@ -1,3 +1,4 @@
+import { initialTraceLength, changeTraceLength, temporalSolutions, traceShape } from "./temporal.ts";
 import { randomUUID, createHash } from "node:crypto";
 import type { NativeSession, NativeSessionExit, NativeSessionReply } from "./native-session.ts";
 import type { ClaferToolchain } from "./toolchain.ts";
@@ -7,7 +8,7 @@ import { inspectSessionBounds, prepareTransferredSession, transferSettings, tran
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import { replArguments } from "../src/toolchain/commands.ts";
 import type { SessionAction, SessionEvent, SessionEventPayload, SessionGeneration, SessionPoll, SessionRequestState, SessionReload, SessionSnapshot } from "../src/sessions/contract.ts";
-import { scopeCommand, sessionAction, sessionBackend, sessionSolutions } from "../src/sessions/protocol.ts";
+import { scopeCommand, sessionAction, sessionBackend } from "../src/sessions/protocol.ts";
 
 export interface SessionToolchain { openSession: ClaferToolchain["openSession"] }
 export class SessionError extends Error {
@@ -63,13 +64,14 @@ class ManagedSession {
   private reload: SessionReload | undefined;
   private startup: NativeSessionReply | null = null;
   private runtimeMaxInt: number | null = null;
+  private traceLength: number | null | undefined;
 
   constructor(owner: string, input: SessionStart, client: SessionToolchain, historyLimit: number, parent: ManagedSession | null = null) {
     this.owner = owner; this.id = input.sessionId; this.client = client; this.historyLimit = historyLimit;
     this.startInput = structuredClone(input); this.source = this.startInput.source; this.parent = parent;
     if (parent) this.reload = { fromSessionId: parent.id, status: "preparing", message: null };
     this.generation = { id: randomUUID(), documentId: this.source.documentId, revision: this.source.revision, entry: this.source.entry,
-      requested: this.startInput.settings, identity: null, backend: null, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
+      currentTrace: null, requested: this.startInput.settings, identity: null, backend: null, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
     this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null };
     this.requests.set(input.requestId, { fingerprint: fingerprint(input), state: this.request });
     if (parent) parent.reserve(this);
@@ -96,6 +98,8 @@ class ManagedSession {
       void this.native.closed.then(exit => { if (!this.task) this.close(exit); });
       const first = this.startup = await this.native.started;
       this.generation = { ...this.generation, backend: sessionBackend(first), declarations: this.native.declarations, z3Domain: this.native.z3Domain };
+      this.traceLength = this.generation.backend ? initialTraceLength(this.native, this.generation.backend, first) : undefined;
+      this.generation = { ...this.generation, temporal: this.traceLength !== undefined };
       if (seed) {
         const prepared = await prepareTransferredSession(seed, this.native);
         if (this.abort.signal.aborted || !this.parent!.canCommit(this)) throw new Error("The reload target is no longer available");
@@ -263,7 +267,7 @@ class ManagedSession {
     try {
       const backend = this.generation.backend;
       if (!backend) throw new Error("The native backend was not reported");
-      const bounds = await inspectSessionBounds(this.native!, backend);
+      const bounds = await inspectSessionBounds(this.native!, backend, this.traceLength);
       this.generation = { ...this.generation, bounds };
       this.emit({ kind: "bounds", generationId: this.generation.id, boundsRevision: this.generation.boundsRevision, requested, effective: bounds, message: null });
     } catch (error) {
@@ -271,13 +275,26 @@ class ManagedSession {
       throw error;
     }
   }
-  private solutions(reply: NativeSessionReply) {
-    const { records, outcome } = sessionSolutions(reply, this.generation.epochRecords);
+  // [impl->req~temporal-controls~1]
+  private solutions(reply: NativeSessionReply, action: SessionAction["kind"] = "next") {
+    const parsed = temporalSolutions(reply, this.generation.epochRecords, action);
+    const records = parsed.records; let outcome = parsed.outcome, target = this.generation.currentTrace;
+    for (const [index, record] of records.entries()) {
+      try {
+        const shape = traceShape(record);
+        target = shape ? { ...shape, ordinal: this.generation.records + index + 1, boundsRevision: this.generation.boundsRevision } : null;
+        if (shape && this.traceLength === undefined) {
+          this.traceLength = null;
+          this.generation = { ...this.generation, temporal: true };
+          if (this.generation.bounds) this.generation = { ...this.generation, bounds: { ...this.generation.bounds, traceLength: null } };
+        }
+      } catch { target = null; outcome = "protocol-error"; }
+    }
     if (!this.emit({ kind: "solutions", generationId: this.generation.id, identity: reply.identity,
       boundsRevision: this.generation.boundsRevision, bounds: this.generation.bounds, records, outcome })) {
       this.generation = { ...this.generation, outcome: "output-limit" }; return "output-limit";
     }
-    this.generation = { ...this.generation, outcome, records: this.generation.records + records.length,
+    this.generation = { ...this.generation, currentTrace: target ?? null, outcome, records: this.generation.records + records.length,
       epochRecords: this.generation.epochRecords + records.length };
     return outcome;
   }
@@ -294,10 +311,20 @@ class ManagedSession {
     }
     if (!this.active) throw new SessionError(409, "The solver session is closed");
     if (this.requests.size >= 4096) throw new SessionError(429, "Session command history is full; retain results and start another session");
-    if (action.kind === "stop" && !this.replacement && (!this.task || !["start", "next"].includes(this.request.action.kind))) throw new SessionError(409, "No batch is running");
+    if (action.kind === "stop" && !this.replacement && (!this.task || !["start", "next", "fork", "next-configuration"].includes(this.request.action.kind))) throw new SessionError(409, "No batch is running");
     if (!["stop", "quit", "kill"].includes(action.kind) && (this.task || this.replacement || !this.native?.ready)) throw new SessionError(409, "The solver is busy");
     let command: string | undefined;
-    if (!["next", "bounds", "stop", "quit", "kill"].includes(action.kind)) {
+    if (["fork", "next-configuration", "trace-length"].includes(action.kind)) {
+      if (this.startInput.settings.tool !== "ide" || this.traceLength === undefined || !["alloy", "z3"].includes(this.generation.backend ?? "")) throw new SessionError(409, "This action requires a loaded temporal IDE session");
+      if (action.kind === "trace-length") {
+        if (this.generation.backend === "z3" && action.value > 1000) throw new SessionError(400, "Z3 supports a maximum trace length of 1000");
+      } else if (action.kind === "fork" || action.kind === "next-configuration") {
+        const current = this.generation.currentTrace;
+        if (!current || action.ordinal !== current.ordinal || action.boundsRevision !== current.boundsRevision || current.boundsRevision !== this.generation.boundsRevision) throw new SessionError(409, "Select the active trace in the current bounds before this action");
+        if (action.kind === "fork" && action.state >= current.states) throw new SessionError(400, "Choose a zero-based state in the active trace");
+        command = action.kind === "fork" ? `fork ${action.state}` : "config";
+      }
+    } else if (!["next", "bounds", "stop", "quit", "kill"].includes(action.kind)) {
       if (!this.generation.backend || !this.generation.bounds) throw new SessionError(409, "Refresh effective bounds before changing settings");
       command = scopeCommand(action, this.generation.backend, this.generation.bounds);
     }
@@ -324,8 +351,15 @@ class ManagedSession {
     this.run(async () => {
       if (action.kind === "next") await this.enumerate(action.count);
       else if (action.kind === "bounds") await this.readBounds(null);
-      else {
-        this.generation = { ...this.generation, boundsRevision: this.generation.boundsRevision + 1, epochRecords: 0, outcome: null, bounds: null };
+      else if (action.kind === "fork" || action.kind === "next-configuration") this.solutions(await this.reply(command!), action.kind);
+      else if (action.kind === "trace-length") {
+        this.generation = { ...this.generation, currentTrace: null, boundsRevision: this.generation.boundsRevision + 1, epochRecords: 0, outcome: null, bounds: null };
+        this.traceLength = null;
+        await changeTraceLength(this.native!, this.generation.backend!, action.value);
+        this.traceLength = action.value;
+        await this.readBounds(action);
+      } else {
+        this.generation = { ...this.generation, currentTrace: null, boundsRevision: this.generation.boundsRevision + 1, epochRecords: 0, outcome: null, bounds: null };
         const result = await this.reply(command!);
         if (result.end !== "ready") throw new Error(`Scope change ${result.end}; see Output`);
         await this.readBounds(action);

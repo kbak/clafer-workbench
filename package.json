@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test:unit": "node --test tests/commands.test.ts tests/process.test.ts tests/repl-process.test.ts tests/protocol.test.ts tests/workspace.test.ts tests/session-protocol.test.ts tests/session-controller.test.ts tests/scope-transfer.test.ts tests/results.test.ts tests/matrix.test.ts",
-    "test:integration": "npm run build:native && node --test tests/toolchain.test.ts tests/workspace-native.test.ts tests/http.test.ts tests/compiler.test.ts tests/imports.test.ts tests/repl-native.test.ts tests/session-service.test.ts tests/session-transfer-native.test.ts tests/session-reload.test.ts tests/results-native.test.ts tests/solution-views-native.test.ts",
+    "test:integration": "npm run build:native && node --test tests/toolchain.test.ts tests/workspace-native.test.ts tests/http.test.ts tests/compiler.test.ts tests/imports.test.ts tests/repl-native.test.ts tests/session-service.test.ts tests/session-transfer-native.test.ts tests/session-reload.test.ts tests/results-native.test.ts tests/solution-views-native.test.ts tests/session-temporal.test.ts",
     "test": "npm run typecheck && npm run test:unit && npm run test:integration && npm run build && npm run test:browser",
     "toolchain:prepare": "node scripts/prepare-toolchain.ts",
     "build": "npm run build:native && node scripts/build.ts",
