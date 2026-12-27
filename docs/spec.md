@@ -579,3 +579,30 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+### Preserve native assertion selection and bounded outcomes
+`req~assertion-checks~1`
+
+Check all assertions, or the native numeric line selection, in a loaded IDE session. Blank/non-positive line means all. Capture assertion identities, source expressions and file/local/combined-model locations from the pinned frontend and the same import closure as solving. Preserve native selection: Choco/Alloy match file-local spans across the imported files; Z3 matches the starting line in the combined model. Do not silently turn a native line into a file-qualified selection. An unavailable catalogue is not an empty assertion set.
+
+Record each selected assertion's bounded no-counterexample, counterexample, undefined or unreported status, with matching complete instance/trace witnesses and the check's exact source, backend, bounds and bounds revision. Match native reports to captured metadata, including multiline expressions; source text or JSON string values cannot masquerade as another diagnostic. A complete check requires all selected outcomes, their required witnesses and the backend's completion evidence. Preserve completed outcomes and witnesses before interruption, while keeping incomplete, inconclusive, cancellation, timeout, output limit and protocol/tool errors explicit. A ready prompt alone does not prove that requested assertions were checked. Zero assertions is a separate result.
+
+No-counterexample is a bounded claim, never an unbounded proof. Distinguish established feasible, infeasible/vacuous and unknown model feasibility: same-bounds enumeration results or witnesses establish feasibility; a native base-model vacuity report or a same-bounds empty initial base-model search establishes infeasibility. An empty Alloy search with raw escapes may reflect a restricted run command and cannot alone establish assertion vacuity. Enumeration exhaustion after valid solutions is not infeasibility. Unknown bounds or feasibility remain unknown. A bounds change cannot relabel earlier checks. Assertion witnesses do not advance the enumeration count or replace the native active Fork/configuration target. Preserve serialized requests, owner/source identity and replay; Quit waits for the current check, while Kill retains completed captured output. Optional k-induction is outside this bounded workflow.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Inspect assertion outcomes without losing the model
+`req~assertion-dock~1`
+
+Provide visible IDE Check all and native-line controls plus an Assertions view. Explain the loaded backend's line selection and show the actual captured source locations. Keep Check bound to its loaded Draft/Reference session even when the editor has newer edits or another document becomes active. Retain successive checks with their bounds and per-assertion outcomes; keep large lists usable through paging. Source links navigate only the matching current revision, otherwise show read-only captured source. Selecting a witness opens its matching native Text/Graph view with the complete trace and loop, without executing another search or changing the native action target. Keep source and Output visible, geometry stable, and preferences independent across documents/tools. Missing metadata, partial checks and unknown feasibility must not appear as a green successful check.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

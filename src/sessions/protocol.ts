@@ -16,11 +16,12 @@ function integer(name: string, value: unknown, min = 0, max = 2147483647): asser
 export function sessionAction(value: unknown): SessionAction {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("A session action is required");
   const action = value as Record<string, unknown>;
-  const keys: Record<string, string[]> = { fork: ["state", "ordinal", "boundsRevision"], "next-configuration": ["ordinal", "boundsRevision"], "trace-length": ["value"], next: ["count"], bounds: [], "default-scope": ["value"], "increment-global": ["delta"],
+  const keys: Record<string, string[]> = { check: ["line"], fork: ["state", "ordinal", "boundsRevision"], "next-configuration": ["ordinal", "boundsRevision"], "trace-length": ["value"], next: ["count"], bounds: [], "default-scope": ["value"], "increment-global": ["delta"],
     "named-scope": ["uid", "value"], "increment-scope": ["uid", "delta"], "max-int": ["value"], stop: [], quit: [], kill: [] };
   if (typeof action.kind !== "string" || !Object.hasOwn(keys, action.kind)) throw new Error("Unknown session action");
   const fields = keys[action.kind]!;
   if (Object.keys(action).length !== fields.length + 1 || fields.some(key => !Object.hasOwn(action, key))) throw new Error("Unexpected session action fields");
+  if (action.kind === "check" && action.line !== null) integer("Assertion line", action.line, -2147483648);
   if ("state" in action) integer("Fork state", action.state);
   if ("ordinal" in action) integer("Trace ordinal", action.ordinal, 1);
   if ("boundsRevision" in action) integer("Bounds revision", action.boundsRevision);
@@ -29,7 +30,7 @@ export function sessionAction(value: unknown): SessionAction {
   if ("value" in action) integer("Value", action.value);
   if ("delta" in action) integer("Increment", action.delta, -2147483648);
   if ("uid" in action && (typeof action.uid !== "string" || !action.uid || /[\s\0]/u.test(action.uid) || action.uid.length > 1024)) throw new Error("Choose one exact compiler UID");
-  return Object.freeze({ ...action }) as SessionAction;
+  return Object.freeze({ ...action, ...(action.kind === "check" && typeof action.line === "number" && action.line <= 0 ? { line: null } : {}) }) as SessionAction;
 }
 
 // [impl->req~session-controls~1]
@@ -102,7 +103,7 @@ export function sessionSolutions(reply: CommandReply, prior: number): { records:
   if (reply.end !== "ready") return { records, outcome: reply.end === "protocol-error" ? "protocol-error" : "tool-error" };
   if (malformed) return { records, outcome: "protocol-error" };
   if (records.length) return { records, outcome: "instances" };
-  if (/^No more (?:instances|traces) found[.!]|^No (?:instances|traces) found\.\r?$/m.test(text)) {
+  if (/^No more (?:instances|traces) found[.!]|^No (?:instances|traces) found\.\r?$|^The model is unsatisfiable; no near-miss could be constructed from this core:$/m.test(text)) {
     return { records, outcome: prior ? "exhausted" : "infeasible-within-bounds" };
   }
   return { records, outcome: "protocol-error" };

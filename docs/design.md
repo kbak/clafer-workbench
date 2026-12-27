@@ -56,7 +56,7 @@ Covers:
 ### Preserve instance and temporal analysis
 `dsn~ide~1`
 
-IDE panels consume captured records and native solution artifacts. `server/solution-view.ts` validates typed records and adapts them to the pinned native SolutionView library through a small binary bridge. `src/shell/solution-view.ts` owns per-run result selection and cached full/Diff text and graph views. Rendering has its own cancellable HTTP operation and does not touch solver state. Typed temporal actions in the session service validate the active retained trace and bounds revision before native commands; the solution panel binds its controls to that exact selection. Alloy temporal capability comes from the pinned native translation and session APIs, including static reductions of temporal source syntax. Trace bounds use captured native options and command acknowledgements, with restoration during reload.
+IDE panels consume captured records and native solution artifacts. `server/solution-view.ts` validates typed records and adapts them to the pinned native SolutionView library through a small binary bridge. `src/shell/solution-view.ts` owns per-run result selection and cached full/Diff text and graph views. Rendering has its own cancellable HTTP operation and does not touch solver state. Typed temporal actions in the session service validate the active retained trace and bounds revision before native commands; the solution panel binds its controls to that exact selection. Alloy temporal capability comes from the pinned native translation and session APIs, including static reductions of temporal source syntax. Trace bounds use captured native options and command acknowledgements, with restoration during reload. Assertion metadata comes from the captured native frontend. The session check adapter correlates native per-assertion diagnostics and witnesses with that catalogue; retained check events keep bounds and feasibility independent from enumeration. The Assertions panel selects matching retained witnesses through the same native solution views.
 
 Covers:
 - `req~ide~1`
@@ -64,6 +64,8 @@ Covers:
 - `req~ide-views~1`
 - `req~temporal-controls~1`
 - `req~temporal-dock~1`
+- `req~assertion-checks~1`
+- `req~assertion-dock~1`
 
 ### Preserve typed identities and exact data
 `dsn~data~1`

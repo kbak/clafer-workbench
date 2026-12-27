@@ -1,6 +1,6 @@
 import path from "node:path";
 import { readFile, stat } from "node:fs/promises";
-import type { Declaration, DeclarationMetadata } from "../src/sessions/contract.ts";
+import type { AssertionDeclaration, Declaration, DeclarationMetadata } from "../src/sessions/contract.ts";
 import type { ToolchainInstallation } from "./toolchain.ts";
 import type { Backend } from "../src/toolchain/contract.ts";
 import type { ProcessOptions } from "./process.ts";
@@ -31,6 +31,14 @@ export async function declarations(installation: ToolchainInstallation, entry: s
     if (temporal === "true" ? !Number.isSafeInteger(traceLength) || (traceLength as number) < 1 : traceLength !== null) throw new Error("Invalid native trace bound");
     const alloyTemporal: unknown = JSON.parse(await readFile(output + ".alloy-temporal", "utf8"));
     if (alloyTemporal !== null && typeof alloyTemporal !== "boolean") throw new Error("Invalid Alloy temporal metadata");
-    return { alloyTemporal: alloyTemporal as boolean | null, temporal: temporal === "true", traceLength: traceLength as number | null, declarations: schema.declarations, qualityAttributes: Object.freeze([...new Set(attributes as string[])]), error: null };
+    const alloyEscapes = await readFile(output + ".alloy-escapes", "utf8");
+    if (alloyEscapes !== "true" && alloyEscapes !== "false") throw new Error("Invalid native escape metadata");
+    const assertionFile = output + ".assertions";
+    if ((await stat(assertionFile)).size > 16 * 1024 * 1024) throw new Error("Assertion metadata exceeds its limit");
+    const assertions: unknown = JSON.parse(await readFile(assertionFile, "utf8"));
+    if (!Array.isArray(assertions) || assertions.some((a, index) => !a || a.index !== index ||
+      ["file", "expression", "nativeLabel"].some(key => typeof a[key] !== "string") ||
+      ["line", "column", "endLine", "modelLine"].some(key => !Number.isSafeInteger(a[key]) || a[key] < 1) || a.endLine < a.line)) throw new Error("Invalid native assertion metadata");
+    return { alloyEscapes: alloyEscapes === "true", assertions: Object.freeze(assertions.map(a => Object.freeze(a))) as readonly AssertionDeclaration[], alloyTemporal: alloyTemporal as boolean | null, temporal: temporal === "true", traceLength: traceLength as number | null, declarations: schema.declarations, qualityAttributes: Object.freeze([...new Set(attributes as string[])]), error: null };
   } catch (error) { return { declarations: [], error: error instanceof Error ? error.message : String(error) }; }
 }

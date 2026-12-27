@@ -20,7 +20,22 @@ export interface Declaration {
   /** Scope-only clients can omit shape; result interpretation requires it. */
   readonly shape?: DeclarationShape;
 }
+export interface AssertionDeclaration {
+  readonly index: number;
+  readonly file: string;
+  readonly line: number;
+  readonly column: number;
+  readonly endLine: number;
+  readonly modelLine: number;
+  readonly expression: string;
+  /** Exact native Choco/Alloy diagnostic label, including multiline syntax. */
+  readonly nativeLabel: string;
+}
 export interface DeclarationMetadata {
+  /** Undefined means unavailable; an empty catalogue means no native assertions. */
+  readonly assertions?: readonly AssertionDeclaration[];
+  /** Escaped Alloy commands may restrict enumeration independently of assertion feasibility. */
+  readonly alloyEscapes?: boolean;
   /** Temporal classification from the native frontend, not source text matching. */
   readonly temporal?: boolean;
   /** Native Alloy translated-model capability; null when translation is unavailable. */
@@ -47,6 +62,7 @@ export interface TraceTarget {
   readonly loop: number;
 }
 export type SessionAction =
+  | { readonly kind: "check"; readonly line: number | null }
   | { readonly kind: "fork"; readonly state: number; readonly ordinal: number; readonly boundsRevision: number }
   | { readonly kind: "next-configuration"; readonly ordinal: number; readonly boundsRevision: number }
   | { readonly kind: "trace-length"; readonly value: number }
@@ -60,6 +76,18 @@ export type SessionAction =
   | { readonly kind: "stop" | "quit" | "kill" };
 export type SessionSearchOutcome = "instances" | "exhausted" | "infeasible-within-bounds" | "inconclusive" |
   "no-fork-alternative" | "no-other-configuration" | "cancelled" | "timed-out" | "output-limit" | "tool-error" | "protocol-error" | "killed";
+export type AssertionStatus = "no-counterexample" | "counterexample" | "undefined" | "unreported";
+export interface AssertionCheck {
+  readonly requestId: string;
+  readonly line: number | null;
+  readonly selection: "file-local-spans" | "combined-model-start";
+  readonly boundsRevision: number;
+  readonly bounds: EffectiveBounds | null;
+  readonly outcome: "complete" | "no-assertions" | "inconclusive" | "cancelled" | "timed-out" | "output-limit" | "tool-error" | "protocol-error" | "killed";
+  readonly feasibility: "feasible" | "infeasible" | "unknown";
+  readonly message: string | null;
+  readonly results: readonly { readonly declaration: AssertionDeclaration; readonly status: AssertionStatus; readonly witnessOrdinal: number | null }[];
+}
 export interface SessionGeneration {
   /** Loaded backend capability; native static reduction can differ from source classification. */
   readonly temporal?: boolean;
@@ -115,6 +143,7 @@ export interface SessionSnapshot {
   readonly cursor: number;
 }
 export type SessionEventPayload =
+  | { readonly kind: "assertions"; readonly generationId: string; readonly identity: RunIdentity; readonly check: AssertionCheck; readonly records: readonly SolutionRecord[] }
   | { readonly kind: "reload"; readonly generationId: string; readonly reload: SessionReload }
   | { readonly kind: "generation"; readonly generation: SessionGeneration; readonly source: SourceDocument }
   | { readonly kind: "imports"; readonly generationId: string; readonly closure: SourceClosure }
@@ -136,11 +165,13 @@ export interface SessionPoll {
 
 export type SessionConnection = "connecting" | "connected" | "disconnected" | "lost";
 export interface SessionRecord {
+  readonly assertion?: { readonly requestId: string; readonly index: number };
   readonly record: SolutionRecord;
   readonly boundsRevision: number;
   readonly bounds: EffectiveBounds | null;
 }
 export interface SessionView {
+  readonly checks?: readonly AssertionCheck[];
   readonly closure: SourceClosure | null;
   readonly snapshot: SessionSnapshot | null;
   readonly connection: SessionConnection;

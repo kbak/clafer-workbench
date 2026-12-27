@@ -212,3 +212,17 @@ dialog p { line-height:1.7; }
 .solution-temporal-tools input { width:62px; min-height:24px; }
 .solution-temporal-tools button { min-height:24px; padding:2px 6px; font-size:11px; white-space:nowrap; }
 .trace-status { padding:2px 9px 5px; min-height:22px; }
+
+#check-line { width:62px; }
+.assertions-panel { display:flex; flex:1; flex-direction:column; min-height:0; overflow:hidden; }
+.assertions-tools { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:6px 9px; border-bottom:1px solid #e1e8ed; font-size:12px; }
+.assertions-tools select { max-width:280px; }
+.assertions-target,.assertions-summary { margin:0; padding:5px 9px; font-size:12px; border-bottom:1px solid #e1e8ed; }
+.assertions-target { color:#526b7b; }
+.assertions-scroll { overflow:auto; min-height:0; flex:1; }
+.assertions-table { width:100%; border-collapse:collapse; font-size:12px; table-layout:fixed; }
+.assertions-table th,.assertions-table td { text-align:left; vertical-align:top; border-bottom:1px solid #e1e8ed; padding:8px; overflow-wrap:anywhere; }
+.assertions-table th:first-child { width:52%; }
+.assertions-table thead th { position:sticky; top:0; background:#f4f7f9; }
+.assertions-table pre { margin:0 0 5px; white-space:pre-wrap; overflow-wrap:anywhere; font-weight:400; font-size:12px; }
+.assertions-table button { padding:3px 6px; margin:0 4px 3px 0; font-size:11px; max-width:100%; text-align:left; }

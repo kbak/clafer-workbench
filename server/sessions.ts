@@ -1,3 +1,5 @@
+import { ResultDataset } from "../src/results/store.ts";
+import { assertionCheck } from "./assertions.ts";
 import { initialTraceLength, changeTraceLength, temporalSolutions, traceShape } from "./temporal.ts";
 import { randomUUID, createHash } from "node:crypto";
 import type { NativeSession, NativeSessionExit, NativeSessionReply } from "./native-session.ts";
@@ -7,7 +9,7 @@ import type { SessionTransferSeed } from "./session-transfer.ts";
 import { inspectSessionBounds, prepareTransferredSession, transferSettings, transferOptions } from "./session-transfer.ts";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import { replArguments } from "../src/toolchain/commands.ts";
-import type { SessionAction, SessionEvent, SessionEventPayload, SessionGeneration, SessionPoll, SessionRequestState, SessionReload, SessionSnapshot } from "../src/sessions/contract.ts";
+import type { AssertionCheck, SessionAction, SessionEvent, SessionEventPayload, SessionGeneration, SessionPoll, SessionRequestState, SessionReload, SessionSnapshot } from "../src/sessions/contract.ts";
 import { scopeCommand, sessionAction, sessionBackend } from "../src/sessions/protocol.ts";
 
 export interface SessionToolchain { openSession: ClaferToolchain["openSession"] }
@@ -65,6 +67,7 @@ class ManagedSession {
   private startup: NativeSessionReply | null = null;
   private runtimeMaxInt: number | null = null;
   private traceLength: number | null | undefined;
+  private feasibility: AssertionCheck["feasibility"] = "unknown";
 
   constructor(owner: string, input: SessionStart, client: SessionToolchain, historyLimit: number, parent: ManagedSession | null = null) {
     this.owner = owner; this.id = input.sessionId; this.client = client; this.historyLimit = historyLimit;
@@ -290,6 +293,13 @@ class ManagedSession {
         }
       } catch { target = null; outcome = "protocol-error"; }
     }
+    if (records.length && outcome !== "protocol-error" && this.feasibility !== "feasible") {
+      try {
+        const association = { identity: reply.identity, closureDigest: this.native!.closure.digest };
+        new ResultDataset(association, this.native!.declarations).append(association, records);
+        this.feasibility = "feasible";
+      } catch { /* Raw records remain inspectable, but cannot establish assertion feasibility. */ }
+    } else if (!records.length && outcome === "infeasible-within-bounds" && (this.generation.backend !== "alloy" || this.generation.declarations?.alloyEscapes === false)) this.feasibility = "infeasible";
     if (!this.emit({ kind: "solutions", generationId: this.generation.id, identity: reply.identity,
       boundsRevision: this.generation.boundsRevision, bounds: this.generation.bounds, records, outcome })) {
       this.generation = { ...this.generation, outcome: "output-limit" }; return "output-limit";
@@ -297,6 +307,24 @@ class ManagedSession {
     this.generation = { ...this.generation, currentTrace: target ?? null, outcome, records: this.generation.records + records.length,
       epochRecords: this.generation.epochRecords + records.length };
     return outcome;
+  }
+  // [impl->req~assertion-checks~1]
+  private async checkAssertions(requestId: string, line: number | null): Promise<void> {
+    const reply = await this.reply(line === null ? "check" : `check ${line}`);
+    this.identity(reply.identity);
+    const association = { identity: reply.identity, closureDigest: this.native!.closure.digest };
+    let witnesses: ResultDataset | null = null;
+    const { check, records } = assertionCheck(reply, { requestId, line, backend: this.generation.backend!, temporal: this.generation.temporal === true,
+      catalogue: this.generation.declarations?.assertions, bounds: this.generation.bounds,
+      boundsRevision: this.generation.boundsRevision, priorRecords: this.generation.records, feasibility: this.feasibility,
+      validateWitness: record => {
+        witnesses ??= new ResultDataset(association, this.native!.declarations);
+        witnesses.append(association, [record]);
+      } });
+    if (!this.emit({ kind: "assertions", generationId: this.generation.id, identity: reply.identity, check, records })) return;
+    // Check witnesses affect native display history, not enumeration or Fork's target.
+    this.generation = { ...this.generation, records: this.generation.records + records.length };
+    this.feasibility = check.feasibility; this.notice = check.message;
   }
   private async enumerate(count: number): Promise<void> {
     for (let i = 0; i < count && !this.stopRequested && !this.quitRequested && this.native?.ready; i++) {
@@ -314,7 +342,9 @@ class ManagedSession {
     if (action.kind === "stop" && !this.replacement && (!this.task || !["start", "next", "fork", "next-configuration"].includes(this.request.action.kind))) throw new SessionError(409, "No batch is running");
     if (!["stop", "quit", "kill"].includes(action.kind) && (this.task || this.replacement || !this.native?.ready)) throw new SessionError(409, "The solver is busy");
     let command: string | undefined;
-    if (["fork", "next-configuration", "trace-length"].includes(action.kind)) {
+    if (action.kind === "check") {
+      if (this.startInput.settings.tool !== "ide" || !this.generation.backend) throw new SessionError(409, "Check requires a loaded IDE session");
+    } else if (["fork", "next-configuration", "trace-length"].includes(action.kind)) {
       if (this.startInput.settings.tool !== "ide" || this.traceLength === undefined || !["alloy", "z3"].includes(this.generation.backend ?? "")) throw new SessionError(409, "This action requires a loaded temporal IDE session");
       if (action.kind === "trace-length") {
         if (this.generation.backend === "z3" && action.value > 1000) throw new SessionError(400, "Z3 supports a maximum trace length of 1000");
@@ -349,16 +379,19 @@ class ManagedSession {
     this.stopRequested = false; this.quitRequested = false; this.notice = null;
     this.request = request; this.state = "busy"; this.emit({ kind: "request", request });
     this.run(async () => {
-      if (action.kind === "next") await this.enumerate(action.count);
+      if (action.kind === "check") await this.checkAssertions(requestId, action.line);
+      else if (action.kind === "next") await this.enumerate(action.count);
       else if (action.kind === "bounds") await this.readBounds(null);
       else if (action.kind === "fork" || action.kind === "next-configuration") this.solutions(await this.reply(command!), action.kind);
       else if (action.kind === "trace-length") {
+        this.feasibility = "unknown";
         this.generation = { ...this.generation, currentTrace: null, boundsRevision: this.generation.boundsRevision + 1, epochRecords: 0, outcome: null, bounds: null };
         this.traceLength = null;
         await changeTraceLength(this.native!, this.generation.backend!, action.value);
         this.traceLength = action.value;
         await this.readBounds(action);
       } else {
+        this.feasibility = "unknown";
         this.generation = { ...this.generation, currentTrace: null, boundsRevision: this.generation.boundsRevision + 1, epochRecords: 0, outcome: null, bounds: null };
         const result = await this.reply(command!);
         if (result.end !== "ready") throw new Error(`Scope change ${result.end}; see Output`);
