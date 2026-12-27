@@ -22,7 +22,7 @@ IntentBond runs the native suite in a clean source snapshot. Keep detailed resul
 
 `npm run build` bundles the editor and shell into `dist`; generated assets are ignored. `npm start` serves the build and native operations on loopback. Rebuild after frontend edits. Keep model/output text out of HTML interpolation; compiler HTML/SVG previews use sandboxed frames and a restrictive document policy, while raw artifacts remain downloadable. The Clafer editor mode retains the existing upstream syntax/folding rules and its attribution in `THIRD_PARTY_NOTICES.md`.
 
-The initial browser result view is exact native text with explicit pagination. Persistent REPL controls in the browser, typed instance/matrix views, assertion presentation and charts remain with their sequenced tickets. Browser checks prove the connected shell workflows, not full suite parity.
+The initial browser result view is exact native text with explicit pagination. Persistent REPL controls and searchable declaration paths are connected. Automatic source reload, typed instance/matrix views, assertion presentation and charts remain with their sequenced tickets. Browser checks prove the connected shell workflows, not full suite parity.
 
 Graph previews use the system Graphviz `dot` executable. Install Graphviz for the full local workflow and native/browser checks. If rendering fails, the workbench retains the compiler's DOT and reports the unavailable preview.
 

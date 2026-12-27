@@ -429,7 +429,7 @@ test("session replay is atomic, source-bound, ordered and independent of edited 
   const w = new Workspace(source("A ?\n")), operation = w.begin("session");
   const bounds = { defaultScope: 1, named: { A: 1 }, integers: null };
   const generation = { id: "generation", documentId: operation.source.documentId, revision: 0, entry: "model.cfr", requested: operation.settings,
-    identity: identity(operation), backend: "choco" as const, bounds, boundsRevision: 0, records: 1, epochRecords: 1, outcome: "instances" as const };
+    identity: identity(operation), backend: "choco" as const, declarations: null, bounds, boundsRevision: 0, records: 1, epochRecords: 1, outcome: "instances" as const };
   const snapshot = { sessionId: operation.ticket.operationId, state: "ready" as const, generation, exit: null, message: null, cursor: 3,
     request: { requestId: "start", action: { kind: "start" as const }, status: "finished" as const, message: null } };
   const poll = { snapshot, cursor: 3, more: false, events: [

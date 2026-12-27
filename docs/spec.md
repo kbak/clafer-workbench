@@ -398,7 +398,7 @@ Needs: dsn, impl, utest
 
 IDE Run and Configure Generate batch load a captured source and retain their solver for Next/Get instances. Show Stop, Quit and Kill separately, with unavailable actions disabled according to the owned session state. Keep Compile cancellation separate from solver controls. Editing or switching Draft/Reference or tool does not redirect a command or relabel existing results. Result records retain their bounds revision, and run details retain the captured source/imports. Closing a session retains output and results. Source replacement relinquishes the exact previous process.
 
-Display the resolved backend and effective scopes/integer settings separately from requested startup settings and pending changes. Expose default scope Set/Inc and named scope Set/Inc through a searchable flat, paginated native-UID list; long and deeply nested names must wrap without excessive indentation. The backend selector is locked while its session lives. Reconnect recovers retained events after a transport failure without creating a new solver or advancing twice. A restarted/expired service requires an explicit new Run. Source and raw output remain visible; append output without replacing a user's selection.
+Display the resolved backend and effective scopes/integer settings separately from requested startup settings and pending changes. Expose default scope Set/Inc and named scope Set/Inc through a searchable flat, paginated declaration-path and native-UID list; long and deeply nested names must wrap without excessive indentation. The backend selector is locked while its session lives. Reconnect recovers retained events after a transport failure without creating a new solver or advancing twice. A restarted/expired service requires an explicit new Run. Source and raw output remain visible; append output without replacing a user's selection.
 
 This increment does not complete automatic reload after successful Compile, temporal commands, structured configuration views or optimization fronts; those retain their existing acceptance obligations.
 
@@ -408,3 +408,31 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+### Identify loaded declarations without guessing their names
+`req~session-declarations~1`
+
+Obtain declaration UIDs and structured containment paths from the pinned native frontend over the session's captured imports. Keep each path as separate name segments; joining or splitting on a delimiter is not an identity function. Distinguish abstract and concrete declarations, repeated leaf names, relocated declarations and unknown native/internal scope entries. A scope action still targets the exact loaded UID. Search by path or UID without allocating horizontal indentation for deep nesting. Metadata failure must be explicit and must not prevent an otherwise supported native session from running.
+
+Covers:
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Prepare retained scopes for a new native session
+`req~session-scope-transfer~1`
+
+Prepare a replacement over its own captured source; never rewrite the old session's files. Match a scope only when both old and new native declaration metadata identify one declaration with the same structured containment path and abstract/concrete kind. UIDs, leaf names and joined display paths alone cannot establish a match. Preserve backend-specific behavior: Choco and Z3 carry matched explicit bounds; Alloy takes the larger of the retained and newly loaded bound and keeps native abstract/group adjustments. Unmatched new declarations retain native defaults/inference; removed, ambiguous or unavailable declarations are reported rather than silently retargeted. Do not copy unidentified internal entries across models.
+
+Keep the actual backend and default scope, including Auto’s Choco-range fallback semantics when it selected Z3. Retain explicit startup options and acknowledged runtime integer overrides; Choco's unreported lower endpoint is not reconstructed from an upper endpoint alone. Native commands and readback establish the replacement's effective bounds. A failed load, scope restoration, interruption or metadata inspection cannot establish successful preparation. Startup records produced before scope restoration are provisional; return the first record or bounded outcome obtained after restoration separately. Report native adjustments to retained requests. Preserve raw output and the old session's results and lifetime throughout this preparation.
+
+This internal preparation contract does not by itself implement Compile-triggered promotion, transport retry, cancellation or browser targeting. Those remain required by S15/F04 and #7.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+Sources: [Alloy reload and loadScopes](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloyBackend.java), [Choco scope-file precedence and runtime options](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Utils.java), [Z3 reload overrides](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Z3Cli.java).

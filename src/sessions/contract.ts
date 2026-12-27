@@ -1,6 +1,16 @@
 import type { Backend, RawOutput, RunIdentity, SolutionRecord, SolverSettings, SourceClosure, SourceDocument } from "../toolchain/contract.ts";
 
 export type ResolvedBackend = Exclude<Backend, "auto">;
+export interface Declaration {
+  readonly uid: string;
+  /** Native semantic containment, preserving individual name segments. */
+  readonly path: readonly string[];
+  readonly abstract: boolean;
+}
+export interface DeclarationMetadata {
+  readonly declarations: readonly Declaration[];
+  readonly error: string | null;
+}
 export interface EffectiveBounds {
   readonly defaultScope: number;
   readonly named: Readonly<Record<string, number>>;
@@ -26,6 +36,7 @@ export interface SessionGeneration {
   readonly requested: SolverSettings;
   readonly identity: RunIdentity | null;
   readonly backend: ResolvedBackend | null;
+  readonly declarations: DeclarationMetadata | null;
   readonly bounds: EffectiveBounds | null;
   readonly boundsRevision: number;
   readonly records: number;

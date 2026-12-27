@@ -152,7 +152,18 @@ Covers:
 ### Bind session controls to the captured document
 `dsn~session-dock~1`
 
-`src/client/solver-session.ts` owns each browser session's service epoch, pending request identities and replay cursor. `Workspace` accepts ordered events only for the captured document/revision/run and retains exact records with their effective bounds. Compact Dock exposes lifecycle actions and native bounds without changing source/output placement. The bounds overlay uses a flat searchable native-UID table, so nesting does not consume horizontal space. A lost transport preserves the run and reconnect retries only the original request identities; a new service epoch requires a new explicit Run.
+`src/client/solver-session.ts` owns each browser session's service epoch, pending request identities and replay cursor. `Workspace` accepts ordered events only for the captured document/revision/run and retains exact records with their effective bounds. Compact Dock exposes lifecycle actions and native bounds without changing source/output placement. The bounds overlay uses a flat searchable declaration-path/native-UID table, so nesting does not consume horizontal space. A lost transport preserves the run and reconnect retries only the original request identities; a new service epoch requires a new explicit Run.
 
 Covers:
 - `req~session-dock~1`
+
+### Keep native declaration identities and restore applicable scopes
+`dsn~session-scope-transfer~1`
+
+A small native frontend adapter exports each declaration's UID, containment path segments and kind from the same captured source used by the solver. Native metadata failures remain explicit; ordinary solver startup can still report its own supported outcome. The service includes immutable declaration metadata with the generation; the bounds overlay searches paths and UIDs and keeps its existing pagination.
+
+`src/sessions/scope-transfer.ts` matches unique structured path/kind keys, preserving unmatched and ambiguous cases as report entries. `server/session-transfer.ts` prepares fresh-session launch settings and applies the mapping through native scope-file/reload commands in the candidate's private workspace. It reads effective bounds back and obtains a new solution only after restoration, leaving provisional startup solutions out of the returned records. The small `WorkbenchZ3` bridge calls the pinned native Z3 entry point to retain either source-domain or Choco-range semantics after Auto fallback; it does not reselect a backend from the edited model. Alloy restoration includes newly inferred abstract bounds so loading a sidecar agrees with native reload merging rather than raising unlisted abstract bounds. The old session remains independently owned and usable. Atomic service/browser replacement is the next consumer of this internal contract, not implied by this adapter.
+
+Covers:
+- `req~session-declarations~1`
+- `req~session-scope-transfer~1`

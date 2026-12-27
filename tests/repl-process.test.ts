@@ -175,7 +175,7 @@ test("a cleanup failure preserves the actual exit, output and captured identity"
     "ready(0); lines().on('line', () => { output('stderr','last diagnostic'); frame({type:'returned'}); process.exit(7); });"], {
     identity: { runId: "run", documentId: "draft", revision: 1, sourceDigest: "source", toolchainRevision: "test-fixture" },
     source: { documentId: "draft", revision: 1, entry: "model.cfr", files: { "model.cfr": "A" } },
-    requested: { backend: "choco", tool: "ide", limit: 1 },
+    requested: { backend: "choco", tool: "ide", limit: 1 }, declarations: { declarations: [], error: null },
     closure: { inputDigest: "source", digest: "capture", entry: "model.cfr", files: [] },
   }, { cwd: tmpdir() }, async () => {
     assert.throws(() => process.kill(session.pid!, 0), { code: "ESRCH" });

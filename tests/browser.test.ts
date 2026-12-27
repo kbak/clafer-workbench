@@ -376,7 +376,7 @@ test("Compact Dock retains bounds and source identity across scope edits, discon
   await page.locator("#scope-search").fill("A");
   await page.getByRole("spinbutton", { name: "Requested scope for A", exact: true }).fill("0");
   await page.getByRole("button", { name: "Set scope for A", exact: true }).click();
-  await page.waitForFunction(() => [...document.querySelectorAll("#scope-rows tr")].some(r => r.querySelector("th")?.textContent === "A" && r.querySelector("td")?.textContent === "0"));
+  await page.waitForFunction(() => [...document.querySelectorAll("#scope-rows tr")].some(r => r.querySelector("th small")?.textContent === "A" && r.querySelector("td")?.textContent === "0"));
   await page.keyboard.press("Escape");
   await edit(page, "Changed ?\n");
   await page.locator("#next").click();
@@ -402,19 +402,31 @@ test("Compact Dock retains bounds and source identity across scope edits, discon
 });
 
 // [utest->req~session-dock~1]
+// [utest->req~session-declarations~1]
 test("scope editing stays bounded for hundreds of declarations and deep repeated names", async t => {
   const { page } = await pageFor(t);
   const model = Array.from({ length: 40 }, (_, branch) =>
     `Root${branch}\n` + Array.from({ length: 12 }, (_, depth) => `${"  ".repeat(depth + 1)}longDeclarationAtDepth${depth}\n`).join("")).join("");
   await open(page, model); await page.locator("#backend").selectOption("choco");
   await page.locator("#run").click(); await waitStatus(page, /Batch complete/);
+  await page.setViewportSize({ width: 1024, height: 720 });
   await page.locator("#bounds").click();
+  const panel = await page.locator("#overlay-body").boundingBox(), firstAction = await page.locator("#scope-rows button").first().boundingBox();
+  assert.ok(panel && firstAction && firstAction.y >= panel.y && firstAction.y + firstAction.height <= panel.y + panel.height, "scope editing must be visible without scrolling through introductory text");
   assert.equal(await page.locator("#scope-rows tr").count(), 50);
   assert.match(await page.locator("#scope-page").innerText(), /1–50 of 52[01]/);
   await page.locator("#scope-next").click(); assert.match(await page.locator("#scope-page").innerText(), /51–100/);
   await page.locator("#scope-search").fill("longDeclarationAtDepth11");
   assert.equal(await page.locator("#scope-rows tr").count(), 40);
   assert.equal(await page.locator("#scope-next").isDisabled(), true);
+  const fullPath = "Root12 :: " + Array.from({ length: 12 }, (_, i) => `longDeclarationAtDepth${i}`).join(" :: ");
+  await page.locator("#scope-search").fill(fullPath);
+  assert.equal(await page.locator("#scope-rows tr").count(), 1);
+  assert.ok((await page.locator("#scope-rows th").innerText()).includes(fullPath));
+  const nativeUid = await page.locator("#scope-rows th small").innerText();
+  await page.getByRole("spinbutton", { name: `Requested scope for ${nativeUid}`, exact: true }).fill("2");
+  await page.getByRole("button", { name: `Set scope for ${nativeUid}`, exact: true }).click();
+  await page.waitForFunction(() => document.querySelector("#scope-rows tr td")?.textContent === "2");
   assert.equal(await page.locator(".scope-table").evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
   await anchors(page); await page.keyboard.press("Escape");
   await page.locator("#quit").click(); await waitStatus(page, /Session closed/);

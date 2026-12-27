@@ -2,10 +2,11 @@ import { randomUUID, createHash } from "node:crypto";
 import type { NativeSession, NativeSessionExit, NativeSessionReply } from "./native-session.ts";
 import type { ClaferToolchain } from "./toolchain.ts";
 import type { RawOutput, RunIdentity, SolverSettings, SourceClosure, SourceDocument } from "../src/toolchain/contract.ts";
+import { inspectSessionBounds } from "./session-transfer.ts";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import { replArguments } from "../src/toolchain/commands.ts";
 import type { SessionAction, SessionEvent, SessionEventPayload, SessionGeneration, SessionPoll, SessionRequestState, SessionSnapshot } from "../src/sessions/contract.ts";
-import { effectiveBounds, scopeCommand, sessionAction, sessionBackend, sessionSolutions } from "../src/sessions/protocol.ts";
+import { scopeCommand, sessionAction, sessionBackend, sessionSolutions } from "../src/sessions/protocol.ts";
 
 export interface SessionToolchain { openSession: ClaferToolchain["openSession"] }
 export class SessionError extends Error {
@@ -58,7 +59,7 @@ class ManagedSession {
     this.owner = owner; this.id = input.sessionId; this.client = client; this.historyLimit = historyLimit;
     this.startInput = structuredClone(input); this.source = this.startInput.source;
     this.generation = { id: randomUUID(), documentId: this.source.documentId, revision: this.source.revision, entry: this.source.entry,
-      requested: this.startInput.settings, identity: null, backend: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
+      requested: this.startInput.settings, identity: null, backend: null, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
     this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null };
     this.requests.set(input.requestId, { fingerprint: fingerprint(input), state: this.request });
     this.emit({ kind: "generation", generation: this.generation, source: this.source });
@@ -78,7 +79,7 @@ class ManagedSession {
       this.emit({ kind: "imports", generationId: this.generation.id, closure: this.native.closure });
       void this.native.closed.then(exit => { if (!this.task) this.close(exit); });
       const first = await this.native.started;
-      this.generation = { ...this.generation, backend: sessionBackend(first) };
+      this.generation = { ...this.generation, backend: sessionBackend(first), declarations: this.native.declarations };
       if (first.end === "ready" && !this.stopRequested && !this.quitRequested) {
         try { await this.readBounds(null); } catch (error) { this.notice = message(error); }
       }
@@ -176,11 +177,7 @@ class ManagedSession {
     try {
       const backend = this.generation.backend;
       if (!backend) throw new Error("The native backend was not reported");
-      const scopes = await this.reply("scope");
-      if (scopes.end !== "ready") throw new Error(`Scope inspection ${scopes.end}`);
-      const extra = await this.reply(backend === "choco" ? "O" : backend === "alloy" ? "c" : "saveScopes");
-      if (extra.end !== "ready") throw new Error(`Bounds inspection ${extra.end}`);
-      const bounds = effectiveBounds(backend, scopes.stdout, extra.stdout, backend === "z3" ? await this.native!.savedScopes() : undefined);
+      const bounds = await inspectSessionBounds(this.native!, backend);
       this.generation = { ...this.generation, bounds };
       this.emit({ kind: "bounds", generationId: this.generation.id, boundsRevision: this.generation.boundsRevision, requested, effective: bounds, message: null });
     } catch (error) {

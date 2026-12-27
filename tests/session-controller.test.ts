@@ -31,7 +31,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
  if(line==='O') out(" 'm'axInt   127\n");
  ready();
 });`;
-    const session = new NativeSession(process.execPath, ["-e", script], { identity, source, requested: settings, closure }, {
+    const session = new NativeSession(process.execPath, ["-e", script], { identity, source, requested: settings, closure, declarations: { declarations: [], error: null } }, {
       cwd: tmpdir(), ...(options.signal ? { signal: options.signal } : {}), ...(options.maxOutputBytes ? { maxOutputBytes: options.maxOutputBytes } : {}),
       onOutput: event => {
         const command = /^command: (.*)\n$/.exec(event.text); if (command) commands.push(command[1]!);
