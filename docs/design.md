@@ -64,11 +64,14 @@ Covers:
 ### Preserve typed identities and exact data
 `dsn~data~1`
 
-Lossless record store plus exact numeric comparator; structured identities are not reconstructed by deleting suffixes. Planned module: src/results.
+`src/results` interprets native records against an immutable declaration graph captured by `WorkbenchDeclarations` from the same import closure as solving. Declaration UIDs, projected inheritance paths and concrete identities remain separate. Strict JSON parsing keeps number lexemes; exact comparisons use integer/rational arithmetic and explicit binary64 decoding. The dataset retains original records, ordered trace states and working membership. The shared matrix presentation remains in #8.
 
 Covers:
 - `req~data~1`
 - `req~native-results~1`
+- `req~result-schema~1`
+- `req~result-values~1`
+- `req~result-store~1`
 
 ### Preserve configuration exploration
 `dsn~configure~1`

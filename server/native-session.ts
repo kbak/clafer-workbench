@@ -3,6 +3,7 @@ import path from "node:path";
 import type { DeclarationMetadata, ResolvedBackend } from "../src/sessions/contract.ts";
 import type { RunIdentity, SolverSettings, SourceClosure, SourceDocument } from "../src/toolchain/contract.ts";
 import { ReplProcess } from "./repl-process.ts";
+import { ResultSchema } from "../src/results/schema.ts";
 import type { ReplEnd, ReplExit, ReplOptions, ReplReply } from "./repl-process.ts";
 
 export interface NativeSessionExit extends ReplExit { readonly cleanupError?: string }
@@ -31,7 +32,7 @@ export class NativeSession {
     this.z3Domain = captured.z3Domain ?? null;
     this.identity = captured.identity; this.source = captured.source; this.requested = captured.requested;
     this.closure = Object.freeze({ ...captured.closure, files: Object.freeze(captured.closure.files.map(file => Object.freeze({ ...file }))) });
-    this.declarations = Object.freeze({ error: captured.declarations.error, declarations: Object.freeze(captured.declarations.declarations.map(d => Object.freeze({ ...d, path: Object.freeze([...d.path]) }))) });
+    this.declarations = Object.freeze({ error: captured.declarations.error, declarations: new ResultSchema(captured.declarations.declarations).declarations });
     this.scopeFile = path.join(options.cwd, captured.closure.entry.replace(/\.cfr$/, ".cfr-scope"));
     this.process = new ReplProcess(command, args, options);
     this.closed = this.process.closed.then(async exit => {

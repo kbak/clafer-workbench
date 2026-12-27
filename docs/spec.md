@@ -454,3 +454,38 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+## Shared result foundation
+
+These requirements refine `req~data~1`. The matrix and its tool-specific controls remain acceptance work in #8; preserving a record alone does not establish UI parity.
+
+### Bind typed results to native declarations
+`req~result-schema~1`
+
+Capture semantic parents, supers, cardinalities, group cardinalities (including keyword versus explicit interval) and own reference types/targets from the pinned native frontend over the same import closure as solving. Keep the exact native JSON reference annotation separately: inherited and union references can omit it. Require complete metadata before interpreting records; failure leaves raw native output available. Bind each dataset to its run/source/toolchain identity and captured import digest. Validate declaration paths and inheritance without guessing from readable names. Inherited children project under each concrete container while retaining their original declaration UID/path. References resolve to compatible concrete identities within the same instance or trace state. This is structural interpretation, not a proof of model feasibility.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Preserve values and exact comparisons
+`req~result-values~1`
+
+Retain each complete original record and numeric token, including adjacent large integers, decimals, exact real fractions, strings, concrete references, binary64 doubles and bitvectors. Compare integers/decimals/reals as exact mathematical values; finite double comparisons use the represented binary64 value while inspection retains its emitted token. Preserve signed zero, NaN and infinities as typed values without claiming an order for NaN. Bitvectors retain width, hexadecimal and unsigned encodings without inventing signed arithmetic. Native algebraic root expressions stay exact and opaque, without inventing a numerical ordering. An omitted value on a reference-bearing declaration is explicitly unavailable, not a missing feature. Reject duplicate JSON fields, malformed/trailing data, invalid typed encodings and unknown declaration paths before publishing any part of an appended batch. An explicit JSON nesting limit of 512 reports a failure rather than truncating records.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Keep result membership and temporal identity
+`req~result-store~1`
+
+Append records with stable dataset-local IDs, preserving repeated concrete instances and the complete ordered states/loop of each trace. Concrete IDs are scoped to their instance/state; states are not separate variants. Reject foreign run/source/import associations atomically. Retain original records after working-set removal; Undo restores their original position and identity. Export explicitly chooses all retained or working records, preserving exact record text and order. Filtering or removal must not mutate declarations, source, bounds or raw records.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
