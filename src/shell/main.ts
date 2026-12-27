@@ -1,3 +1,4 @@
+import { SolutionPanel } from "./solution-view.ts";
 import { SolverSessionClient } from "../client/solver-session.ts";
 import type { SessionAction } from "../sessions/contract.ts";
 import "./style.css";
@@ -38,7 +39,7 @@ root.innerHTML = `
 <div id="run-state" class="run-state" role="status">Ready</div></div></section></div>
 <div id="source-resizer" class="resizer vertical" tabindex="0" role="separator" aria-label="Resize source and analysis" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="75" aria-valuenow="34"></div>
 <section class="analysis" aria-label="Analysis workspace"><div class="panelhead"><strong id="mode-title">Instance generation</strong><span class="spacer"></span><button id="problems">Problems</button><button id="run-details">Run details…</button><button id="widen-analysis">Widen</button></div>
-<div class="analysis-viewbar"><div class="analysis-toolbar"><div role="group" aria-label="Analysis view"><button data-view="matrix" aria-pressed="false">Matrix</button><button data-view="solutions" aria-pressed="true">Results</button><button data-view="compiler" aria-pressed="false">Compiler</button></div><span class="spacer"></span><label>Format <select id="format"><option value="json">JSON IR</option><option value="clafer">Rich Explicit Clafer</option><option value="core">Core Explicit Clafer</option><option value="alloy">Alloy</option><option value="html">HTML</option><option value="graph">Model graph</option><option value="cvlgraph">CVL graph</option></select></label></div>
+<div class="analysis-viewbar"><div class="analysis-toolbar"><div role="group" aria-label="Analysis view"><button data-view="text" aria-label="Solution text" title="Native solution text">Text</button><button data-view="graph" aria-label="Solution graph" title="Native solution graph">Graph</button><button data-view="matrix" aria-pressed="false">Matrix</button><button data-view="solutions" aria-pressed="true">Raw Results</button><button data-view="compiler" aria-pressed="false">Compiler</button></div><label id="solution-diff-label" title="Show the same retained solution in full or as native changes"><input id="solution-diff" type="checkbox" checked>Diff</label><span class="spacer"></span><label>Format <select id="format"><option value="json">JSON IR</option><option value="clafer">Rich Explicit Clafer</option><option value="core">Core Explicit Clafer</option><option value="alloy">Alloy</option><option value="html">HTML</option><option value="graph">Model graph</option><option value="cvlgraph">CVL graph</option></select></label></div>
 <div class="result-origin"><span id="result-origin">No run yet</span><span class="spacer"></span><button id="download-artifact" hidden>Download artifact</button></div></div>
 <div id="result-pages" class="result-pages" hidden><button id="previous-results">Previous</button><span id="result-page-label"></span><button id="next-results">Next</button></div>
 <div id="results" class="results" tabindex="0" aria-label="Analysis results"></div>
@@ -57,8 +58,12 @@ const input = (id: string) => element<HTMLInputElement>(id);
 const select = (id: string) => element<HTMLSelectElement>(id);
 const button = (id: string) => element<HTMLButtonElement>(id);
 const workspace = new Workspace({ title: "Device.cfr", entry: "Device.cfr", files: { "Device.cfr": "Device\n  wireless ?\n" } });
-let scheduled = false, analysisView = "solutions", lastResultsKey = "", focusedBeforeOverlay: HTMLElement | null = null;
+let scheduled = false, analysisView = "text", lastResultsKey = "", focusedBeforeOverlay: HTMLElement | null = null;
 const viewByDocument = new Map<string, string>();
+const solutionViewByDocument = new Map<string, string>();
+const diffByDocument = new Map<string, boolean>();
+const solutionPanels = new Map<string, SolutionPanel>();
+let activeSolutionPanel: SolutionPanel | null = null;
 const formatByDocument = new Map<string, string>();
 const pagesByRun = new Map<string, number>();
 const matrices = new Map<string, MatrixPanel>();
@@ -197,7 +202,7 @@ function render(): void {
   editor.editor.session.setAnnotations(latestCompile?.matchesCurrentSource ? diagnostics.filter(d => d.file === editor.file && d.line && d.column).map(d => ({
     row: d.line! - 1, column: d.column! - 1, text: d.message, type: d.severity,
   })) : []);
-  analysisView = viewByDocument.get(doc.source.documentId) ?? (target.tool === "ide" ? "solutions" : "matrix");
+  analysisView = viewByDocument.get(doc.source.documentId) ?? (target.tool === "ide" ? "text" : "matrix");
   select("format").value = formatByDocument.get(doc.source.documentId) ?? "json";
   root.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tool === target.tool)));
   root.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach(b => {
@@ -236,10 +241,11 @@ function render(): void {
   const documentIds = new Set((["ide", "configure", "optimize"] as const).flatMap(tool =>
     (["draft", "reference"] as const).flatMap(slot => { const item = workspace.document({ tool, slot }); return item ? [item.source.documentId] : []; })));
   output.retain(documentIds);
-  for (const state of [viewByDocument, formatByDocument, requestedBounds]) for (const id of state.keys()) if (!documentIds.has(id)) state.delete(id);
+  for (const state of [viewByDocument, solutionViewByDocument, diffByDocument, formatByDocument, requestedBounds]) for (const id of state.keys()) if (!documentIds.has(id)) state.delete(id);
   const retainedRuns = new Set((["ide", "configure", "optimize"] as const).flatMap(tool =>
     (["draft", "reference"] as const).flatMap(slot => workspace.document({ tool, slot })?.runs.map(run => run.ticket.operationId) ?? [])));
   for (const [id, session] of solverClients) if (!retainedRuns.has(id)) { void session.dispose(); solverClients.delete(id); }
+  for (const [id, panel] of solutionPanels) if (!retainedRuns.has(id)) { panel.deactivate(); solutionPanels.delete(id); }
   renderResults(doc.runs);
   updateBoundsOverlay?.();
 }
@@ -256,8 +262,14 @@ function diagnosticsFor(run: RunView | undefined): readonly CompilerDiagnostic[]
     const key = JSON.stringify(diagnostic); if (seen.has(key)) return false; seen.add(key); return true;
   });
 }
+// [impl->req~ide-views~1]
 function renderResults(runs: readonly RunView[]): void {
   const format = select("format").value;
+  const nativeView = analysisView === "text" || analysisView === "graph";
+  const docId = workspace.document()!.source.documentId;
+  input("solution-diff").checked = diffByDocument.get(docId) ?? true;
+  element("solution-diff-label").hidden = workspace.active.tool !== "ide" || !nativeView;
+  for (const view of ["text", "graph"]) root.querySelector<HTMLButtonElement>(`[data-view="${view}"]`)!.hidden = workspace.active.tool !== "ide";
   const latestCompile = runs.findLast(run => run.result?.kind === "compile-all" || (run.result?.kind === "compile" && run.result.value.format === format));
   const current = compilerOutput(latestCompile, format);
   const retained = runs.findLast(run => compilerOutput(run, format)?.artifact != null);
@@ -275,13 +287,24 @@ function renderResults(runs: readonly RunView[]): void {
   button("next-results").disabled = (page + 1) * 50 >= records.length;
   element("result-page-label").textContent = `${page * 50 + 1}–${Math.min((page + 1) * 50, records.length)} of ${records.length} results`;
   const key = `${workspace.document()!.source.documentId}:${analysisView}:${format}:${run?.ticket.operationId}:${latestCompile?.ticket.operationId}:${page}:${records.length}:${run?.session?.snapshot?.state}:${run?.session?.snapshot?.generation.boundsRevision}:${run?.session?.snapshot?.generation.outcome}:${run?.session?.connection}`;
-  if (analysisView !== "matrix" && key === lastResultsKey) return;
+  if (!nativeView && activeSolutionPanel) { activeSolutionPanel.deactivate(); activeSolutionPanel = null; }
+  if (!nativeView && analysisView !== "matrix" && key === lastResultsKey) return;
   lastResultsKey = key;
   const host = element("results");
   host.classList.toggle("matrix-host", analysisView === "matrix");
-  select("format").parentElement!.hidden = analysisView === "matrix";
+  host.classList.toggle("native-host", nativeView);
+  select("format").parentElement!.hidden = analysisView === "matrix" || nativeView;
   root.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === analysisView)));
   button("download-artifact").hidden = analysisView !== "compiler" || !compiled;
+  if (nativeView && run) {
+    let panel = solutionPanels.get(run.ticket.operationId);
+    if (!panel) { panel = new SolutionPanel(run, { client, download }); solutionPanels.set(run.ticket.operationId, panel); }
+    if (activeSolutionPanel !== panel) activeSolutionPanel?.deactivate();
+    activeSolutionPanel = panel;
+    if (host.firstElementChild !== panel.element) host.replaceChildren(panel.element);
+    panel.update(run, analysisView as "text" | "graph", diffByDocument.get(docId) ?? true); return;
+  }
+  if (!run && activeSolutionPanel) { activeSolutionPanel.deactivate(); activeSolutionPanel = null; }
   if (analysisView === "matrix" && run) {
     try {
       let panel = matrices.get(run.ticket.operationId);
@@ -398,8 +421,8 @@ async function run(kind: "compile" | "solve"): Promise<void> {
   if (!liveSession()) workspace.setSettings({ ...current, scope: input("scope").valueAsNumber, limit: input("limit").valueAsNumber,
     ...(["choco", "alloy"].includes(current.backend) ? { maxInt: input("maxint").valueAsNumber } : {}) });
   const operation = workspace.begin(kind === "compile" ? "compile-all" : workspace.active.tool === "optimize" ? "solve" : "session", select("format").value as CompilerFormat);
-  if (kind === "compile") analysisView = operation.reloadTarget ? viewByDocument.get(operation.source.documentId) ?? (operation.ticket.tool === "ide" ? "solutions" : "matrix") : "compiler";
-  else analysisView = operation.ticket.tool === "ide" ? "solutions" : "matrix";
+  if (kind === "compile") analysisView = operation.reloadTarget ? viewByDocument.get(operation.source.documentId) ?? (operation.ticket.tool === "ide" ? "text" : "matrix") : "compiler";
+  else analysisView = operation.ticket.tool === "ide" ? solutionViewByDocument.get(operation.source.documentId) ?? "text" : "matrix";
   viewByDocument.set(operation.source.documentId, analysisView);
   notify(""); lastResultsKey = ""; render();
   if (operation.kind === "session") {
@@ -425,7 +448,8 @@ button("set-scope").onclick = () => safe(() => solverAction({ kind: "default-sco
 input("scope-step").onchange = () => { const id = workspace.document()!.source.documentId; requestedBounds.set(id, { ...requestedBounds.get(id), step: input("scope-step").value }); };
 button("inc-scope").onclick = () => safe(() => solverAction({ kind: "increment-global", delta: input("scope-step").valueAsNumber }));
 button("set-maxint").onclick = () => safe(() => solverAction({ kind: "max-int", value: input("maxint").valueAsNumber }));
-root.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.onclick = () => { viewByDocument.set(workspace.document()!.source.documentId, b.dataset.view!); lastResultsKey = ""; render(); });
+root.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.onclick = () => { viewByDocument.set(workspace.document()!.source.documentId, b.dataset.view!); if (b.dataset.view !== "compiler") solutionViewByDocument.set(workspace.document()!.source.documentId, b.dataset.view!); lastResultsKey = ""; render(); });
+input("solution-diff").onchange = () => { diffByDocument.set(workspace.document()!.source.documentId, input("solution-diff").checked); render(); };
 select("format").onchange = () => {
   const id = workspace.document()!.source.documentId;
   formatByDocument.set(id, select("format").value); viewByDocument.set(id, "compiler"); render();
@@ -668,7 +692,7 @@ button("settings").onclick = () => {
 function welcomeEnabled(): boolean { try { return localStorage.getItem("clafer.welcome") !== "off"; } catch { return true; } }
 function showHelp(section?: "source" | "output"): void {
   const body = showOverlay("Working with Clafer");
-  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. Turning off Replace Draft loads a file into Reference. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Reload after editing</h3><p>Compile reloads the session captured when compilation starts. Current results remain visible while scopes and integer settings are restored. Cancel reload keeps the old session; Quit or Kill also stops its pending replacement. Editing or switching documents does not redirect a reload. Run details records transferred, new and omitted scopes. Reload output includes provisional startup results; only results produced after restoration become active.</p><h3>Bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Auto lets the native tool select a supported backend. Scope bounds object populations; an empty result is meaningful only within the effective bounds.</p><h3 id="help-output-section">Arrange the workspace</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. Reading or selecting Output pauses Follow.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
+  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. Turning off Replace Draft loads a file into Reference. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Reload after editing</h3><p>Compile reloads the session captured when compilation starts. Current results remain visible while scopes and integer settings are restored. Cancel reload keeps the old session; Quit or Kill also stops its pending replacement. Editing or switching documents does not redirect a reload. Run details records transferred, new and omitted scopes. Reload output includes provisional startup results; only results produced after restoration become active.</p><h3>Inspect IDE solutions</h3><p>Text and Graph show the same retained solution. Diff defaults on and uses native comparison: structure between static instances, identity between consecutive trace states. Select an older solution to pause Follow latest; enable it to resume following new results. Text, DOT and SVG downloads use the selected full/Diff view. Raw Results and Output preserve native JSON and messages. Rendering cancellation does not stop enumeration.</p><h3>Bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Auto lets the native tool select a supported backend. Scope bounds object populations; an empty result is meaningful only within the effective bounds.</p><h3 id="help-output-section">Arrange the workspace</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. Reading or selecting Output pauses Follow.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
   if (section) element(`help-${section}-section`).scrollIntoView({ block: "start" });
   input("welcome-preference").checked = welcomeEnabled();
   input("welcome-preference").onchange = () => { try { localStorage.setItem("clafer.welcome", input("welcome-preference").checked ? "on" : "off"); } catch { notify("The browser could not save this preference."); } };

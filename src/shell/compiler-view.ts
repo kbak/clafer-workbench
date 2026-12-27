@@ -2,6 +2,7 @@ import type { CompileResult, CompilerArtifact } from "../toolchain/contract.ts";
 
 /** Native renderings are document content. Isolate previews from the workbench. */
 // [impl->req~compiler-artifacts~1]
+// [impl->req~solution-render~1]
 export function previewDocument(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   doc.querySelectorAll("script,iframe,frame,object,embed,base,meta,link,form").forEach(node => node.remove());
