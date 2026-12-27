@@ -58,7 +58,7 @@ public final class WorkbenchDeclarations {
                     .append(",\"direction\":").append(quote(o.maximize() ? "max" : "min"))
                     .append(",\"source\":").append(quote(info.syntax()))
                     .append(",\"expression\":").append(quote(ExplicitPrinter.print(o.exp())))
-                    .append(",\"projection\":").append(projection(o.exp(), objectiveIds))
+                    .append(",\"projection\":").append(projection(o.exp(), objectiveIds, 0))
                     .append(",\"file\":").append(quote(location.path()))
                     .append(",\"line\":").append(location.line()).append('}');
             }
@@ -111,24 +111,30 @@ public final class WorkbenchDeclarations {
         } catch (Exception e) { System.err.println(e.getMessage()); System.exit(1); }
     }
     // [impl->req~objective-values~1]
-    private static String projection(Ir.Exp expression, Set<String> ids) {
+    private static String normalizeDecimal(String text) {
+        String normalized = text.startsWith("+") ? text.substring(1) : text;
+        normalized = normalized.replaceFirst("^(-?)0+(?=\\d)", "$1");
+        return normalized.replaceFirst("^(-?)\\.", "$10.");
+    }
+    private static String projection(Ir.Exp expression, Set<String> ids, int depth) {
+        if (depth >= 512) return "{\"kind\":\"unavailable\",\"reason\":" + quote("This objective expression exceeds the supported nesting depth") + "}";
         if (expression instanceof Ir.IntLit n) return "{\"kind\":\"constant\",\"type\":\"int\",\"text\":" + quote(Long.toString(n.value())) + "}";
-        if (expression instanceof Ir.DecimalLit n) return "{\"kind\":\"constant\",\"type\":\"decimal\",\"text\":" + quote(n.text()) + "}";
+        if (expression instanceof Ir.DecimalLit n) return "{\"kind\":\"constant\",\"type\":\"decimal\",\"text\":" + quote(normalizeDecimal(n.text())) + "}";
         if (expression instanceof Ir.NameExp n && ids.contains(n.name())) return "{\"kind\":\"name\",\"uid\":" + quote(n.name()) + "}";
         if (expression instanceof Ir.NameExp n && n.name().equals("root")) return "{\"kind\":\"root\"}";
         if (expression instanceof Ir.NoClafer) return "{\"kind\":\"empty\"}";
         if (expression instanceof Ir.Join j && j.right() instanceof Ir.NameExp n && ids.contains(n.name()))
-            return "{\"kind\":\"join\",\"left\":" + projection(j.left(), ids) + ",\"uid\":" + quote(n.name()) + "}";
-        if (expression instanceof Ir.Dref r) return unary("reference", r.left(), ids);
-        if (expression instanceof Ir.ParentOf r) return unary("parent", r.left(), ids);
-        if (expression instanceof Ir.Unary u && u.op() == Ir.UnaryOp.CARD) return unary("cardinality", u.arg(), ids);
-        if (expression instanceof Ir.Unary u && u.op() == Ir.UnaryOp.SUM) return unary("sum", u.arg(), ids);
+            return "{\"kind\":\"join\",\"left\":" + projection(j.left(), ids, depth + 1) + ",\"uid\":" + quote(n.name()) + "}";
+        if (expression instanceof Ir.Dref r) return unary("reference", r.left(), ids, depth + 1);
+        if (expression instanceof Ir.ParentOf r) return unary("parent", r.left(), ids, depth + 1);
+        if (expression instanceof Ir.Unary u && u.op() == Ir.UnaryOp.CARD) return unary("cardinality", u.arg(), ids, depth + 1);
+        if (expression instanceof Ir.Unary u && u.op() == Ir.UnaryOp.SUM) return unary("sum", u.arg(), ids, depth + 1);
         if (expression instanceof Ir.Binary b && (b.op() == Ir.BinaryOp.UNION || b.op() == Ir.BinaryOp.ADD))
-            return "{\"kind\":" + quote(b.op() == Ir.BinaryOp.UNION ? "union" : "add") + ",\"arguments\":[" + String.join(",", b.operands().stream().map(e -> projection(e, ids)).toList()) + "]}";
+            return "{\"kind\":" + quote(b.op() == Ir.BinaryOp.UNION ? "union" : "add") + ",\"arguments\":[" + String.join(",", b.operands().stream().map(e -> projection(e, ids, depth + 1)).toList()) + "]}";
         return "{\"kind\":\"unavailable\",\"reason\":" + quote("This expression needs an objective-value operator that is not yet available") + "}";
     }
-    private static String unary(String kind, Ir.Exp expression, Set<String> ids) {
-        return "{\"kind\":" + quote(kind) + ",\"argument\":" + projection(expression, ids) + "}";
+    private static String unary(String kind, Ir.Exp expression, Set<String> ids, int depth) {
+        return "{\"kind\":" + quote(kind) + ",\"argument\":" + projection(expression, ids, depth) + "}";
     }
     private static String quote(String value) { return value == null ? "null" : WikiRenderer.quote(value); }
     private static String group(Symbols.GroupCard value) {

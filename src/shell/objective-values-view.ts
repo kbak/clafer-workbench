@@ -20,7 +20,11 @@ export class ObjectiveValuesPanel {
     this.element.innerHTML = `<h3>Captured objective values</h3><p>Exact values from retained records, including filtered-out and removed variants. Inspect a value for its source and provenance; these calculations do not run a solver.</p><div class="objective-values-scroll" tabindex="0" aria-label="Exact objective values"><table class="matrix-table objective-values"><thead></thead><tbody></tbody></table></div><div class="objective-values-paging"><button class="objective-previous">Previous variants</button><label>Page <input class="objective-page" type="number" min="1" value="1" aria-label="Objective values page"></label><span class="objective-page-count"></span><button class="objective-next">Next variants</button></div>`;
     this.get<HTMLButtonElement>(".objective-previous").onclick = () => { this.#page--; this.render(); };
     this.get<HTMLButtonElement>(".objective-next").onclick = () => { this.#page++; this.render(); };
-    this.get<HTMLInputElement>(".objective-page").onchange = event => { const n = (event.target as HTMLInputElement).valueAsNumber; if (Number.isSafeInteger(n)) this.#page = n - 1; this.render(); };
+    this.get<HTMLInputElement>(".objective-page").onchange = event => {
+      const input = event.target as HTMLInputElement;
+      if (input.validity.valid && Number.isSafeInteger(input.valueAsNumber)) this.#page = input.valueAsNumber - 1;
+      this.#rendered = ""; this.render();
+    };
   }
   private get<T extends HTMLElement = HTMLElement>(selector: string): T { return this.element.querySelector<T>(selector)!; }
   update(run: RunView): void { this.#run = run; this.matrix.update(run); this.render(); }

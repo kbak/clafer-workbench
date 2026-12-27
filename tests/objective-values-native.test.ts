@@ -66,3 +66,21 @@ test('context-relative native goals remain explicit rather than guessing a globa
   const value = objectiveValue(dataset, dataset.records[0]!, goals[0]!);
   assert.equal(value.kind, 'unavailable'); if (value.kind === 'unavailable') assert.match(value.reason, /not yet available/);
 });
+
+// [utest->req~objective-values~1]
+test('leading-zero decimal literals extract cleanly and absent optional unsupported reference types stay unavailable', async () => {
+  const { dataset, goals } = await solve('b -> bv8 ?\n[ no b ]\n<< max 00.5 >>\n<< max sum b >>\n', 'z3');
+  assert.equal(goals.length, 2);
+  const literal = objectiveValue(dataset, dataset.records[0]!, goals[0]!);
+  assert.equal(literal.kind, 'number', literal.kind === 'unavailable' ? literal.reason : '');
+  if (literal.kind === 'number') assert.equal(compareExact(literal.exact, decimal('0.5')), 0);
+  assert.equal(objectiveValue(dataset, dataset.records[0]!, goals[1]!).kind, 'unavailable');
+
+  const loaded = await native.loadModel({ documentId: 'draft', revision: 1, entry: 'Model.cfr', files: { 'Model.cfr': 'd -> double ?\nr -> real = 1\n<< max (d + r) >>\n' } });
+  assert.equal(loaded.status, 'loaded', loaded.message ?? '');
+  const assoc = { identity: loaded.identity, closureDigest: loaded.closure!.digest };
+  const dblData = new ResultDataset(assoc, loaded.declarations!);
+  const rDecl = dblData.schema.declarations.find(d => d.path.at(-1) === 'r')!;
+  dblData.append(assoc, [{ kind: 'instance', json: JSON.stringify({ elements: [{ ident: 'r', uid: `${rDecl.uid}$0`, cardMin: 1, cardMax: 1, reference: 'real', value: { type: 'real', exact: '1' }, elements: [] }] }) }]);
+  assert.equal(objectiveValue(dblData, dblData.records[0]!, loaded.declarations!.objectives![0]!).kind, 'unavailable');
+});

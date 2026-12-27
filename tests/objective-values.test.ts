@@ -28,3 +28,20 @@ test('missing and opaque values stay unavailable while genuinely empty sets are 
   const expanded = objectiveValue(giant, giant.records[0]!, goal({ kind: 'add', arguments: [ref, { kind: 'constant', type: 'int', text: '1' }] })); assert.equal(expanded.kind, 'unavailable');
   assert.equal(objectiveValue(empty, huge.records[0]!, goal(ref)).kind, 'unavailable');
 });
+
+// [utest->req~objective-values~1]
+test('leading-zero decimal constants normalize cleanly and absent unsupported reference types stay unavailable rather than becoming zero', () => {
+  const data = dataset([]);
+  const parsed = objectiveProjection({ kind: 'constant', type: 'decimal', text: '00.5' }, data.schema);
+  assert.deepEqual(parsed, { kind: 'constant', type: 'decimal', text: '0.5' });
+  const lit = objectiveValue(data, data.records[0]!, goal(parsed));
+  assert.equal(lit.kind, 'number');
+  if (lit.kind === 'number') assert.equal(compareExact(lit.exact, decimal('0.5')), 0);
+  for (const type of ['bv8', 'double', 'string']) {
+    const emptyUnsupported = dataset([], type);
+    assert.equal(objectiveValue(emptyUnsupported, emptyUnsupported.records[0]!, goal(ref)).kind, 'unavailable', `${type} reference must not become 0 when absent`);
+    assert.equal(objectiveValue(emptyUnsupported, emptyUnsupported.records[0]!, goal({ kind: 'sum', argument: name })).kind, 'unavailable', `sum over absent ${type} must not become 0`);
+    const card = objectiveValue(emptyUnsupported, emptyUnsupported.records[0]!, goal({ kind: 'cardinality', argument: name }));
+    assert.equal(card.kind, 'number', `cardinality over ${type} remains supported`);
+  }
+});
