@@ -1,7 +1,11 @@
+import { ResultDataset } from "../results/store.ts";
+import { analysisDataset, analysisRecords } from "../results/analysis.ts";
+import type { ImportedBatch } from "../results/analysis.ts";
+import { DATA_BYTES, savedData } from "../results/saved-data.ts";
 import type { SessionConnection, SessionPoll, SessionView } from "../sessions/contract.ts";
 import { defaults, solverArguments } from "../toolchain/commands.ts";
 import { TOOLCHAIN } from "../toolchain/contract.ts";
-import type { CompileAllResult, SourceClosure, CompilerFormat, CompilerOptions, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, Tool, CompileResult } from "../toolchain/contract.ts";
+import type { LoadedModel, CompileAllResult, SourceClosure, CompilerFormat, CompilerOptions, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, Tool, CompileResult } from "../toolchain/contract.ts";
 
 export type Slot = "draft" | "reference";
 export type Target = Readonly<{ tool: Tool; slot: Slot }>;
@@ -18,6 +22,7 @@ export interface EditorView {
   readonly scrollLeft: number;
 }
 export type OperationResult =
+  | { readonly kind: "load-model"; readonly value: LoadedModel }
   | { readonly kind: "compile-all"; readonly value: CompileAllResult }
   | { readonly kind: "compile"; readonly value: CompileResult }
   | { readonly kind: "solve"; readonly value: SolveResult };
@@ -41,6 +46,7 @@ export interface Operation {
   readonly signal: AbortSignal;
 }
 export interface RunView {
+  readonly imported?: readonly ImportedBatch[];
   readonly reloadFrom?: string;
   readonly imports?: SourceClosure;
   readonly ticket: OperationTicket;
@@ -56,6 +62,7 @@ export interface RunView {
   readonly error: string | null;
 }
 export interface DocumentView {
+  readonly activeAnalysisId: string | null;
   readonly activeSessionId: string | null;
   readonly pendingReloadId: string | null;
   readonly source: SourceDocument;
@@ -82,6 +89,7 @@ export interface SaveCapture extends Target {
   readonly title: string;
 }
 interface RunState {
+  imported?: readonly ImportedBatch[];
   operation: Operation;
   reloadAttempted?: boolean;
   controller: AbortController;
@@ -103,7 +111,7 @@ interface DocumentState {
   settings: SolverSettings;
   editorViews: Record<string, EditorView>;
   runs: Map<string, RunState>;
-  lanes: Partial<Record<OperationKind | "reload", string>>;
+  lanes: Partial<Record<OperationKind | "reload" | "analysis", string>>;
 }
 interface ToolState { slot: Slot; draft: DocumentState; reference: DocumentState | null }
 interface PendingOpen { proposal: OpenProposal; content: SourceContent; expected: string; unsaved: boolean }
@@ -179,11 +187,13 @@ export class Workspace {
     if (!doc) return null;
     return Object.freeze({ source: sourceOf(doc), title: contentOf(doc).title, dirty: !sameContent(doc.saved, contentOf(doc)),
       activeSessionId: doc.lanes.session ?? null,
+      activeAnalysisId: doc.lanes.analysis ?? null,
       pendingReloadId: doc.lanes.reload && isActive(doc.runs.get(doc.lanes.reload)!) ? doc.lanes.reload : null,
       canUndo: doc.position > 0, canRedo: doc.position < doc.history.length - 1, settings: doc.settings,
       editorViews: Object.freeze({ ...doc.editorViews }), runs: Object.freeze([...doc.runs.values()].map(run => Object.freeze({
+        ...(run.imported ? { imported: run.imported } : {}),
         ...(run.operation.reloadFrom ? { reloadFrom: run.operation.reloadFrom } : {}),
-        ...((run.session?.closure ?? run.operation.imports) ? { imports: (run.session?.closure ?? run.operation.imports)! } : {}), ticket: run.operation.ticket, kind: run.operation.kind, source: run.operation.source, settings: run.operation.settings,
+        ...((run.session?.closure ?? (run.result?.kind === "load-model" ? run.result.value.closure : null) ?? run.operation.imports) ? { imports: (run.session?.closure ?? (run.result?.kind === "load-model" ? run.result.value.closure : null) ?? run.operation.imports)! } : {}), ticket: run.operation.ticket, kind: run.operation.kind, source: run.operation.source, settings: run.operation.settings,
         status: run.status, matchesCurrentSource: run.operation.source.revision === doc.revision,
         output: Object.freeze([...run.output]), identity: run.identity, result: run.result, session: run.session, error: run.error,
       }))) });
@@ -346,9 +356,16 @@ export class Workspace {
 
   // [impl->req~workspace-operations~1]
   begin(kind: OperationKind, format: CompilerFormat = "json"): Operation {
-    if (kind !== "compile" && kind !== "compile-all" && kind !== "solve" && kind !== "session") throw new TypeError("Unsupported operation");
+    if (kind !== "compile" && kind !== "compile-all" && kind !== "solve" && kind !== "session" && kind !== "load-model") throw new TypeError("Unsupported operation");
     const target = this.active, doc = this.require(target);
     if (doc.lanes.reload && isActive(doc.runs.get(doc.lanes.reload)!) && ["compile", "compile-all", "session"].includes(kind)) throw new Error("Finish or cancel the pending reload before starting another Compile or Run");
+    if (kind === "load-model" && target.tool !== "optimize") throw new Error("Model-only analysis belongs to Optimize");
+    if (target.tool === "optimize" && (kind === "session" || kind === "load-model")) {
+      const live = doc.lanes.session ? doc.runs.get(doc.lanes.session) : undefined;
+      if (kind === "load-model" && live && isActive(live)) throw new Error("Quit the optimizer before loading another model");
+      const loading = doc.lanes["load-model"] ? doc.runs.get(doc.lanes["load-model"]!) : undefined;
+      if (loading && isActive(loading)) this.supersede(loading);
+    }
     const lane = kind === "compile-all" ? "compile" : kind;
     const previous = doc.lanes[lane];
     if (previous) {
@@ -358,14 +375,16 @@ export class Workspace {
     const controller = new AbortController();
     const ticket = Object.freeze({ ...target, sessionId: this.sessionId, operationId: crypto.randomUUID(),
       documentId: doc.id, revision: doc.revision });
-    const compiled = [...doc.runs.values()].findLast(run => run.result?.kind === "compile-all" &&
-      run.operation.source.revision === doc.revision && run.result.value.closure && run.result.value.outputs.some(output => output.format === "json" && output.artifact !== null));
-    const imports = (kind === "solve" || kind === "session") && compiled?.result?.kind === "compile-all" ? compiled.result.value.closure : null;
+    const captured = [...doc.runs.values()].findLast(run => run.operation.source.revision === doc.revision &&
+      ((run.result?.kind === "compile-all" && run.result.value.closure && run.result.value.outputs.some(output => output.format === "json" && output.artifact !== null)) ||
+        (run.result?.kind === "load-model" && run.result.value.status === "loaded")));
+    const imports = ["solve", "session", "load-model"].includes(kind) && (captured?.result?.kind === "compile-all" || captured?.result?.kind === "load-model") ? captured.result.value.closure : null;
     const activeSession = doc.lanes.session ? doc.runs.get(doc.lanes.session) : undefined;
     const reloadTarget = kind === "compile-all" && target.tool !== "optimize" && activeSession && isActive(activeSession) ? doc.lanes.session : undefined;
     const operation = Object.freeze({ ...(reloadTarget ? { reloadTarget } : {}), ...(imports ? { imports } : {}), ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
     doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null, result: null, error: null, session: kind === "session" ? { closure: null, snapshot: null, connection: "connecting", message: null, cursor: 0, generationId: null, records: [] } : null });
     doc.lanes[lane] = ticket.operationId;
+    if (kind === "session" && target.tool === "optimize") doc.lanes.analysis = ticket.operationId;
     doc.epoch++;
     return operation;
   }
@@ -517,6 +536,15 @@ export class Workspace {
       (result.value.closure && result.value.closure.inputDigest !== result.value.identity.sourceDigest) ||
       result.value.outputs.some(output => !this.identityMatches(pending.run, output.identity) || output.identity.runId !== result.value.identity.runId ||
         output.identity.sourceDigest !== result.value.identity.sourceDigest || output.requested.scopeStrategy !== pending.run.operation.compiler.scopeStrategy))) return false;
+    if (result.kind === "load-model") {
+      if ((result.value.closure && result.value.closure.inputDigest !== result.value.identity.sourceDigest) ||
+        (pending.run.operation.imports && (result.value.closure ? result.value.closure.digest !== pending.run.operation.imports.digest : result.value.status === "loaded"))) return false;
+      if (result.value.status === "loaded") {
+        if (pending.run.controller.signal.aborted || !result.value.closure || result.value.declarations?.error !== null || result.value.declarations.temporal !== false || !result.value.declarations.objectives) return false;
+        try { new ResultDataset({ identity: result.value.identity, closureDigest: result.value.closure.digest }, result.value.declarations); } catch { return false; }
+        pending.doc.lanes.analysis = ticket.operationId;
+      }
+    }
     if (result.kind === "solve") {
       if (pending.run.operation.imports && (result.value.closure
         ? result.value.closure.digest !== pending.run.operation.imports.digest
@@ -529,6 +557,23 @@ export class Workspace {
     pending.run.status = "finished";
     pending.doc.epoch++;
     return true;
+  }
+  // [impl->req~model-data~1]
+  appendData(ticket: OperationTicket, name: string, text: string): number {
+    const doc = this.find(ticket), run = doc?.runs.get(ticket.operationId);
+    if (ticket.sessionId !== this.sessionId || ticket.tool !== "optimize" || !doc || doc.id !== ticket.documentId ||
+      doc.lanes.analysis !== ticket.operationId || !run || run.operation.ticket.revision !== ticket.revision ||
+      isActive(run) || (run.session && run.session.snapshot?.state !== "closed")) throw new Error("The captured analysis is no longer available for importing data");
+    if (!name || typeof name !== "string" || name.length > 1024) throw new Error("A saved-data filename is required");
+    const view = this.document(ticket)!.runs.find(item => item.ticket.operationId === ticket.operationId)!;
+    const dataset = analysisDataset(view); if (!dataset) throw new Error("Load a static model before adding instances");
+    const records = savedData(text), existing = analysisRecords(view);
+    const bytes = [...existing, ...records].reduce((sum, record) => sum + new TextEncoder().encode(record.json).length, 0);
+    if (bytes > DATA_BYTES) throw new Error("The combined analysis exceeds the 64 MiB data limit; previous results are retained");
+    // Validation is atomic, independent of the visible matrix and its current filters.
+    dataset.append(dataset.association, [...existing, ...records]);
+    run.imported = Object.freeze([...(run.imported ?? []), Object.freeze({ name, records, provenance: "unknown" as const })]);
+    doc.epoch++; return records.length;
   }
   fail(ticket: OperationTicket, message: string): boolean {
     const pending = this.running(ticket);
