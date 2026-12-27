@@ -108,7 +108,7 @@ export async function startService(options: ServiceOptions) {
         const accepted = sessions.retryStart(owner, { sessionId: solver, requestId, source, settings,
           imports: ref, ...(reloadFrom === undefined ? {} : { reloadFrom }) });
         if (accepted) { respond(202, accepted); return; }
-        imports = captures.get(owner, ref);
+        imports = captures.get(owner, ref) ?? (reloadFrom ? sessions.capturedImports(owner, reloadFrom, source, ref) ?? undefined : undefined);
         if (!imports) throw new RequestError(409, "Captured imports are unavailable; Compile this source again before starting a solver");
       }
       try { respond(202, sessions.start(owner, { sessionId: solver, requestId, source, settings, ...(imports ? { imports } : {}), ...(reloadFrom === undefined ? {} : { reloadFrom }) })); }

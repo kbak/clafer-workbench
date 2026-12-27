@@ -60,7 +60,7 @@ export function transferSettings(seed: SessionTransferSeed, compiler: CompilerOp
 }
 
 // [impl->req~session-scope-transfer~1]
-export async function prepareTransferredSession(seed: SessionTransferSeed, candidate: NativeSession) {
+export async function restoreTransferredSession(seed: SessionTransferSeed, candidate: NativeSession) {
   if (candidate === seed.session || !seed.session.alive || seed.session.source.documentId !== candidate.source.documentId) throw new Error("Reload requires a separate candidate for the same document");
   const expected = transferSettings(seed, candidate.requested, candidate.requested.limit);
   if (Object.keys({ ...expected, ...candidate.requested }).some(key => expected[key as keyof SolverSettings] !== candidate.requested[key as keyof SolverSettings])) throw new Error("The candidate was not started with the retained settings");
@@ -92,7 +92,14 @@ export async function prepareTransferredSession(seed: SessionTransferSeed, candi
     .map(([uid, requested]) => ({ uid, requested, effective: bounds.named[uid] ?? null }));
   const integerChange = JSON.stringify(seed.bounds.integers) === JSON.stringify(bounds.integers) ? null :
     { previous: seed.bounds.integers, effective: bounds.integers };
+  if (!candidate.ready || !seed.session.ready) throw new Error("A restored session is no longer ready");
+  return { backend, bounds, mapping, adjustments, integerChange };
+}
+
+// [impl->req~session-reload~1]
+export async function prepareTransferredSession(seed: SessionTransferSeed, candidate: NativeSession) {
+  const restored = await restoreTransferredSession(seed, candidate);
   const first = await candidate.command("n"), result = sessionSolutions(first, 0);
   if (first.end !== "ready" || !candidate.ready || !seed.session.ready || !["instances", "infeasible-within-bounds", "inconclusive"].includes(result.outcome)) throw new Error(`Replacement search ${result.outcome}; see Output`);
-  return { backend, bounds, mapping, adjustments, integerChange, first, ...result };
+  return { ...restored, first, ...result };
 }

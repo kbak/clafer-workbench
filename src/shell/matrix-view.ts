@@ -3,7 +3,7 @@ import { ResultDataset } from "../results/store.ts";
 import type { ResultNode, ResultVariant } from "../results/store.ts";
 import { featureConstraints } from "../results/constraints.ts";
 import { MatrixModel, MATRIX_COLUMNS, MATRIX_ROWS, valueText } from "../results/matrix.ts";
-import type { Choice, MatrixRow, RowFilter, SortDirection } from "../results/matrix.ts";
+import type { Choice, MatrixRow, RowFilter, SortDirection, FilterTransfer } from "../results/matrix.ts";
 
 interface MatrixActions {
   readonly overlay: (title: string) => HTMLElement;
@@ -58,6 +58,7 @@ export class MatrixPanel {
 <label class="matrix-state" hidden>State <select aria-label="Matrix trace state"></select></label>
 <button class="matrix-constraints" hidden>Constraints…</button><button class="matrix-undo" hidden>Undo removal</button><button class="matrix-save" title="Save every working variant, including filtered-out ones, as original native JSON records">Save working</button></div>
 <div class="matrix-meta"><span class="matrix-counts" role="status"></span><div class="matrix-filters" aria-label="Active matrix filters"></div></div>
+<div class="matrix-reload" hidden></div>
 <p class="matrix-warning" role="status" hidden></p>
 <div class="matrix-scroll" tabindex="0" aria-label="Feature and quality matrix"><table class="matrix-table"><thead></thead><tbody></tbody></table></div>
 <div class="matrix-paging"><button class="matrix-row-previous" aria-label="Previous feature rows">‹ Rows</button><span class="matrix-row-page"></span><button class="matrix-row-next" aria-label="Next feature rows">Rows ›</button>
@@ -87,6 +88,22 @@ export class MatrixPanel {
     this.get<HTMLButtonElement>(".matrix-row-previous").onclick = () => { this.model.rowPage(Math.max(0, this.model.snapshot().rowPage - 1)); this.render(); };
     this.get<HTMLButtonElement>(".matrix-row-next").onclick = () => { this.model.rowPage(this.model.snapshot().rowPage + 1); this.render(); };
     this.update(run);
+  }
+  // [impl->req~configuration-reset~1]
+  retainValueFilters(previous: MatrixPanel): void {
+    const report = this.model.retainValueFilters(previous.model), status = this.get(".matrix-reload");
+    status.hidden = false;
+    status.replaceChildren(
+      make("span", `Reload reset configurations, removals and feature choices. ${report.retained.length} value filters kept; ${report.omitted.length} omitted. `),
+      action("Filter transfer details", () => this.inspectTransfer(report)),
+    );
+    this.render();
+  }
+  private inspectTransfer(report: FilterTransfer): void {
+    const body = this.#actions.overlay("Value filters after reload");
+    body.append(make("p", "Feature choices, working removals, Undo and matrix display/navigation reset. Compatible value/range filters remain active, including when no generated configuration matches."));
+    for (const path of report.retained) body.append(make("p", `Kept: ${path}`));
+    for (const item of report.omitted) body.append(make("p", `Omitted: ${item.path} — ${item.reason}. Review and reapply if appropriate.`));
   }
   private get<T extends HTMLElement = HTMLElement>(selector: string): T { return this.element.querySelector<T>(selector)!; }
   // [impl->req~configuration-batches~1]
@@ -199,7 +216,7 @@ export class MatrixPanel {
     host.className = "constraint-view"; overlay.append(host);
     paragraph(host, "Source", `${run.source.entry} · ${run.ticket.tool} / ${run.ticket.slot} · revision ${run.ticket.revision}`);
     if (!run.matchesCurrentSource) host.append(make("p", "The editor has newer changes. These choices belong to the captured model above; review their paths before pasting."));
-    const help = make("details"); help.append(make("summary", "How to apply these choices"), make("p", "Paste at the top level of the matching model, then Compile. Require means some occurrence across all parent instances; Exclude means none. Value/range and display filters are not included. Temporal constraints apply in every state.")); host.append(help);
+    const help = make("details"); help.append(make("summary", "How to apply these choices"), make("p", "Paste at the top level of the matching model, then Compile and Get instances. Require means some occurrence across all parent instances; Exclude means none. Value/range and display filters are not included. Temporal constraints apply in every state.")); host.append(help);
     if (result.issues.length) {
       host.append(make("p", "The complete constraint set cannot be exported. Feature filtering remains available."));
       const list = make("ul"); list.className = "constraint-issues";

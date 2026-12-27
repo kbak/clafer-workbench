@@ -19,6 +19,10 @@ export interface MatrixRow {
 export interface RowFilter { readonly choice: Choice; readonly pattern: string; readonly min: string; readonly max: string }
 interface ActiveFilter extends RowFilter { readonly expressions: readonly RegExp[]; readonly lower: Numeric | null; readonly upper: Numeric | null }
 export interface MatrixCell { readonly text: string; readonly nodes: readonly ResultNode[]; readonly stateAvailable: boolean; readonly numeric: Numeric | null }
+export interface FilterTransfer {
+  readonly retained: readonly string[];
+  readonly omitted: readonly { path: string; reason: string }[];
+}
 export interface MatrixSnapshot {
   readonly rows: readonly MatrixRow[];
   readonly variants: readonly ResultVariant[];
@@ -152,6 +156,42 @@ export class MatrixModel {
     if (next.choice === "any" && !expressions.length && !lower && !upper) this.#filters.delete(key);
     else this.#filters.set(key, Object.freeze({ ...next, expressions, lower, upper }));
     this.#page = 0; this.#revision++;
+  }
+  // [impl->req~configuration-reset~1]
+  retainValueFilters(previous: MatrixModel): FilterTransfer {
+    const oldSchema = previous.dataset.schema, schema = this.dataset.schema;
+    const key = (d: ResultDeclaration) => JSON.stringify([d.abstract, d.path]);
+    const index = (declarations: readonly ResultDeclaration[]) => {
+      const groups = new Map<string, ResultDeclaration[]>();
+      for (const d of declarations) { const group = groups.get(key(d)) ?? []; group.push(d); groups.set(key(d), group); }
+      return groups;
+    };
+    const before = index(oldSchema.declarations), after = index(schema.declarations);
+    const retained: string[] = [], omitted: { path: string; reason: string }[] = [];
+    for (const { row, filter } of previous.activeFilters()) {
+      if (!filter.pattern.trim() && !filter.min && !filter.max) continue;
+      const path = row.names.join("/"), mapped: string[] = [];
+      let reason: string | null = null;
+      for (const uid of row.path) {
+        const k = key(oldSchema.declaration(uid)), targets = after.get(k) ?? [];
+        if (before.get(k)!.length > 1 || targets.length > 1) { reason = "Ambiguous declaration path"; break; }
+        if (targets.length !== 1) { reason = "Declaration removed, renamed or changed kind"; break; }
+        mapped.push(targets[0]!.uid);
+      }
+      if (!reason) {
+        try { schema.project(mapped); } catch { reason = "Containment or inheritance projection changed"; }
+      }
+      if (!reason) {
+        const oldRef = oldSchema.reference(row.declaration.uid), ref = schema.reference(mapped.at(-1)!);
+        const normalize = (type: string | null | undefined) => type === "integer" ? "int" : type;
+        if (!oldRef || !ref || normalize(oldRef.primitive) !== normalize(ref.primitive) || oldRef.set !== ref.set) reason = "Reference value type changed";
+        else if (ref.primitive === null) reason = "Object-reference values contain instance identities that do not carry across generations";
+      }
+      if (reason) { omitted.push({ path, reason }); continue; }
+      const target = this.#addRow(mapped);
+      this.setFilter(target.key, { ...filter, choice: "any" }); retained.push(path);
+    }
+    return { retained, omitted };
   }
   clearFilter(key: string): void { this.row(key); this.#filters.delete(key); this.#page = 0; this.#revision++; }
   resetFilters(): void { this.#filters.clear(); this.#page = 0; this.#revision++; }
