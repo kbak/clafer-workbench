@@ -1,0 +1,12 @@
+{
+  "name": "clafer-workbench",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Compact Dock parity review and implementation plan for Clafer 0.6.2",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && node tests/core.test.js && node tests/browser.js",
+    "preview": "python3 -m http.server 4173 --directory dist"
+  },
+  "devDependencies": {"playwright": "1.66.1"}
+}

@@ -1,0 +1,1755 @@
+{
+  "title": "Compact dock · feature and workflow map",
+  "sources": {
+    "input": [
+      "Shared input and editor",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js"
+    ],
+    "editor": [
+      "Clafer highlighting and folding",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/ace-modes/mode-clafer.js"
+    ],
+    "control": [
+      "Shared solver controls",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_control.js"
+    ],
+    "host": [
+      "Shared windows and sessions",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/main.js"
+    ],
+    "output": [
+      "Shared output console",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_output.js"
+    ],
+    "help": [
+      "Contextual help",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/help_getter.js"
+    ],
+    "ide": [
+      "IDE behavior",
+      "https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Client/client.js"
+    ],
+    "ideback": [
+      "IDE commands and backend availability",
+      "https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json"
+    ],
+    "formats": [
+      "IDE output formats",
+      "https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Formats/formats.json"
+    ],
+    "formatview": [
+      "Output viewing and downloads",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_compiled_formats.js"
+    ],
+    "matrix": [
+      "Feature and quality matrix",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js"
+    ],
+    "table": [
+      "Matrix rendering and controls",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/visualizers/table_visualizer.js"
+    ],
+    "numeric": [
+      "Lossless instance conversion",
+      "https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/model/instance_converter.js"
+    ],
+    "config": [
+      "Configurator behavior",
+      "https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/client.js"
+    ],
+    "configback": [
+      "Configurator backends",
+      "https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Backends/backends.json"
+    ],
+    "worker": [
+      "Batch generation and recovery",
+      "https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/utils/worker.js"
+    ],
+    "constraints": [
+      "Generated feature constraints",
+      "https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/modules/md_constraints.js"
+    ],
+    "filter": [
+      "Configurator filtering",
+      "https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/controllers/filtering_controller.js"
+    ],
+    "moo": [
+      "Optimization behavior",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/client.js"
+    ],
+    "mooback": [
+      "Optimization backends and options",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Backends/backends.json"
+    ],
+    "moodata": [
+      "Loading and appending saved results",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/utils/utils.js"
+    ],
+    "goals": [
+      "Objectives and ranges",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_goals.js"
+    ],
+    "graph": [
+      "Bubble graph dimensions",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_graph.js"
+    ],
+    "parallel": [
+      "Parallel coordinates",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_parallel_coordinates.js"
+    ],
+    "parallelhelp": [
+      "Parallel coordinates interactions",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/help_pages/mdParallelCoordinates.html"
+    ],
+    "spider": [
+      "Spider chart",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_spider_chart.js"
+    ],
+    "comparer": [
+      "Variant comparer and selected export",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_variant_comparer.js"
+    ],
+    "selection": [
+      "Linked selection",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/controllers/selection_controller.js"
+    ],
+    "moofilter": [
+      "Linked quality and feature filters",
+      "https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/controllers/filtering_controller.js"
+    ],
+    "wiki": [
+      "ClaferWiki capabilities and handoffs",
+      "https://github.com/gsdlab/claferwiki/blob/a97dd52d17384b03c46cc240c95e18a49cffa071/README.md"
+    ],
+    "java": [
+      "0.6.2 Java tool interface",
+      "https://github.com/gsdlab/chocosolver/blob/release-0-6-2/README.md"
+    ],
+    "z3": [
+      "0.6.2 Z3 result semantics",
+      "https://github.com/gsdlab/chocosolver/blob/release-0-6-2/z3/README.md"
+    ],
+    "compiler": [
+      "0.6.2 compiler",
+      "https://github.com/gsdlab/clafer/tree/release-0-6-2"
+    ],
+    "vscode": [
+      "Clafer VS Code extension",
+      "https://github.com/gsdlab/clafer-vscode"
+    ],
+    "skills": [
+      "Clafer agent skills",
+      "https://github.com/gsdlab/clafer-skills"
+    ]
+  },
+  "features": [
+    {
+      "id": "S01",
+      "area": "Shared workspace",
+      "name": "Open a local model",
+      "current": "Choose a .cfr file and explicitly compile or optimize it.",
+      "place": "A · Open model → B · Source",
+      "status": "Demo",
+      "gap": "File loading works in the mock; compilation is a stub. Preserve filename, encoding and unsaved edits.",
+      "check": "Open a Unicode model, edit, and submit that exact revision.",
+      "source": "input"
+    },
+    {
+      "id": "S02",
+      "area": "Shared workspace",
+      "name": "Choose an example",
+      "current": "Each tool has its own example catalogue and submit action.",
+      "place": "A · Examples",
+      "status": "Partial",
+      "gap": "Only Bike and a navigation sample are shown. Preserve all catalogues and their tool-specific intent.",
+      "check": "Select representative IDE, Configurator and 1–5-objective examples.",
+      "source": "input"
+    },
+    {
+      "id": "S03",
+      "area": "Shared workspace",
+      "name": "Run a reference example without replacing the editor",
+      "current": "Load into editor can be unchecked for file/example submissions.",
+      "place": "A · Open/example options → explicit reference source tab",
+      "status": "Missing",
+      "gap": "This is an existing workflow. Keep the draft and identify which source produced the displayed results.",
+      "check": "Run an example while retaining an edited draft; return to the draft unchanged.",
+      "source": "input"
+    },
+    {
+      "id": "S04",
+      "area": "Shared workspace",
+      "name": "Enter and edit source",
+      "current": "Ace provides a real editor with Clafer syntax and indentation folding.",
+      "place": "B · Always-visible source editor",
+      "status": "Partial",
+      "gap": "The mock switches from highlighted text to a plain textarea. Restore editor find/replace, undo/redo, indentation, folding and keyboard editing.",
+      "check": "Edit and fold a deep model; search and undo without losing the run.",
+      "source": "editor"
+    },
+    {
+      "id": "S05",
+      "area": "Shared workspace",
+      "name": "Copy example URL",
+      "current": "A URL button copies the selected example URL for reuse elsewhere.",
+      "place": "A · Example actions → Copy URL",
+      "status": "Missing",
+      "gap": "Keep a direct, discoverable copy action.",
+      "check": "Copied URL identifies the selected example, including deployment prefix.",
+      "source": "input"
+    },
+    {
+      "id": "S06",
+      "area": "Shared workspace",
+      "name": "Copy example import directive",
+      "current": "An import button copies //# OPTIONS --import=Examples/… .",
+      "place": "A · Example actions → Copy import",
+      "status": "Missing",
+      "gap": "Preserve import syntax and the distinction between local example paths and absolute URLs.",
+      "check": "Use the copied directive in a model and compile its imports.",
+      "source": "input"
+    },
+    {
+      "id": "S07",
+      "area": "Shared workspace",
+      "name": "Open a model from a link",
+      "current": "claferFileURL initializes the tool with an externally supplied model URL, including Wiki handoffs.",
+      "place": "A · Incoming model → correct IDE / Configurator / Optimization mode",
+      "status": "Missing",
+      "gap": "Preserve old routes and query parameters; show source origin and loading errors.",
+      "check": "Existing Wiki and bookmarked links open the intended model and tool.",
+      "source": "host"
+    },
+    {
+      "id": "S08",
+      "area": "Shared workspace",
+      "name": "Compile separately from solving",
+      "current": "IDE/Configurator compile source before starting a solution-generator session.",
+      "place": "C · Compile",
+      "status": "Placed",
+      "gap": "Button logs a preview message. It needs real compiler results and state transitions.",
+      "check": "A compile-only operation creates artifacts without silently starting a solver.",
+      "source": "ide"
+    },
+    {
+      "id": "S09",
+      "area": "Shared workspace",
+      "name": "Scope inference strategy",
+      "current": "Current input exposes Disable and Fast. Help still mentions Full.",
+      "place": "G · Run settings → Scope inference",
+      "status": "Placed",
+      "gap": "The dropdown is a placeholder. Do not add a Full option solely from stale help.",
+      "check": "Disable and Fast reach the compiler; effective scopes are inspectable.",
+      "source": "input"
+    },
+    {
+      "id": "S10",
+      "area": "Shared workspace",
+      "name": "Select solver backend",
+      "current": "IDE/Configurator expose Auto, Choco, Alloy and Z3; Optimization exposes Auto, Choco and Z3.",
+      "place": "C · Backend selector",
+      "status": "Partial",
+      "gap": "The mock exposes Alloy in Optimization and Max int for Z3. Make controls capability-aware and report Auto’s resolved backend.",
+      "check": "Change modes/backends and see only valid controls, with explicit unsupported-model feedback.",
+      "source": "ideback"
+    },
+    {
+      "id": "S11",
+      "area": "Shared workspace",
+      "name": "Default scope: set",
+      "current": "Runtime Set updates the default scope; backend defaults differ.",
+      "place": "C · Scope value + Set",
+      "status": "Placed",
+      "gap": "An editable value alone does not preserve Set. Retain backend defaults and zero where valid; distinguish next-run settings from active-session changes.",
+      "check": "Set a scope, generate again, and verify the effective scope in output.",
+      "source": "control"
+    },
+    {
+      "id": "S12",
+      "area": "Shared workspace",
+      "name": "Increase all scopes",
+      "current": "An increment and Inc action adjust all scopes together.",
+      "place": "C · Scopes → Increase all",
+      "status": "Missing",
+      "gap": "Keep this frequent recovery operation one click from the scope field.",
+      "check": "An exhausted search can resume after increasing all scopes.",
+      "source": "control"
+    },
+    {
+      "id": "S13",
+      "area": "Shared workspace",
+      "name": "Set / increase named clafer scopes",
+      "current": "Name/path suggestions plus Set and Inc target individual clafers.",
+      "place": "G · Scopes table; C · Scopes access",
+      "status": "Partial",
+      "gap": "One free-text custom-scope field is insufficient. Show full paths, current values and both operations.",
+      "check": "Disambiguate repeated names in deep nesting and change only the intended scopes.",
+      "source": "control"
+    },
+    {
+      "id": "S14",
+      "area": "Shared workspace",
+      "name": "Integer bounds per backend",
+      "current": "Choco and Alloy expose maximum integer settings; Z3 has no equivalent Max int control in these web configurations.",
+      "place": "C · Applicable integer bound; G · effective settings",
+      "status": "Partial",
+      "gap": "Do not impose one global range or treat max integer as object scope. Preserve backend defaults and bound meaning.",
+      "check": "Switch between backends; unsupported controls disappear without silently changing semantics.",
+      "source": "ideback"
+    },
+    {
+      "id": "S15",
+      "area": "Shared workspace",
+      "name": "Reload after successful edits",
+      "current": "Compiling during an active IDE/Configurator session reloads the new model while preserving scopes/settings.",
+      "place": "C · Compile / D · Reload",
+      "status": "Placed",
+      "gap": "Reload currently replays the fixture. Associate the session and artifacts with the compiled revision.",
+      "check": "Edit → compile → reload retains settings and displays results for the new revision.",
+      "source": "ide"
+    },
+    {
+      "id": "S16",
+      "area": "Shared workspace",
+      "name": "Compile failure during an active session",
+      "current": "The old solver remains on the last compiled model; polling resumes and output explains this.",
+      "place": "B · Error markers; F · Problems; D · Previous revision indicator",
+      "status": "Partial",
+      "gap": "The mock only marks edits stale. Keep previous results readable and distinguish draft, compiled and running versions.",
+      "check": "Introduce a syntax error mid-session, inspect old results, fix it, and reload.",
+      "source": "ide"
+    },
+    {
+      "id": "S17",
+      "area": "Shared workspace",
+      "name": "Graceful Quit versus forced Kill",
+      "current": "Quit exits the REPL safely; the Run button becomes Kill while a session is active.",
+      "place": "C · Quit and Stop / force stop",
+      "status": "Partial",
+      "gap": "Only Quit is shown. Preserve a force-stop route for an unresponsive solver and report termination accurately.",
+      "check": "Exit normally and force-stop a running job without erasing source or completed output.",
+      "source": "control"
+    },
+    {
+      "id": "S18",
+      "area": "Shared workspace",
+      "name": "Cancel compilation / optimization",
+      "current": "The input module shows loading progress and a Cancel action while polling.",
+      "place": "C · Running state + Cancel; F · Progress",
+      "status": "Missing",
+      "gap": "Prevent duplicate submissions and distinguish cancellation requested from cancellation acknowledged.",
+      "check": "Cancel during work, retain source and identify which results remain usable.",
+      "source": "input"
+    },
+    {
+      "id": "S19",
+      "area": "Shared workspace",
+      "name": "Raw compiler and solver output",
+      "current": "The read-only console displays versions, commands, messages, solutions and available unsat-core text.",
+      "place": "F · Visible Output dock",
+      "status": "Partial",
+      "gap": "The mock uses recorded/synthetic messages. Retain the full raw stream, including diagnostics not yet understood by structured views.",
+      "check": "Inspect a real failure, solver message and counterexample without opening a hidden log screen.",
+      "source": "output"
+    },
+    {
+      "id": "S20",
+      "area": "Shared workspace",
+      "name": "Clear / select / copy console text",
+      "current": "Current console supports text selection and Clear with confirmation.",
+      "place": "F · Output actions",
+      "status": "Demo",
+      "gap": "Copy/Clear work in the mock. Preserve a deliberate clear action, readable selection, scrollback and pause-follow when reading earlier output.",
+      "check": "New output does not pull the reader away from older selected text.",
+      "source": "output"
+    },
+    {
+      "id": "S21",
+      "area": "Shared workspace",
+      "name": "Move, resize, minimize and maximize views",
+      "current": "Current modules are draggable/resizable windows with minimize/maximize.",
+      "place": "B–F · Resizable dock splits, collapse / expand / restore",
+      "status": "Missing",
+      "gap": "Compact dock currently fixes the layout. Preserve the ability to allocate space to source, matrix, chart or output; arbitrary floating placement is a proposed change, not automatic parity.",
+      "check": "Enlarge a matrix or console, then restore the working layout with state intact.",
+      "source": "host"
+    },
+    {
+      "id": "S22",
+      "area": "Shared workspace",
+      "name": "Contextual help and welcome preference",
+      "current": "Each module has help; users can suppress the startup welcome dialog.",
+      "place": "A · Help; local panel help actions",
+      "status": "Missing",
+      "gap": "Preserve help by task and control, language/docs links and the welcome preference.",
+      "check": "Find Fork, scope and filtering explanations without leaving the workspace.",
+      "source": "help"
+    },
+    {
+      "id": "S23",
+      "area": "Shared workspace",
+      "name": "Session isolation and leaving during work",
+      "current": "Each browser tab has its own session; refreshing starts a new one; active work registers a leave warning.",
+      "place": "A · Document/session identity; C · Running state",
+      "status": "Missing",
+      "gap": "A unified suite must isolate runs and avoid silently dropping work when changing modes. Recovery beyond a refresh is an enhancement.",
+      "check": "Two browser tabs run different models without sharing data or terminating each other.",
+      "source": "host"
+    },
+    {
+      "id": "S24",
+      "area": "Shared workspace",
+      "name": "Connection / startup / input errors",
+      "current": "The tools report upload, polling, compiler, backend and initialization failures.",
+      "place": "F · Output + Problems; inline retry at failed action",
+      "status": "Missing",
+      "gap": "No recovery states are mocked. Preserve source and distinguish network failure from solver UNSAT or exhaustion.",
+      "check": "Failed upload, unavailable backend and interrupted polling each offer an appropriate recovery action.",
+      "source": "input"
+    },
+    {
+      "id": "I01",
+      "area": "IDE",
+      "name": "Start and enumerate solutions",
+      "current": "Run starts a solver session; Next produces a static instance or temporal trace.",
+      "place": "C · Run; D · Next instance / Next trace",
+      "status": "Partial",
+      "gap": "Only six recorded static instances cycle. End-of-enumeration must stop cycling and report the real outcome.",
+      "check": "Enumerate a finite model to exhaustion and continue after a scope change.",
+      "source": "ideback"
+    },
+    {
+      "id": "I02",
+      "area": "IDE",
+      "name": "Diff solutions and states",
+      "current": "Diff defaults on, may be set before Run, and affects text and solution graphs.",
+      "place": "D · Diff toggle",
+      "status": "Partial",
+      "gap": "The mock defaults off and demonstrates only static text differences. Preserve the default and +/−/~ changes, including trace states.",
+      "check": "Toggle before Run and during a session; text and graph agree.",
+      "source": "ideback"
+    },
+    {
+      "id": "I03",
+      "area": "IDE",
+      "name": "Inspect static solution text",
+      "current": "Solver output contains complete instances, references and values.",
+      "place": "E · Instance text; F · Raw output",
+      "status": "Partial",
+      "gap": "The Bike fixture is shallow. Render arbitrary nested instances and references without changing exact values.",
+      "check": "Inspect repeated, inherited and deeply nested clafers with distinguishable identities.",
+      "source": "ide"
+    },
+    {
+      "id": "I04",
+      "area": "IDE",
+      "name": "Solution graph",
+      "current": "Graph of the latest instance, or all states/transitions of the latest trace; refreshes after generation/checking.",
+      "place": "E · Solution graph beside source",
+      "status": "Placed",
+      "gap": "Only a named placeholder exists. Reuse the existing generated graph semantics.",
+      "check": "Next and a failed assertion update the graph to the matching solution.",
+      "source": "ide"
+    },
+    {
+      "id": "I05",
+      "area": "IDE",
+      "name": "Read temporal traces",
+      "current": "The current text and solution graph expose states, transitions and loop structure.",
+      "place": "E · Trace view with state navigation when temporal",
+      "status": "Missing",
+      "gap": "No trace is represented. Preserve full trace/loop information; state navigation is a proposed presentation aid.",
+      "check": "A looping trace remains interpretable in text and graph; static models show no state controls.",
+      "source": "ideback"
+    },
+    {
+      "id": "I06",
+      "area": "IDE",
+      "name": "Fork from a state",
+      "current": "Keep the states before a specified state and obtain another trace.",
+      "place": "D · Fork + state argument, temporal only",
+      "status": "Missing",
+      "gap": "Do not relabel this as a generic rerun; the preserved prefix is essential.",
+      "check": "Fork a trace at state k and verify the displayed prefix is unchanged.",
+      "source": "ideback"
+    },
+    {
+      "id": "I07",
+      "area": "IDE",
+      "name": "Next configuration of a temporal model",
+      "current": "Obtain a trace with different time-invariant clafers from previous configurations.",
+      "place": "D · Next configuration, temporal only",
+      "status": "Missing",
+      "gap": "Keep this distinct from Next trace and from the Configurator mode.",
+      "check": "Next configuration changes the relevant final clafers, not just later states.",
+      "source": "ideback"
+    },
+    {
+      "id": "I08",
+      "area": "IDE",
+      "name": "Maximum trace length",
+      "current": "TL sets a bound of at least one state; assertion checks use it too.",
+      "place": "D · Trace length field, temporal only",
+      "status": "Missing",
+      "gap": "Expose the active bound close to generation/checking, not only in an obscure settings panel.",
+      "check": "Change the bound and see it attached to the next trace/check result.",
+      "source": "ideback"
+    },
+    {
+      "id": "I09",
+      "area": "IDE",
+      "name": "Check all assertions",
+      "current": "Check with an empty or non-positive line argument checks all model assertions within bounds.",
+      "place": "D · Check assertions",
+      "status": "Placed",
+      "gap": "The mock only says Bike has no assertions. Show per-assertion outcomes and the bounds used.",
+      "check": "A model with passing and failing assertions yields separate results.",
+      "source": "ideback"
+    },
+    {
+      "id": "I10",
+      "area": "IDE",
+      "name": "Check assertions at a source line",
+      "current": "Check accepts the source line whose assertions should be checked.",
+      "place": "D · Check → All / at line; B · selected assertion shortcut",
+      "status": "Missing",
+      "gap": "Preserve explicit line targeting; a selection shortcut is additive.",
+      "check": "Check only the assertion at the requested line, including imported-source handling where supported.",
+      "source": "ideback"
+    },
+    {
+      "id": "I11",
+      "area": "IDE",
+      "name": "Inspect assertion counterexamples",
+      "current": "A failed assertion emits a counterexample; the solution graph displays it.",
+      "place": "E · Assertion result → counterexample; F · full report",
+      "status": "Missing",
+      "gap": "Retain which assertion failed and whether the result is an instance or trace.",
+      "check": "Selecting a failed assertion shows its matching counterexample without losing other results.",
+      "source": "ideback"
+    },
+    {
+      "id": "I12",
+      "area": "IDE",
+      "name": "Clafer Model with scopes and mappings",
+      "current": "Available for Alloy, and temporal Auto; prints the model and mappings.",
+      "place": "D · More solver actions → Clafer Model; F · output",
+      "status": "Missing",
+      "gap": "Preserve backend-specific availability and inspectable mappings.",
+      "check": "The action shows actual model/scopes/mappings for a supported backend.",
+      "source": "ideback"
+    },
+    {
+      "id": "I13",
+      "area": "IDE",
+      "name": "HTML rendering",
+      "current": "Self-contained compiler HTML with comments.",
+      "place": "E · Compiled representations → HTML",
+      "status": "Placed",
+      "gap": "Render compiler-produced HTML; preserve its supplied reference links and navigation.",
+      "check": "View and download the same compiled model revision.",
+      "source": "formats"
+    },
+    {
+      "id": "I14",
+      "area": "IDE",
+      "name": "Rich Explicit Clafer",
+      "current": "Explicit UIDs, multiplicities and group cardinalities.",
+      "place": "E · Compiled representations → Rich explicit",
+      "status": "Placed",
+      "gap": "Placeholder only; retain exact compiler output and download.",
+      "check": "Inspect desugaring without overwriting the authored source.",
+      "source": "formats"
+    },
+    {
+      "id": "I15",
+      "area": "IDE",
+      "name": "Core Explicit Clafer with provenance",
+      "current": "Lowered core constructs include their origins.",
+      "place": "E · Compiled representations → Core explicit",
+      "status": "Placed",
+      "gap": "Preserve provenance text; source links may be added without changing it.",
+      "check": "Trace a core construct to its recorded origin.",
+      "source": "formats"
+    },
+    {
+      "id": "I16",
+      "area": "IDE",
+      "name": "Alloy model export",
+      "current": "Compiler-generated .als representation where supported.",
+      "place": "E · Compiled representations → Alloy",
+      "status": "Placed",
+      "gap": "Show per-format unsupported/error status independently from successful compilation/solving.",
+      "check": "A decimal model can solve even if Alloy export is unavailable.",
+      "source": "formats"
+    },
+    {
+      "id": "I17",
+      "area": "IDE",
+      "name": "JSON IR",
+      "current": "Compiler intermediate representation for inspection/download.",
+      "place": "E · Compiled representations → JSON IR",
+      "status": "Placed",
+      "gap": "Keep model IR separate from instance/trace result formats.",
+      "check": "Download the model IR without labeling it as a solution.",
+      "source": "formats"
+    },
+    {
+      "id": "I18",
+      "area": "IDE",
+      "name": "Model graph",
+      "current": "Graphviz rendering of compiler-generated model structure; downloadable .dot.",
+      "place": "E · Compiled representations → Model graph",
+      "status": "Placed",
+      "gap": "Keep the established graph. A new class/FODA diagram is outside this refresh.",
+      "check": "Model graph remains available independently of whether solutions exist.",
+      "source": "formats"
+    },
+    {
+      "id": "I19",
+      "area": "IDE",
+      "name": "Download generated representations",
+      "current": "The selected compiler format has a Download link. Solution Graph is an extra view without that download link.",
+      "place": "E · Selected representation → Download",
+      "status": "Missing",
+      "gap": "Save source is not a substitute. Do not claim solution-graph export already exists.",
+      "check": "Each supported compiler format downloads with the correct type and revision.",
+      "source": "formatview"
+    },
+    {
+      "id": "M01",
+      "area": "Shared matrix",
+      "name": "Hierarchical feature / quality matrix",
+      "current": "Rows represent model structure and typed attributes; columns represent variants.",
+      "place": "E · Feature and quality matrix",
+      "status": "Partial",
+      "gap": "The mock contains a fixed flat Bike subset. Preserve inherited/abstract structure, multiplicities, references and arbitrary attributes.",
+      "check": "Render a real nested model with hundreds of declarations and repeated names.",
+      "source": "table"
+    },
+    {
+      "id": "M02",
+      "area": "Shared matrix",
+      "name": "Expand / collapse nested rows",
+      "current": "Tree arrows expand and collapse clafer subtrees.",
+      "place": "E · Matrix row disclosure",
+      "status": "Missing",
+      "gap": "Bound indentation and show full paths on demand; never confuse this result hierarchy with a mandatory source outline.",
+      "check": "Expand a deep branch, filter, and retain its expansion and identity.",
+      "source": "table"
+    },
+    {
+      "id": "M03",
+      "area": "Shared matrix",
+      "name": "Search model rows",
+      "current": "Search matches clafer names; multiple terms separated by spaces or commas are accepted.",
+      "place": "E · Matrix toolbar → Search",
+      "status": "Missing",
+      "gap": "Preserve multi-term row search and make hidden ancestor context understandable.",
+      "check": "Search repeated names and locate the intended full path.",
+      "source": "matrix"
+    },
+    {
+      "id": "M04",
+      "area": "Shared matrix",
+      "name": "Require / exclude / any feature",
+      "current": "Tri-state feature filtering acts on generated variants.",
+      "place": "E · Matrix feature controls",
+      "status": "Partial",
+      "gap": "Only three Configurator dropdowns work. Generalize to arbitrary eligible rows and add it to Optimization.",
+      "check": "Filtering changes matching variants without starting a solver or modifying source.",
+      "source": "table"
+    },
+    {
+      "id": "M05",
+      "area": "Shared matrix",
+      "name": "Reference-value filtering",
+      "current": "Reference rows expose value filters; the controller supports semicolon-separated alternatives.",
+      "place": "E · Matrix row → Value filter",
+      "status": "Missing",
+      "gap": "Preserve value matching separately from feature presence and objective ranges. Numeric interval filtering in Configurator would be an addition.",
+      "check": "Filter a reference-valued row and clear it without affecting unrelated filters.",
+      "source": "filter"
+    },
+    {
+      "id": "M06",
+      "area": "Shared matrix",
+      "name": "Sort variants by quality",
+      "current": "Numeric row sorting cycles ascending, descending and original order; current renderer specifically enables integer rows.",
+      "place": "E · Quality row → Sort",
+      "status": "Missing",
+      "gap": "Keep sorting; broader exact decimal/real sorting is a deliberate improvement needing exact comparison.",
+      "check": "Sort and restore order while retaining stable variant identities/selections.",
+      "source": "table"
+    },
+    {
+      "id": "M07",
+      "area": "Shared matrix",
+      "name": "Distinct / Normal",
+      "current": "Distinct fades rows uniform across visible variants; it does not delete duplicate variants.",
+      "place": "E · Matrix toolbar → Distinct / Normal",
+      "status": "Missing",
+      "gap": "Do not reinterpret Distinct as deduplication or destructive hiding.",
+      "check": "Change filters and inspect which rows are uniform in the current view.",
+      "source": "matrix"
+    },
+    {
+      "id": "M08",
+      "area": "Shared matrix",
+      "name": "Show nested quality attributes",
+      "current": "Checkbox hides/shows nested attribute rows.",
+      "place": "E · Matrix display options",
+      "status": "Missing",
+      "gap": "Preserve this density control and keep objective values accessible.",
+      "check": "Toggle nested qualities without losing feature filters or column alignment.",
+      "source": "matrix"
+    },
+    {
+      "id": "M09",
+      "area": "Shared matrix",
+      "name": "Inspect concrete identities and values",
+      "current": "Cell hints expose concrete unique names and values behind compact cells.",
+      "place": "E · Cell detail on hover, focus or click",
+      "status": "Missing",
+      "gap": "The current mock has no full identity/value inspector. Provide a non-hover route too.",
+      "check": "Resolve a reference and inspect an exact long value from a compact cell.",
+      "source": "table"
+    },
+    {
+      "id": "M10",
+      "area": "Shared matrix",
+      "name": "Matching / total / displayed counts",
+      "current": "The table distinguishes matching variants from total and shows at most the first 100 matching columns.",
+      "place": "E · Matrix status and accessible paging/windowing",
+      "status": "Partial",
+      "gap": "The mock only says visible/total. Preserve these separate counts and make results beyond the visible window reachable.",
+      "check": "Filter thousands of variants; no visible-page count is mistaken for the total result count.",
+      "source": "matrix"
+    },
+    {
+      "id": "M11",
+      "area": "Shared matrix",
+      "name": "Reset filters",
+      "current": "A Reset filters button exists, but its shared click body is commented out in the audited source.",
+      "place": "E · Matrix toolbar → Reset filters",
+      "status": "Partial",
+      "gap": "The mock resets its three feature choices. Specify and implement a coherent reset across feature/value/range filters; do not preserve an inert handler.",
+      "check": "Reset restores matching data and clears generated feature constraints where applicable.",
+      "source": "matrix"
+    },
+    {
+      "id": "M12",
+      "area": "Shared matrix",
+      "name": "Remove a variant",
+      "current": "Configurator exposes removal. Shared matrix currently hardcodes removal buttons even though MOO configuration requests false.",
+      "place": "E · Variant column menu → Remove from working set",
+      "status": "Missing",
+      "gap": "Distinguish remove, filter and unselect. Source/config disagreement needs a deliberate compatibility decision; provide Undo as an improvement.",
+      "check": "Remove the intended ID consistently across views, then verify export membership.",
+      "source": "matrix"
+    },
+    {
+      "id": "M13",
+      "area": "Shared matrix",
+      "name": "Save all variants",
+      "current": "The matrix exports raw instance records to .data.",
+      "place": "E · Export → All generated variants",
+      "status": "Missing",
+      "gap": "Define all/generated versus matching versus selected explicitly. Current save loop depends on count after removal; do not copy that ambiguity.",
+      "check": "Export after filtering/removing and verify the named set and original instance records.",
+      "source": "matrix"
+    },
+    {
+      "id": "M14",
+      "area": "Shared matrix",
+      "name": "Preserve exact numbers and raw records",
+      "current": "The shared converter retains original instance text and exact numeric tokens.",
+      "place": "E · Value display and export; F · raw results",
+      "status": "Partial",
+      "gap": "The mock hardcodes rounded Bike values. Preserve lossless records; plotting approximation must not alter displayed/exported values.",
+      "check": "Large integers and exact reals survive load, inspection, filtering and export.",
+      "source": "numeric"
+    },
+    {
+      "id": "C01",
+      "area": "Configurator",
+      "name": "Generate N instances",
+      "current": "Run starts a batch; Get Instances requests N more. Default batch is 10.",
+      "place": "C · Run; D · Batch count + Get instances",
+      "status": "Placed",
+      "gap": "The mock replays the same six variants. Preserve incremental batches and stable IDs.",
+      "check": "Generate a batch, request another, and append without replacing previous results.",
+      "source": "worker"
+    },
+    {
+      "id": "C02",
+      "area": "Configurator",
+      "name": "Partial batch / exhausted search",
+      "current": "Completion reports all requested, some requested, or no additional instances.",
+      "place": "D · Generation status; F · details",
+      "status": "Missing",
+      "gap": "Distinguish no additional solutions from no rows matching current filters.",
+      "check": "Request more than exist and keep the partial batch available.",
+      "source": "worker"
+    },
+    {
+      "id": "C03",
+      "area": "Configurator",
+      "name": "Reload and reset generation",
+      "current": "Reload keeps solver settings but resets accumulated generation in the Configurator.",
+      "place": "D · Reload",
+      "status": "Placed",
+      "gap": "The mock does not model dataset replacement or IDs. Preserve this distinction from Get instances and Reset filters.",
+      "check": "Reload clears the prior batch as advertised and uses retained scopes.",
+      "source": "config"
+    },
+    {
+      "id": "C04",
+      "area": "Configurator",
+      "name": "Feature choices → reusable constraints",
+      "current": "Required/excluded feature choices generate Clafer constraints in a separate view.",
+      "place": "E · Constraints below matrix, visible with Copy",
+      "status": "Partial",
+      "gap": "The mock generates three paths only. Use full semantic paths and retain the manual copy/edit/compile loop.",
+      "check": "Require/exclude a nested feature, copy valid constraints, and regenerate from edited source.",
+      "source": "constraints"
+    },
+    {
+      "id": "C05",
+      "area": "Configurator",
+      "name": "Constraints reflect feature decisions only",
+      "current": "Generated constraints come from feature presence choices, not every text/range/display filter.",
+      "place": "E · Constraints caption and content",
+      "status": "Partial",
+      "gap": "Do not imply every narrowed result set is captured by the copied constraints.",
+      "check": "Apply a reference-value filter and verify it is not silently translated into an unrelated constraint.",
+      "source": "constraints"
+    },
+    {
+      "id": "C06",
+      "area": "Configurator",
+      "name": "Static configurations of temporal models",
+      "current": "Current web Configurator selects Alloy and uses traces of length 1 as instances.",
+      "place": "C · Compatible backend; D · Static configurations label",
+      "status": "Missing",
+      "gap": "Do not present this as arbitrary temporal trace exploration; that belongs in IDE.",
+      "check": "Open a temporal model and preserve the length-1 configuration behavior.",
+      "source": "configback"
+    },
+    {
+      "id": "C07",
+      "area": "Configurator",
+      "name": "Compare selected configurations",
+      "current": "Current Configurator disables selection; its help incorrectly suggests column selection.",
+      "place": "E · Optional selected-variant comparison",
+      "status": "New",
+      "gap": "Mock pins are an enhancement. They cannot replace existing batch, filter, constraints or removal operations.",
+      "check": "If retained, selecting variants does not alter generated constraints or the working set.",
+      "source": "config"
+    },
+    {
+      "id": "O01",
+      "area": "Optimization",
+      "name": "Run multi-objective optimization",
+      "current": "Compile and optimize a .cfr model; Auto/Choco/Z3 are exposed.",
+      "place": "C · Optimize",
+      "status": "Placed",
+      "gap": "The mock replays recorded data. Keep explicit optimization and objective directions from the model.",
+      "check": "Run an actual objective model and distinguish solver progress from visualization updates.",
+      "source": "mooback"
+    },
+    {
+      "id": "O02",
+      "area": "Optimization",
+      "name": "Override optimizer scope and max integer",
+      "current": "Checkboxes enable/disable overrides; default scope is 25, max integer 127 for Auto/Choco; Z3 omits max integer.",
+      "place": "C · Applicable bounds; G · Override / inferred choice",
+      "status": "Partial",
+      "gap": "The mock has unconditional fields. An unchecked override is semantically different from entering the same number.",
+      "check": "Run with inferred and overridden scopes and report the effective values.",
+      "source": "mooback"
+    },
+    {
+      "id": "O03",
+      "area": "Optimization",
+      "name": "Use cached results",
+      "current": "Input has a Use cached results option.",
+      "place": "A or C · Use cached results",
+      "status": "Missing",
+      "gap": "Keep a way to bypass the cache. New UI should identify the cached run and its source/settings.",
+      "check": "Cached and fresh runs are distinguishable; edited/imported source does not masquerade as the cached model.",
+      "source": "input"
+    },
+    {
+      "id": "O04",
+      "area": "Optimization",
+      "name": "Upload model without optimizing",
+      "current": "Uncheck Run optimization to load the model before adding saved instances.",
+      "place": "A · Load results → Model first",
+      "status": "Missing",
+      "gap": "This is an independent analysis workflow, not a failed optimization state.",
+      "check": "Upload a model without starting a solver, then load a .data file.",
+      "source": "moo"
+    },
+    {
+      "id": "O05",
+      "area": "Optimization",
+      "name": "Load / append .data instances",
+      "current": "Add Instances appends saved records to an established model/result context.",
+      "place": "A · Add instances (.data)",
+      "status": "Missing",
+      "gap": "Validate missing model, empty/malformed records and model association. Imported data is not automatically newly certified optimal.",
+      "check": "Append compatible saved records; an invalid file leaves the previous data usable.",
+      "source": "moodata"
+    },
+    {
+      "id": "O06",
+      "area": "Optimization",
+      "name": "Objectives and direction",
+      "current": "Objectives view lists each expression and min/max direction.",
+      "place": "E · Objectives strip/list",
+      "status": "Partial",
+      "gap": "Only two fixed objectives are shown. Support one, several, and long expressions without altering model objectives through display controls.",
+      "check": "Open the 1–5-objective examples and show every objective.",
+      "source": "goals"
+    },
+    {
+      "id": "O07",
+      "area": "Optimization",
+      "name": "Per-objective minimum / maximum filters",
+      "current": "Both ends of each quality range can be set independently; blank means the observed bound.",
+      "place": "E · Objectives and quality ranges",
+      "status": "Partial",
+      "gap": "Only maximum weight works in the mock. Preserve numeric entry, both bounds and all objectives.",
+      "check": "Filter two objectives simultaneously, clear one bound, and keep all views synchronized.",
+      "source": "goals"
+    },
+    {
+      "id": "O08",
+      "area": "Optimization",
+      "name": "Bubble front graph: up to four dimensions",
+      "current": "X, Y, color and bubble size can each encode a quality dimension; objectives drag onto these slots.",
+      "place": "E · Pareto graph with visible dimension selectors",
+      "status": "Partial",
+      "gap": "The mock is fixed to two axes. Keep all four channels; selectors provide a keyboard alternative to drag-and-drop.",
+      "check": "Map four different objectives and inspect the values/directions for a point.",
+      "source": "graph"
+    },
+    {
+      "id": "O09",
+      "area": "Optimization",
+      "name": "One-objective graph fallback",
+      "current": "For one objective, the graph uses variant index for the other axis.",
+      "place": "E · Pareto graph",
+      "status": "Missing",
+      "gap": "Do not assume every optimization problem has two goals.",
+      "check": "A one-objective example remains legible with no fabricated second objective.",
+      "source": "graph"
+    },
+    {
+      "id": "O10",
+      "area": "Optimization",
+      "name": "Hover / select variants across views",
+      "current": "Graph points, matrix columns and parallel lines share selection; hover highlights linked views.",
+      "place": "E · All coordinated result views",
+      "status": "Partial",
+      "gap": "Click selection works only for mock points/columns; parallel/spider interactions and hover linking are incomplete.",
+      "check": "Select/unselect from each entry point and see the same stable IDs everywhere.",
+      "source": "selection"
+    },
+    {
+      "id": "O11",
+      "area": "Optimization",
+      "name": "Arbitrary comparison selection size",
+      "current": "The selection controller has no three-variant cap.",
+      "place": "E · Selected variants",
+      "status": "Partial",
+      "gap": "The mock silently retains at most three pins. Remove this regression; warn about chart readability separately.",
+      "check": "Select four or more variants without silently losing earlier choices.",
+      "source": "selection"
+    },
+    {
+      "id": "O12",
+      "area": "Optimization",
+      "name": "Parallel coordinates across all objectives",
+      "current": "Each variant is a polyline across variant ID and objective axes.",
+      "place": "E · Parallel coordinates, visible alongside other views",
+      "status": "Partial",
+      "gap": "The mock omits the variant-ID axis and handles only two goals. Preserve all objectives and meaningful scales.",
+      "check": "Inspect a five-objective front and identify a specific variant.",
+      "source": "parallel"
+    },
+    {
+      "id": "O13",
+      "area": "Optimization",
+      "name": "Brush ranges on parallel axes",
+      "current": "Dragging an axis range filters; clicking an axis resets its brush.",
+      "place": "E · Parallel coordinates interactions",
+      "status": "Missing",
+      "gap": "Brush changes must update numeric ranges, graph and matrix consistently.",
+      "check": "Brush two axes, clear one, then clear all filters.",
+      "source": "parallelhelp"
+    },
+    {
+      "id": "O14",
+      "area": "Optimization",
+      "name": "Reorder parallel axes",
+      "current": "Drag axes to swap their order.",
+      "place": "E · Parallel coordinates axis controls",
+      "status": "Missing",
+      "gap": "Preserve reorder and add a keyboard alternative.",
+      "check": "Reorder without changing filters, selections or objective meaning.",
+      "source": "parallelhelp"
+    },
+    {
+      "id": "O15",
+      "area": "Optimization",
+      "name": "Parallel-coordinate scaling",
+      "current": "Min–Max and 0–Max scales are selectable.",
+      "place": "E · Parallel coordinates display options",
+      "status": "Missing",
+      "gap": "The mock uses a fixed better-up view. Keep scale choice and explicitly label any added direction normalization.",
+      "check": "Switch scale with negative/constant values and preserve exact value inspection.",
+      "source": "parallel"
+    },
+    {
+      "id": "O16",
+      "area": "Optimization",
+      "name": "Spider chart for selected variants",
+      "current": "Selected variants appear across objective axes, with a legend and linked hover.",
+      "place": "E · Spider chart comparison panel",
+      "status": "Partial",
+      "gap": "The mock has a degenerate two-axis display. Preserve the chart for suitable multi-objective data; explain or hide it when uninformative.",
+      "check": "Compare several variants with three or more objectives and accessible exact values.",
+      "source": "spider"
+    },
+    {
+      "id": "O17",
+      "area": "Optimization",
+      "name": "Common and different feature comparison",
+      "current": "Variant Comparer separates common structure from differing structure using full paths.",
+      "place": "E · Variant comparison → Common / Different",
+      "status": "Partial",
+      "gap": "The mock lists a few attributes and a delta; it omits general common/different structures.",
+      "check": "Compare variants whose differences are deeply nested, not only numeric objectives.",
+      "source": "comparer"
+    },
+    {
+      "id": "O18",
+      "area": "Optimization",
+      "name": "Clear / remove comparison selection",
+      "current": "Users can unselect variants and clear selection; current removal also interacts with the working dataset.",
+      "place": "E · Comparison selection actions",
+      "status": "Partial",
+      "gap": "Keep Unselect distinct from Remove from working set and Reset filters; make scope explicit.",
+      "check": "Clearing selection leaves source, filters and generated records intact.",
+      "source": "comparer"
+    },
+    {
+      "id": "O19",
+      "area": "Optimization",
+      "name": "Save selected variants",
+      "current": "Variant Comparer exports selected original records to .data.",
+      "place": "E · Comparison → Export selected",
+      "status": "Missing",
+      "gap": "Keep it distinct from all-generated and matching exports; do not round-trip through chart values.",
+      "check": "Export a non-contiguous set of IDs and reload the same records.",
+      "source": "comparer"
+    },
+    {
+      "id": "O20",
+      "area": "Optimization",
+      "name": "Combined filters across charts and matrix",
+      "current": "Quality ranges, feature decisions and value filters feed coordinated views.",
+      "place": "E · Active filters and Reset filters",
+      "status": "Partial",
+      "gap": "The mock has one range only; filters and selections must remain distinct. Define treatment of selected variants outside the filtered set.",
+      "check": "A selected but filtered-out variant remains identifiable rather than silently disappearing from comparison.",
+      "source": "moofilter"
+    },
+    {
+      "id": "O21",
+      "area": "Optimization",
+      "name": "Static-model restriction in the current web tool",
+      "current": "Current MOO client explicitly rejects temporal models.",
+      "place": "C · Capability feedback",
+      "status": "Missing",
+      "gap": "Preserve clear feedback until temporal optimization has an explicitly designed integration; backend support alone is not web parity.",
+      "check": "A temporal model never produces misleading static-only charts.",
+      "source": "moo"
+    },
+    {
+      "id": "W01",
+      "area": "Adjacent tools",
+      "name": "Wiki prose, fragments, editing and history",
+      "current": "Gitit hosts model pages with prose, model fragments and versioned editing.",
+      "place": "Separate Wiki, with shared visual language and suite navigation",
+      "status": "Separate",
+      "gap": "Do not replace literate pages/history with a source-only IDE. Full Gitit administration is outside the three-tool parity audit.",
+      "check": "Existing pages, history and edit routes remain usable.",
+      "source": "wiki"
+    },
+    {
+      "id": "W02",
+      "area": "Adjacent tools",
+      "name": "Wiki compiler presentation",
+      "current": "Fragments compile together; syntax, definition links, summaries/statistics, requested diagrams and source/HTML downloads are available.",
+      "place": "Separate Wiki presentation",
+      "status": "Separate",
+      "gap": "Preserve cross-fragment references and page-local errors; do not invent replacement diagrams.",
+      "check": "A multi-fragment page with forward references renders and downloads the whole model.",
+      "source": "wiki"
+    },
+    {
+      "id": "W03",
+      "area": "Adjacent tools",
+      "name": "Wiki → each web tool",
+      "current": "IDE, Configurator and MOO buttons open the page’s whole model in the selected tool.",
+      "place": "A · Incoming model with explicit mode",
+      "status": "Missing",
+      "gap": "Keep all three handoffs, reverse-proxy URL prefixes and legacy query compatibility.",
+      "check": "Each existing Wiki button opens the correct mode with all model fragments.",
+      "source": "wiki"
+    },
+    {
+      "id": "W04",
+      "area": "Adjacent tools",
+      "name": "VS Code authoring and language services",
+      "current": "The extension provides editor/language-server features and compiler/solver commands.",
+      "place": "Separate VS Code extension; compatible .cfr/artifacts",
+      "status": "Separate",
+      "gap": "Browser consolidation does not require migrating VS Code workflows or embedding an agent UI.",
+      "check": "The same 0.6.2 model and supported outputs work across CLI, editor and browser.",
+      "source": "vscode"
+    },
+    {
+      "id": "W05",
+      "area": "Adjacent tools",
+      "name": "Agent / command-line workflows",
+      "current": "Clafer skills guide model authoring, validation and solver use through files and commands.",
+      "place": "Separate skills / CLI; shared language and result contracts",
+      "status": "Separate",
+      "gap": "Do not add human GUI ceremony to agent use. Skill release alignment is adjacent work.",
+      "check": "Browser exports remain consumable by the supported CLI workflow.",
+      "source": "skills"
+    },
+    {
+      "id": "N01",
+      "area": "0.6.2 integration",
+      "name": "Versioned source / compiler / result identity",
+      "current": "0.6.2 is the requested target; the mock’s results were recorded with the current 0.6.1 deployment.",
+      "place": "A · Tool version; C · effective run settings; E · result identity",
+      "status": "New",
+      "gap": "Connect the target compiler/solver and distinguish edited source, compiled source, cached results and imported data.",
+      "check": "Every result identifies its producing model revision, backend and settings.",
+      "source": "java"
+    },
+    {
+      "id": "N02",
+      "area": "0.6.2 integration",
+      "name": "Capability-driven controls",
+      "current": "0.6.2 extends language/backend capabilities; explicit backends can reject unsupported constructs.",
+      "place": "C · Backend/status; G · applicable options",
+      "status": "New",
+      "gap": "Build from actual capabilities, including temporal/numeric types; do not infer semantics from visual model shape or regex parsing.",
+      "check": "Use static, temporal, decimal, real/double and newer syntax fixtures against the target release.",
+      "source": "java"
+    },
+    {
+      "id": "N03",
+      "area": "0.6.2 integration",
+      "name": "Truthful bounded assertion results",
+      "current": "A bounded check is scoped to object/numeric/trace bounds; absence of a model can make a check vacuous.",
+      "place": "E · Assertion outcomes + bounds; F · full explanation",
+      "status": "New",
+      "gap": "Never turn “no counterexample within bounds” into an unconditional proof or a generic green success.",
+      "check": "Unsatisfiable-model and failing-assertion examples produce distinguishable results.",
+      "source": "java"
+    },
+    {
+      "id": "N04",
+      "area": "0.6.2 integration",
+      "name": "Partial Pareto results and termination",
+      "current": "Z3 distinguishes certified points from completion of the entire front; timeout/unknown can leave valid emitted points.",
+      "place": "E · Front status; C · run controls; F · termination reason",
+      "status": "New",
+      "gap": "Keep already produced results and show incomplete / exhausted / cancelled / failed separately. Imported .data has separate provenance.",
+      "check": "A timed-out optimization preserves certified points without claiming a complete front.",
+      "source": "z3"
+    },
+    {
+      "id": "N05",
+      "area": "0.6.2 integration",
+      "name": "Timeout meaning",
+      "current": "Per-check solver timeouts and encoding/run budgets are different controls.",
+      "place": "G · Advanced run settings; C/F · active limits",
+      "status": "New",
+      "gap": "Expose applicable limits with units and scope; the mock’s minimum-integer/decimal-precision fields are not validated mappings.",
+      "check": "A timeout message identifies which limit fired and offers a relevant change.",
+      "source": "z3"
+    },
+    {
+      "id": "N06",
+      "area": "0.6.2 integration",
+      "name": "Typed / exact result representation",
+      "current": "Model JSON and solution/trace data serve different purposes; exact numeric values must survive presentation.",
+      "place": "E · Typed inspectors / exports",
+      "status": "New",
+      "gap": "Retain existing lossless conversion and extend adapters to the selected 0.6.2 formats; do not silently coerce rationals or large integers.",
+      "check": "Round-trip representative exact values and distinguish model IR from result data.",
+      "source": "java"
+    },
+    {
+      "id": "N07",
+      "area": "0.6.2 integration",
+      "name": "Optional temporal optimization",
+      "current": "0.6.2 supports an explicit initial-state or worst-case temporal objective policy in Z3.",
+      "place": "Future Optimization settings + trace-aware results",
+      "status": "New",
+      "gap": "This expands current web scope. Keep separate from parity; require policy and trace presentation before enabling it.",
+      "check": "Initial and worst policies are explicitly chosen and visible on every result.",
+      "source": "z3"
+    },
+    {
+      "id": "N08",
+      "area": "0.6.2 integration",
+      "name": "Optional unbounded-time assertion checking",
+      "current": "Z3 k-induction has distinct proved, vacuous, certified/unconfirmed counterexample or undefined, and inconclusive outcomes within object scopes.",
+      "place": "Future IDE check mode + detailed result inspector",
+      "status": "New",
+      "gap": "Separate from the existing bounded Check action. Preserve proof assumptions, witness certification and model-trace-existence qualification.",
+      "check": "Do not collapse these statuses or equate unbounded time with unbounded object population.",
+      "source": "z3"
+    },
+    {
+      "id": "N09",
+      "area": "0.6.2 integration",
+      "name": "Optional semantic navigation / diagnostics",
+      "current": "clafer-ls exists; the mock’s Go to symbol is only a source-text heuristic.",
+      "place": "B · Source navigation; F · Problems",
+      "status": "New",
+      "gap": "A real language-service integration can supply positions, names and imported definitions. It is not a substitute for original source access.",
+      "check": "Repeated names, templates/imports and deep paths jump to the correct semantic declaration.",
+      "source": "java"
+    },
+    {
+      "id": "N10",
+      "area": "0.6.2 integration",
+      "name": "Local source save and mode handoff",
+      "current": "The mock adds Save source and a single suite shell; these are not proof of existing shared-session behavior.",
+      "place": "A · Save; mode navigation",
+      "status": "New",
+      "gap": "Save works locally in the mock. Define how source is shared while each mode retains separate runs, filters and result identity.",
+      "check": "Switch modes without overwriting source or mixing feasibility instances with an optimized front.",
+      "source": "host"
+    },
+    {
+      "id": "L01",
+      "area": "Scale and usability",
+      "name": "Hundreds of declarations / deep nesting",
+      "current": "Existing editor folding and matrix collapse support navigation; the mock only tests a tiny sample.",
+      "place": "B · Editor; E · Matrix with bounded indentation",
+      "status": "New",
+      "gap": "Use row/column windowing, sticky identifiers, full-path lookup and independent scroll regions. Keep source visible by default.",
+      "check": "Review a representative 500-declaration, 12-level model with repeated names and long references.",
+      "source": "table"
+    },
+    {
+      "id": "L02",
+      "area": "Scale and usability",
+      "name": "Thousands of variants",
+      "current": "Existing table displays only the first 100 matching; MOO includes examples with thousands of records.",
+      "place": "E · Windowed matrix and scalable charts",
+      "status": "New",
+      "gap": "Offer access beyond the first visible columns. Render only what is visible without dropping data from filtering, comparison or export.",
+      "check": "Load the 10,000-record example; navigate beyond the first 100 and export the requested set.",
+      "source": "matrix"
+    },
+    {
+      "id": "L03",
+      "area": "Scale and usability",
+      "name": "Stable workspace geometry",
+      "current": "The user requires settings and run details not to shift the work area.",
+      "place": "G · Overlay; stable B–F docks",
+      "status": "Demo",
+      "gap": "The settings overlay demonstrates this. Extend the rule to errors, assertions, loading and result updates; resize only on user action.",
+      "check": "Opening/closing details preserves editor, matrix, console sizes and scroll positions.",
+      "source": "host"
+    },
+    {
+      "id": "L04",
+      "area": "Scale and usability",
+      "name": "No irrelevant state UI",
+      "current": "Current IDE disables temporal controls for static models; user prefers hiding irrelevant state controls.",
+      "place": "D/E · Temporal controls only when applicable",
+      "status": "New",
+      "gap": "Use compiler-reported model capabilities. No permanent States tab for feature-only models; retain a clear path for temporal models.",
+      "check": "Switch between a feature model and a temporal model without stale or misleading controls.",
+      "source": "ide"
+    },
+    {
+      "id": "L05",
+      "area": "Scale and usability",
+      "name": "Keyboard and accessible interaction",
+      "current": "Legacy charts depend heavily on hover and drag; the refresh must remain usable without them.",
+      "place": "All zones",
+      "status": "New",
+      "gap": "Labels, focus restoration, keyboard matrix navigation, non-drag axis assignment and non-color-only selection require explicit design.",
+      "check": "Complete open → run → filter → compare → export using the keyboard.",
+      "source": "table"
+    }
+  ],
+  "flows": [
+    {
+      "id": "F01",
+      "name": "Open → edit → compile → inspect",
+      "steps": [
+        "A: Open .cfr or choose a tool-specific example.",
+        "B: Review/edit source; C: choose scope inference and Compile.",
+        "E: Inspect HTML / explicit forms / IR / graph and download a chosen artifact.",
+        "C: Run only when solution generation is wanted."
+      ],
+      "recovery": "Invalid input retains the draft. A failed optional export is reported on that artifact while successful compilation remains usable.",
+      "coverage": "Source loading/editing is demonstrated; real compilation, complete catalogue and downloads are missing.",
+      "refs": [
+        "S01",
+        "S02",
+        "S04",
+        "S08",
+        "S09",
+        "I13",
+        "I14",
+        "I15",
+        "I16",
+        "I17",
+        "I18",
+        "I19"
+      ]
+    },
+    {
+      "id": "F02",
+      "name": "Inspect a reference without losing a draft",
+      "steps": [
+        "B: Keep an edited draft open.",
+        "A: Submit a file/example with Replace editor disabled.",
+        "E: Label the result with the reference source; offer its source tab.",
+        "B: Return to the original draft."
+      ],
+      "recovery": "Never present the unchanged draft as the source of the reference result. Replacing a dirty draft is an explicit action.",
+      "coverage": "The current Load into editor workflow is absent from the mock.",
+      "refs": [
+        "S03",
+        "S16"
+      ]
+    },
+    {
+      "id": "F03",
+      "name": "Static instance exploration",
+      "steps": [
+        "C: Choose backend and Run.",
+        "E/F: Inspect the first instance and graph/raw output.",
+        "D: Toggle Diff and request Next instance.",
+        "C/G: Adjust default, all or named scopes if more instances are needed.",
+        "C: Quit, or force stop if necessary."
+      ],
+      "recovery": "Exhausted, UNSAT, unknown, stopped and connection-lost are distinct. Completed results remain readable.",
+      "coverage": "Next/Diff work on recorded instances; real sessions, scope operations, graph and stop states are incomplete.",
+      "refs": [
+        "I01",
+        "I02",
+        "I03",
+        "I04",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S17",
+        "S19"
+      ]
+    },
+    {
+      "id": "F04",
+      "name": "Edit while a solver session is active",
+      "steps": [
+        "B: Edit source; E: mark old results as the previous compiled revision.",
+        "C: Compile the edited revision.",
+        "On success: reload the session with retained settings.",
+        "On failure: keep the old session/results identifiable; fix the draft and retry."
+      ],
+      "recovery": "A syntax error must not relabel the old solution as a result of the new source or silently discard the user’s settings.",
+      "coverage": "Stale source marking exists; successful/failed recompile and reload behavior is not implemented.",
+      "refs": [
+        "S15",
+        "S16",
+        "C03"
+      ]
+    },
+    {
+      "id": "F05",
+      "name": "Temporal trace exploration",
+      "steps": [
+        "C: Run with a compatible backend; D: choose maximum trace length.",
+        "E: Read states, transitions and loop structure; toggle Diff.",
+        "D: Next trace, Fork from state k, or Next configuration.",
+        "E: Inspect the returned trace in text and the existing solution graph."
+      ],
+      "recovery": "Static models omit temporal controls. Fork preserves the prefix before k; Next configuration has different semantics from Next trace.",
+      "coverage": "Entire trace workflow is missing beyond the Solution graph label.",
+      "refs": [
+        "I02",
+        "I04",
+        "I05",
+        "I06",
+        "I07",
+        "I08",
+        "L04"
+      ]
+    },
+    {
+      "id": "F06",
+      "name": "Check assertions → inspect a counterexample",
+      "steps": [
+        "D: Check all assertions or those at a specified source line.",
+        "E: Show one outcome per assertion with the run’s bounds.",
+        "E: Select a failed assertion and inspect its instance/trace counterexample.",
+        "B: Follow its source location, edit and rerun."
+      ],
+      "recovery": "No assertions, no feasible model, bounded success, counterexample and inconclusive need distinct messages. Optional k-induction is a separate check mode.",
+      "coverage": "Only the Check button/no-assertions placeholder exists.",
+      "refs": [
+        "I09",
+        "I10",
+        "I11",
+        "N03",
+        "N08"
+      ]
+    },
+    {
+      "id": "F07",
+      "name": "Configure by narrowing generated instances",
+      "steps": [
+        "C/D: Run and generate a batch of N instances.",
+        "E: Require/exclude features; search, collapse, sort or filter values.",
+        "E: Read matching / total / displayed counts and inspect concrete values.",
+        "D: Get N more instances, then apply the same choices to the expanded set."
+      ],
+      "recovery": "Zero matching generated instances is not a solver proof of impossibility. Partial batches and exhausted enumeration keep useful results.",
+      "coverage": "Three feature filters are demonstrated; generation and general matrix operations remain incomplete.",
+      "refs": [
+        "C01",
+        "C02",
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M06",
+        "M09",
+        "M10"
+      ]
+    },
+    {
+      "id": "F08",
+      "name": "Turn configuration choices into model constraints",
+      "steps": [
+        "E: Make feature choices and inspect generated constraints.",
+        "E: Copy; B: paste into the desired model location.",
+        "C: Compile and reload/run the changed model.",
+        "E: Inspect newly generated configurations."
+      ],
+      "recovery": "Only feature choices are translated. Display/value filters are not automatically constraints; source never changes just because a filter changed.",
+      "coverage": "The Bike example demonstrates copyable constraints; arbitrary paths and the solve loop are missing.",
+      "refs": [
+        "C04",
+        "C05",
+        "S15",
+        "M11"
+      ]
+    },
+    {
+      "id": "F09",
+      "name": "Curate and save a configuration set",
+      "steps": [
+        "E: Filter/search/sort the matrix and inspect nested values.",
+        "E: Remove a variant from the working set if desired.",
+        "E: Export the explicitly named set of variants.",
+        "D: Reload only when intentionally resetting generation."
+      ],
+      "recovery": "Filtering, removing, clearing selection and resetting generation must stay separate. Export membership must match its label.",
+      "coverage": "Removal, export and dataset lifecycle are absent.",
+      "refs": [
+        "M07",
+        "M08",
+        "M12",
+        "M13",
+        "C03",
+        "C07"
+      ]
+    },
+    {
+      "id": "F10",
+      "name": "Configure a temporal model’s static configurations",
+      "steps": [
+        "A/B: Open and compile a temporal model in Configurator.",
+        "C: Use the existing Alloy configuration path at trace length 1.",
+        "D: Generate batches; E: filter the resulting configurations.",
+        "A: Open IDE when full traces are needed."
+      ],
+      "recovery": "Do not describe these length-1 results as a full temporal exploration or proof about all behavior.",
+      "coverage": "No corresponding mock state exists.",
+      "refs": [
+        "C06",
+        "I05",
+        "W03"
+      ]
+    },
+    {
+      "id": "F11",
+      "name": "Optimize → narrow the Pareto result",
+      "steps": [
+        "C: Choose Auto/Choco/Z3, override or retain inferred bounds, and Optimize.",
+        "E: Read objective expressions/directions and result completeness.",
+        "E: Assign X/Y/color/size; enter min/max ranges or brush parallel axes.",
+        "E: Apply feature/value filters; inspect exact values and linked views."
+      ],
+      "recovery": "A timeout/unknown may leave certified points but an incomplete front. No points after filtering is distinct from an infeasible optimization.",
+      "coverage": "A two-objective recorded front and one upper-bound filter work; general ranges, axes, run status and matrix filters are missing.",
+      "refs": [
+        "O01",
+        "O02",
+        "O06",
+        "O07",
+        "O08",
+        "O09",
+        "O12",
+        "O13",
+        "O14",
+        "O15",
+        "O20",
+        "N04",
+        "N05"
+      ]
+    },
+    {
+      "id": "F12",
+      "name": "Compare tradeoffs → save selected variants",
+      "steps": [
+        "E: Select variants from graph, matrix or parallel lines.",
+        "E: Inspect common and different structure plus objective values.",
+        "E: Use parallel/spider views where informative; retain visible selection identities.",
+        "E: Unselect or export selected .data records."
+      ],
+      "recovery": "Filtering a selected variant must not silently discard the selection. Selecting a fourth variant must not evict the first.",
+      "coverage": "Some linked selection and simple deltas work; arbitrary selection size, common/different structure and export are missing.",
+      "refs": [
+        "O10",
+        "O11",
+        "O16",
+        "O17",
+        "O18",
+        "O19",
+        "M14"
+      ]
+    },
+    {
+      "id": "F13",
+      "name": "Analyze saved or cached optimization results",
+      "steps": [
+        "A/C: Choose cached results, or load a model with Run optimization off.",
+        "A: Add compatible .data files; append further files if needed.",
+        "E: Explore ranges, features and comparisons without a solver run.",
+        "E: Export selected or all original records."
+      ],
+      "recovery": "Report missing model, empty or malformed records, mismatches and unknown provenance. Do not label imported instances as a newly proved complete Pareto front.",
+      "coverage": "The entire saved/cached-data workflow is absent.",
+      "refs": [
+        "O03",
+        "O04",
+        "O05",
+        "O19",
+        "M13",
+        "N04"
+      ]
+    },
+    {
+      "id": "F14",
+      "name": "Cancel, stop, recover and inspect output",
+      "steps": [
+        "C/F: Show active operation and progress without moving the workspace.",
+        "C: Cancel input/optimization, Quit a REPL, or force stop a stuck process.",
+        "F: Keep raw messages and completed results.",
+        "C: Retry with explicit settings or restart after connection loss."
+      ],
+      "recovery": "Do not erase the model, interpret a network error as UNSAT, or leave enabled controls attached to a dead session.",
+      "coverage": "Output and Quit are visible; real cancellation, forced stop, recovery and session states are missing.",
+      "refs": [
+        "S17",
+        "S18",
+        "S19",
+        "S20",
+        "S23",
+        "S24",
+        "L03"
+      ]
+    },
+    {
+      "id": "F15",
+      "name": "Wiki → workbench → reusable artifacts",
+      "steps": [
+        "Wiki: Read/edit a literate model page; fragments compile together.",
+        "Wiki: Choose IDE, Configurator or Optimization.",
+        "A/B: Load the whole model into the requested mode with origin visible.",
+        "E: Generate/export results; save source for further Wiki/CLI/editor use."
+      ],
+      "recovery": "Preserve existing URLs and all fragments. Wiki page compilation rejects imports; standalone web models have a different import contract.",
+      "coverage": "Wiki stays separate; incoming-link compatibility is missing from the mock.",
+      "refs": [
+        "W01",
+        "W02",
+        "W03",
+        "S05",
+        "S06",
+        "S07",
+        "N10"
+      ]
+    },
+    {
+      "id": "F16",
+      "name": "Move between suite modes without losing work",
+      "steps": [
+        "B: Keep the same authored model available.",
+        "A: Choose IDE, Configurator or Optimization explicitly.",
+        "C/E: Restore that mode’s settings, filters and previous result context.",
+        "C: Start a new run only when requested and valid for that mode."
+      ],
+      "recovery": "Never treat ordinary generated instances as an optimized front. A model without objectives may open Optimization with an explanatory empty state rather than invented goals.",
+      "coverage": "Mode switching is demonstrated, but the mock reuses one fixture; independent result/session contexts are not designed yet.",
+      "refs": [
+        "S10",
+        "S23",
+        "O06",
+        "O21",
+        "N01",
+        "N10"
+      ]
+    }
+  ],
+  "decisions": [
+    [
+      "D01",
+      "Keep visible",
+      "Source, explicit tool names, primary run actions, applicable bounds, result content and Output stay in the main workspace. Advanced fields use a stable overlay; per-mode primary actions stay out of overflow menus."
+    ],
+    [
+      "D02",
+      "Keep result views together",
+      "Optimization retains objectives/ranges, bubble graph, parallel coordinates, matrix, comparer and spider chart. Resize/collapse/expand is user-controlled; a single generic Explore view does not replace them."
+    ],
+    [
+      "D03",
+      "Decide window flexibility",
+      "Resizable docks with expand/restore are proposed to replace floating windows. Free placement is an existing affordance; validate this replacement with users who arrange several views together. No silent removal."
+    ],
+    [
+      "D04",
+      "Preserve reference runs",
+      "Keep the ability to run an example without overwriting the current draft, with explicit source identity. Always-visible source must mean the relevant source, not an unrelated editor buffer."
+    ],
+    [
+      "D05",
+      "Separate data operations",
+      "Filter narrows visible records; select chooses comparison records; remove changes the working set; Get instances appends; Reload resets generation; export names its set. These operations must never be conflated."
+    ],
+    [
+      "D06",
+      "Fix documented/code mismatches deliberately",
+      "Full scope inference and optimizer cores/instance-limit controls appear in old help/shared scaffolding but are not exposed by current backend configuration. Configurator selection is disabled despite help text. Reset filters has an inert shared handler; removal/export paths have inconsistencies. Preserve the user intent, not the defective wiring."
+    ],
+    [
+      "D07",
+      "Remove mock regressions",
+      "Restore Diff’s default-on behavior. Remove the three-pin cap. Do not offer Alloy optimization or a Z3 Max int field. Replace the placeholder custom-scope/minimum-integer/decimal-precision form with supported controls."
+    ],
+    [
+      "D08",
+      "Make additive scope explicit",
+      "Save source, persistent cross-mode contexts, Configurator comparisons, semantic navigation, structured Problems, exact decimal sorting and undoable removal are enhancements. They do not count as existing feature parity."
+    ],
+    [
+      "D09",
+      "Separate 0.6.2 compatibility from expansion",
+      "Version/capability/result adapters and truthful bounded/partial outcomes are required. Temporal optimization and k-induction are optional browser feature additions, not prerequisites for preserving current web workflows."
+    ],
+    [
+      "D10",
+      "Preserve existing semantics of diagrams",
+      "Use current compiler model graphs and solver solution graphs first. New SoSyM-style class or FODA projections require their own semantic specification and are outside this UX refresh."
+    ],
+    [
+      "D11",
+      "Keep scope of the suite clear",
+      "The three interactive tools share the same common-platform revision. ClaferWiki has a separate presentation stack; VS Code and agent skills remain adjacent clients. One visual product does not require rewriting every client or deciding repository ownership now."
+    ]
+  ],
+  "gates": [
+    [
+      "Static feature model",
+      "Pure feature hierarchy, no objectives, no states",
+      "Source and matrix usable; no irrelevant temporal controls or invented objectives."
+    ],
+    [
+      "Relational model",
+      "Inheritance, references, repeated names, abstract/concrete clafers",
+      "Model/result identity, filters, collapse and concrete value inspection remain correct."
+    ],
+    [
+      "Mid-size model",
+      "Representative 500 declarations, 12 levels, long paths; a proposed review fixture, not a measured limit",
+      "No clipping or unusable indentation; row/column navigation and source folding stay responsive."
+    ],
+    [
+      "Large result set",
+      "Existing PT 10,000-record example",
+      "All records remain filterable/exportable; visible-window counts are explicit."
+    ],
+    [
+      "Optimization dimensions",
+      "Existing one- through five-objective examples",
+      "Axis assignment, scales, brushes and comparisons work across dimensionalities."
+    ],
+    [
+      "Numeric types",
+      "Decimal, exact real, double, large integer and supported typed values",
+      "Exact text/export survives; chart approximations are labeled and isolated."
+    ],
+    [
+      "Temporal model",
+      "Several states, a loop, a fork and alternate configuration",
+      "All existing trace commands and counterexample views remain available only when applicable."
+    ],
+    [
+      "Assertions and failures",
+      "Passing/failing assertion, infeasible model, optional export error, timeout, cancellation, lost connection",
+      "Distinct outcomes, preserved work and actionable recovery; no false success."
+    ],
+    [
+      "Round trips",
+      "Wiki handoff, imports, .data append, all/selected export, two simultaneous tabs",
+      "No source loss, cross-session data mixing or changed result meaning."
+    ],
+    [
+      "Human interaction",
+      "Keyboard use, resized panes, narrow window, changing focus and reading old log lines",
+      "No layout jump, surprise focus movement, color-only meaning or forced auto-scroll."
+    ]
+  ],
+  "scope": "Source-based audit of ClaferIDE, ClaferConfigurator, ClaferMooVisualizer and their shared platform, with Wiki handoffs and 0.6.2 integration requirements separated. Mock statuses describe presentation coverage only; no production solver integration is implemented.",
+  "legend": {
+    "Demo": "Interaction demonstrated with local/recorded data; production integration still required.",
+    "Partial": "Some of the interaction or data shape is represented; substantial behavior is missing.",
+    "Placed": "A control or output label exists, but the operation is a placeholder.",
+    "Missing": "The current workflow has no working representation in Compact dock.",
+    "Separate": "Retain in its existing adjacent client; preserve handoffs.",
+    "New": "Proposed enhancement, release-integration requirement, or optional expansion; not existing browser parity."
+  }
+}

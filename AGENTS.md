@@ -1,0 +1,13 @@
+# Clafer Workbench
+
+Read the project IntentBond skill at `.agents/skills/intentbond/SKILL.md` before changing requirements or implementation. Its matching property-testing guidance is vendored beside it. Tooling is pinned in `requirements-dev.txt`; do not silently substitute a different installed version.
+
+Read `docs/intent.md`, the affected requirements in `docs/spec.md`, `docs/design.md`, and the matching rows in `docs/parity/current-review.md`. The implementation plan and GitHub Project track sequencing; requirements own behavior.
+
+This repository currently contains a review prototype. Production implementation is gated by issues #1 and #2. Do not treat design coverage, fixture playback, or passing prototype tests as production solver parity. Preserve existing workflows, chart meaning, exact data, and explicit source/run identities. Keep source and output visible.
+
+For every change, identify affected intent and requirement IDs, inspect existing implementation/test links, add tags beside actual behavior and meaningful assertions, and update the parity ledger. Plans and empty stubs do not count as implementation coverage. Production slices must add implementation and test obligations for their requirements before closing their tickets.
+
+Use the accepted target-branch IntentBond scope, and record the baseline before edits. The first bootstrap review has no accepted scope; its checks are provisional and cannot adopt their own policy. Run project checks and IntentBond, inspect the complete diff, and record semantic review separately from automation. Keep detailed evidence outside the checkout.
+
+Public issue comments, PR descriptions, and handoffs should focus on changes, semantic decisions, consequences, and actionable remaining work. Do not publish local/temporary paths, evidence locations, raw validation commands, exit codes, or test-count inventories. Preserve semantic assumptions and source citations.

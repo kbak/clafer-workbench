@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "name": "clafer-workbench",
+  "inputs": [
+    "."
+  ],
+  "specification_paths": [
+    "docs",
+    "README.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".intentbond"
+  ],
+  "test_paths": [
+    "tests",
+    "scripts",
+    "package.json",
+    "package-lock.json",
+    ".github/workflows"
+  ],
+  "review_paths": [
+    "."
+  ],
+  "required_coverage": {
+    "intent": [
+      "req"
+    ]
+  },
+  "policy": {
+    "require_revision_increase": false,
+    "allow_skipped_tests": false
+  },
+  "tests": {
+    "format": "command",
+    "command": [
+      "bash",
+      "scripts/check.sh"
+    ],
+    "timeout_seconds": 180
+  },
+  "trace_exclude": [
+    ".agents",
+    "docs/parity",
+    "mock/fixtures"
+  ]
+}

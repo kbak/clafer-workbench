@@ -1,0 +1,91 @@
+# Design mapping
+
+Proposed production modules below do not exist yet. The executable prototype lives under `mock/`; it is not a production backend.
+
+### Review Compact Dock parity before production
+`dsn~review~1`
+
+Review-only prototype and an item-by-item parity ledger; preserve source citations.
+
+Covers:
+- `req~review~1`
+
+### Bind operations to explicit documents
+`dsn~documents~1`
+
+Document/session records with stable IDs and immutable run snapshots; mode handoff creates an explicit copy. Planned module: src/workspace.
+
+Covers:
+- `req~documents~1`
+
+### Keep source and raw output visible
+`dsn~layout~1`
+
+Pinned source/output with resizable analysis docks; Problems is an adjunct to raw output. Planned module: src/shell.
+
+Covers:
+- `req~layout~1`
+
+### Respect toolchain capabilities and defaults
+`dsn~capabilities~1`
+
+Versioned capability and command adapters; requested settings separate from recorded effective settings. Planned modules: src/toolchain, server/adapters.
+
+Covers:
+- `req~capabilities~1`
+
+### Preserve solver lifecycle and outcome meaning
+`dsn~lifecycle~1`
+
+Typed lifecycle events and outcomes; cancellation keyed by run identity. Planned module: src/runs.
+
+Covers:
+- `req~lifecycle~1`
+
+### Preserve instance and temporal analysis
+`dsn~ide~1`
+
+IDE panels consume typed snapshots and actual compiler/solver artifacts. Planned module: src/tools/ide.
+
+Covers:
+- `req~ide~1`
+
+### Preserve typed identities and exact data
+`dsn~data~1`
+
+Lossless record store plus exact numeric comparator; structured identities are not reconstructed by deleting suffixes. Planned module: src/results.
+
+Covers:
+- `req~data~1`
+
+### Preserve configuration exploration
+`dsn~configure~1`
+
+Configuration controller over the shared matrix; choices remain separate from quality filters and solving. Planned module: src/tools/configurator.
+
+Covers:
+- `req~configure~1`
+
+### Preserve optimization and chart semantics
+`dsn~optimize~1`
+
+Separate result membership, filtering, comparison selection and chart encodings. Direct pointer operations retain keyboard alternatives. Planned module: src/tools/optimization.
+
+Covers:
+- `req~optimize~1`
+
+### Preserve entry points and authoring choices
+`dsn~compatibility~1`
+
+Compatibility route handlers and explicit tool/source handoffs; no mandatory migration of the Wiki CMS. Planned module: src/compat.
+
+Covers:
+- `req~compatibility~1`
+
+### Maintain intent-to-code links
+`dsn~traceability~1`
+
+Pinned IntentBond and OFT with base-owned scope, trace checks, native tests, and explicit semantic review. Planned modules: docs, .intentbond, .github/workflows.
+
+Covers:
+- `req~traceability~1`
