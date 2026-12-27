@@ -20,6 +20,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-dependency-path: src/toolchain/contract.ts
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
