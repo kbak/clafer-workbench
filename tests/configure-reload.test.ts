@@ -10,7 +10,7 @@ import { ResultDataset } from "../src/results/store.ts";
 const root = process.env.CLAFER_TOOLCHAIN_ROOT;
 if (!root) throw new Error("Configure reload requires the pinned native toolchain");
 const native = new ClaferToolchain(installationFromRoot(root));
-for (const [backend, temporal] of [["choco", false], ["alloy", false], ["z3", false], ["alloy", true]] as const) {
+for (const [backend, temporal] of [["choco", false], ["alloy", false], ["z3", false], ["alloy", true], ["z3", true]] as const) {
   // [utest->req~configuration-reset~1]
   test(`${backend}${temporal ? " temporal" : ""}: loaded-source reload uses its captured imports without Compile, restores bounds and waits for Get instances without skipping the first result`, async t => {
     const service = await startService({ client: native, assets: path.resolve("dist") }); t.after(() => service.close());
@@ -66,3 +66,35 @@ for (const [backend, temporal] of [["choco", false], ["alloy", false], ["z3", fa
     assert.equal((await post("start", candidate)).body.generation.records, count, "retry after enumeration cannot reset again");
   });
 }
+
+// [utest->req~configuration-reset~1]
+test("z3 temporal-to-static Configure Compile reload rejects fabricated trace bounds and preserves the original session", async t => {
+  const service = await startService({ client: native, assets: path.resolve("dist") }); t.after(() => service.close());
+  const owner = crypto.randomUUID();
+  const post = async (route: string, body: object) => {
+    const response = await fetch(service.origin + route, { method: "POST", headers: { "Content-Type": "application/json", "X-Workbench-Session": owner }, body: JSON.stringify(body) });
+    return { status: response.status, body: await response.json() };
+  };
+  const serviceId = (await post("/api/session/hello", {})).body.serviceId;
+  const poll = async (sessionId: string): Promise<SessionPoll> => (await post("/api/session/poll", { serviceId, sessionId, after: 0 })).body;
+  const wait = async (id: string, state: string) => {
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) { const p = await poll(id); if (p.snapshot.state === state) return p; await delay(15); }
+    assert.fail(JSON.stringify((await poll(id)).snapshot));
+  };
+  const temporal = { documentId: "z3-switch", revision: 1, entry: "model.cfr", files: { "model.cfr": "initial Anchor\nfinal Feature ?\n" } };
+  const original = { serviceId, sessionId: crypto.randomUUID(), requestId: crypto.randomUUID(), source: temporal, settings: { tool: "configure", backend: "z3", scope: 1, limit: 10 } };
+  assert.equal((await post("/api/session/start", original)).status, 202);
+  const loaded = await wait(original.sessionId, "ready"); assert.equal(loaded.snapshot.generation.bounds!.traceLength, 1);
+  const edited = { documentId: "z3-switch", revision: 2, entry: "model.cfr", files: { "model.cfr": "Feature ?\n" } };
+  const res = await fetch(service.origin + "/api/compile-all", { method: "POST", headers: { "Content-Type": "application/json", "X-Workbench-Session": owner }, body: JSON.stringify({ requestId: crypto.randomUUID(), source: edited }) });
+  assert.equal(res.status, 200);
+  const events = (await res.text()).trim().split("\n").map(l => JSON.parse(l));
+  const done = events.find(e => e.type === "result").value;
+  const candidate = { serviceId, sessionId: crypto.randomUUID(), requestId: crypto.randomUUID(), source: edited,
+    settings: { tool: "configure", backend: "z3", scope: 1, limit: 10 }, imports: { inputDigest: done.closure.inputDigest, digest: done.closure.digest }, reloadFrom: original.sessionId };
+  assert.equal((await post("/api/session/start", candidate)).status, 202);
+  const failed = await wait(candidate.sessionId, "closed");
+  assert.equal(failed.snapshot.reload!.status, "failed");
+  assert.equal((await poll(original.sessionId)).snapshot.state, "ready");
+});

@@ -93,8 +93,10 @@ export class MatrixPanel {
   retainValueFilters(previous: MatrixPanel): void {
     const report = this.model.retainValueFilters(previous.model), status = this.get(".matrix-reload");
     status.hidden = false;
-    status.append(make("span", `Reload reset configurations, removals and feature choices. ${report.retained.length} value filters kept; ${report.omitted.length} omitted. `));
-    status.append(action("Filter transfer details", () => this.inspectTransfer(report)));
+    status.replaceChildren(
+      make("span", `Reload reset configurations, removals and feature choices. ${report.retained.length} value filters kept; ${report.omitted.length} omitted. `),
+      action("Filter transfer details", () => this.inspectTransfer(report)),
+    );
     this.render();
   }
   private inspectTransfer(report: FilterTransfer): void {

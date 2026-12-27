@@ -280,6 +280,7 @@ function render(): void {
   for (const [id, panel] of solutionPanels) if (!retainedRuns.has(id)) { panel.deactivate(); solutionPanels.delete(id); }
   for (const id of assertionPanels.keys()) if (!retainedRuns.has(id)) assertionPanels.delete(id);
   for (const id of modelPanels.keys()) if (!retainedRuns.has(id)) modelPanels.delete(id);
+  for (const id of matrices.keys()) if (!retainedRuns.has(id)) matrices.delete(id);
   renderResults(doc.runs);
   updateBoundsOverlay?.();
 }

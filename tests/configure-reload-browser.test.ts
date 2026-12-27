@@ -59,9 +59,12 @@ test('Compile reloads edited source, reports incompatible value filters, and pre
   await run(page); await filters(page);
   await run(page, true); await filters(page);
   const reference = 'Product\n  feature ?\n  cost -> int\n  [ cost >= 1 && cost <= 3 ]\n';
-  await edit(page, reference); await page.locator('#compile').click();
+  await edit(page, reference);
+  const committed = page.waitForResponse(async r => r.url().endsWith('/api/session/poll') && (await r.json().catch(() => null))?.snapshot?.reload?.status === 'committed', { timeout: 30_000 });
+  await page.locator('#compile').click();
   await page.locator('[data-slot="draft"]').click();
   assert.match(await page.locator('.matrix-counts').innerText(), /0 matching \/ 3 working · 4 retained/);
+  await committed;
   await page.locator('[data-view="solutions"]').click();
   await page.locator('[data-slot="reference"]').click(); await reloadReady(page);
   await page.locator('[data-view="matrix"]').click();

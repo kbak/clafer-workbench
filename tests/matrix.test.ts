@@ -162,14 +162,16 @@ test("reload retains exact primitive value filters across UID shifts, resets cho
 // [utest->req~configuration-reset~1]
 test("reload explains removed, ambiguous, changed-type and object-identity filter omissions", () => {
   const ref = d("ref", ["ref"], { reference: { primitive: null, targets: ["target"], set: false }, wireReference: "target" });
-  const old = model([valued("removed"), valued("ambiguous"), valued("changed"), d("target"), ref]);
-  for (const id of ["removed", "ambiguous", "changed"]) old.setFilter(row(old, [id]).key, { min: "1" });
+  const bag = d("bag", ["bag"], { reference: { primitive: "int", targets: [], set: false }, wireReference: "int" });
+  const old = model([valued("removed"), valued("ambiguous"), valued("changed"), bag, d("target"), ref]);
+  for (const id of ["removed", "ambiguous", "changed", "bag"]) old.setFilter(row(old, [id]).key, { min: "1" });
   old.setFilter(row(old, ["ref"]).key, { pattern: "target\\$0" });
-  const next = model([valued("a1", "int", ["ambiguous"]), valued("a2", "int", ["ambiguous"]), valued("changed", "string"), d("target"), ref]);
+  const next = model([valued("a1", "int", ["ambiguous"]), valued("a2", "int", ["ambiguous"]), valued("changed", "string"), valued("bag", "int", ["bag"]), d("target"), ref]);
   const report = next.retainValueFilters(old);
-  assert.deepEqual(report.retained, []); assert.deepEqual(report.omitted.map(x => x.path), ["removed", "ambiguous", "changed", "ref"]);
+  assert.deepEqual(report.retained, []); assert.deepEqual(report.omitted.map(x => x.path), ["removed", "ambiguous", "changed", "bag", "ref"]);
   assert.match(report.omitted[0]!.reason, /removed/); assert.match(report.omitted[1]!.reason, /Ambiguous/);
-  assert.match(report.omitted[2]!.reason, /type changed/); assert.match(report.omitted[3]!.reason, /instance identities/);
+  assert.match(report.omitted[2]!.reason, /type changed/); assert.match(report.omitted[3]!.reason, /type changed/);
+  assert.match(report.omitted[4]!.reason, /instance identities/);
   assert.deepEqual(next.activeFilters(), []);
 });
 
