@@ -232,3 +232,11 @@ dialog p { line-height:1.7; }
 .results .model-report-text,.results .model-report-errors { margin:0; padding:10px; white-space:pre; font-size:12px; }
 .model-report-errors { color:#9f3039; border-top:1px solid #e1e8ed; }
 .model-report-choice { max-width:280px; }
+
+.overlay-body:has(.constraint-view) { display:flex; padding:8px 12px; overflow:hidden; }
+.constraint-view { display:flex; flex-direction:column; gap:4px; min-height:0; width:100%; overflow:auto; }
+.constraint-view p { margin:0; font-size:12px; line-height:1.35; }
+.constraint-view details { margin:0; font-size:12px; flex:none; }
+.constraint-view .feature-constraints { flex:1; width:100%; max-width:100%; min-height:64px; margin:0; resize:none; font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace; white-space:pre; overflow:auto; }
+.constraint-actions { display:flex; gap:6px; flex:none; }
+.constraint-status { min-height:16px; flex:none; }
