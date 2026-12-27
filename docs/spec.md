@@ -807,3 +807,23 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+### Render the linked bubble front
+`req~bubble-chart~1`
+
+The Optimize Bubble view assigns captured objectives to X, Y, color and radius through direct drag/drop and keyboard selects. Defaults use the first four native objectives in order. A single objective uses retained variant index for the other axis; moving it between X/Y also moves the index. Assignments and drag payloads are local to the captured run. Every objective remains available by full source/direction, including long expressions and unsupported projections. Models with no objectives have no fabricated front axes.
+
+Use raw linear domains over the working dataset, independent of active filters, without minimize/maximize reversal. Filters hide points without rescaling domains; working removal/Undo can change domains. Color runs red–yellow–green from raw low to high. Radius varies linearly from 8 to 16 pixels. A constant domain centers equal positions and uses a uniform middle color/radius, explicitly identified as constant; this replaces the legacy degenerate color/radius fallback that could extrapolate outside its legend. An unassigned color/radius is uniform.
+
+Preserve exact values for bounds, inspection, filtering and exports. Subtract exact values before approximating their relative screen positions so adjacent large integers do not collapse merely through binary64 conversion. Relative decimal exponent expansion beyond 20,000 digits or otherwise unrenderable coordinates produce an explicit unplotted reason, with exact values still available. Unavailable assigned values cannot be invented or silently omitted: report unplotted counts and allow inspection of every matching record. There is no point cap or deduplication of tied configurations.
+
+Point click and keyboard activation share stable selection with Matrix and Compare; hover/focus shares highlighting. Keyboard navigation and a matching-variant picker make overlapping/tied points reachable. Selection, working membership and filters remain separate. Exact inspection includes every goal, captured source/run provenance and original records, including imported/partial results without stronger proof claims. Unchanged updates preserve focused point/control DOM. Source and Output remain visible and stationary; charts resize within their pane.
+
+Sources: [legacy assignments and one-goal fallback](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/modules/md_graph.js), [legacy raw scales and radius](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/visualizers/graph_visualizer.js). This refines `req~optimize~1`; parallel coordinates, spider scaling and brushing remain separate acceptance.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

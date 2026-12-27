@@ -286,3 +286,31 @@ dialog p { line-height:1.7; }
 .objective-filter-status .objective-filter-counts { margin-right:auto; }
 .objective-values-panel .objective-filter-counts { margin:3px 0; font-size:11px; }
 .objective-values-panel .objective-range-error { margin:2px 0; font-size:11px; }
+
+.results .bubble-panel { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; padding:0; border:0; overflow:auto; font-size:11px; }
+.bubble-goals { display:flex; gap:4px; padding:2px 6px; overflow-x:auto; flex-shrink:0; }
+.bubble-goals .bubble-goal { min-height:20px; padding:1px 5px; font-size:11px; max-width:145px; overflow:hidden; text-overflow:ellipsis; flex-shrink:0; cursor:grab; }
+.bubble-assignments { display:flex; gap:6px; padding:2px 6px; flex-shrink:0; overflow-x:auto; }
+.bubble-assignments label { min-width:90px; flex:1; }
+.bubble-assignments select { min-width:0; width:100%; min-height:23px; padding:2px 3px; font-size:11px; }
+.bubble-actions { display:flex; align-items:center; gap:4px; padding:2px 6px; flex-shrink:0; overflow-x:auto; white-space:nowrap; }
+.bubble-actions button,.bubble-actions select { min-height:22px; padding:1px 5px; font-size:11px; }
+.bubble-variant { width:110px; min-width:90px; }
+.bubble-counts { margin-right:auto; }
+.bubble-message { margin:0; padding:3px 6px; font-size:11px; background:#fff5e9; }
+.bubble-plot { flex:1; min-height:80px; min-width:300px; overflow:hidden; }
+.bubble-plot svg { display:block; }
+.bubble-point { cursor:pointer; outline:none; }
+.bubble-point circle { fill-opacity:.7; stroke:#486b78; stroke-width:1; }
+.bubble-point.analysis-selected circle { stroke:#152c52; stroke-width:3; fill-opacity:1; }
+.bubble-point.analysis-hovered circle,.bubble-point:focus circle { stroke:#020916; stroke-width:4; stroke-dasharray:2 2; fill-opacity:1; }
+.bubble-domain { font:10px ui-monospace,Consolas,monospace; fill:#526579; }
+.bubble-axis-label { font-size:10px; fill:#294e64; }
+.bubble-legend { display:flex; gap:12px; padding:2px 6px; flex-shrink:0; overflow-x:auto; white-space:nowrap; border-top:1px solid #e1e8ed; }
+.bubble-color-legend::before { content:""; display:inline-block; width:35px; height:7px; margin-right:4px; background:#4b93a6; }
+.bubble-color-legend.variable::before { background:linear-gradient(to right,red,yellow,green); }
+.bubble-color-legend.constant::before { background:yellow; }
+
+.bubble-point text,.bubble-highlight text { font:bold 9px ui-sans-serif,sans-serif; fill:#163245; stroke:white; stroke-width:2px; paint-order:stroke; pointer-events:none; }
+.bubble-highlight { pointer-events:none; }
+.bubble-highlight circle { fill:none; stroke:#020916; stroke-width:4; stroke-dasharray:2 2; }
