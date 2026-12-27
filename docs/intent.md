@@ -1,6 +1,6 @@
 # Product intent
 
-Target: Clafer and chocosolver 0.6.2. The first delivery is a reviewable Compact Dock prototype. Production work starts after the parity review is accepted.
+Target: Clafer and chocosolver 0.6.2. Compact Dock is the presentation baseline. Production work follows the sourced parity requirements and recorded workflow decisions.
 
 ### Preserve expert workflows
 `intent~workflow-parity~1`

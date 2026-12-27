@@ -1,11 +1,11 @@
 # Behavioral requirements
 
-These are product obligations. Their current Needs links require design coverage only because production implementation has not begun. Prototype obligations below additionally require real code and tests. Design coverage is not production coverage. Production slices must add implementation and test obligations before claiming completion.
+These are product obligations. Their current Needs links require design coverage because production implementation has not begun. Design coverage is not implementation coverage. Production slices must add implementation and test obligations before claiming completion.
 
 ### Review Compact Dock parity before production
 `req~review~1`
 
-The review must cover the existing feature and workflow map, identify remaining differences, and distinguish recorded, simulated and connected behavior. Production tickets remain blocked until the review decision is recorded.
+Review the sourced feature and workflow audit, record deliberate differences and acceptance criteria, and retain unresolved decisions in the linked tickets before production work. Historical prototype observations do not establish implementation coverage or connected solver behavior.
 
 Parity: S01–S24, I01–I19, M01–M14, C01–C07, O01–O21, W01–W05, N01–N10, L01–L05.
 
@@ -77,7 +77,7 @@ Needs: dsn
 ### Preserve typed identities and exact data
 `req~data~1`
 
-Keep compiler UIDs, inheritance, declaration paths, multiplicity and concrete instance IDs distinct. Retain exact integers, decimals, rational values, strings and references through inspect, filter, sort and export. Reject malformed imports atomically; require matching declaration/schema association without claiming feasibility.
+Keep compiler UIDs, inheritance, declaration paths, multiplicity and concrete instance IDs distinct. Retain exact integers, decimals, rational values, strings and references through inspect, filter, sort and export. Comparisons distinguish adjacent large integers and exact fractions. Text filters use case-sensitive regular expressions with semicolon OR; invalid expressions retain the previous filter. Distinct considers every matching variant, independent of the displayed page. Reject malformed tails and unknown declaration paths atomically; require matching declaration/schema association without claiming feasibility.
 
 Parity: M01, M05–M10, M14, O05, N06.
 
@@ -133,53 +133,3 @@ Covers:
 - `intent~traceable-delivery~1`
 
 Needs: dsn
-
-### Active document targeting
-`req~mock-document-target~1`
-
-In the prototype, Compile takes the source shown in the active Draft or Reference tab. Editing/switching one document must not discard the other document or its editor history. Unsupported source edits retain prior results with an explicit warning.
-
-Covers:
-- `intent~trusted-analysis~1`
-
-Needs: impl, utest
-
-### Independent mock sessions
-`req~mock-session-isolation~1`
-
-Switching IDE, Configurator or Optimization preserves source, settings, output, results and running operation for the original mode. Next/Get instances cannot advance a closed session; starting Run enables it again.
-
-Covers:
-- `intent~workflow-parity~1`
-
-Needs: impl, utest
-
-### Stable mock anchors
-`req~mock-visible-anchors~1`
-
-At desktop viewports of at least 1024 by 768, source and raw output stay in view. Showing a notice does not change analysis position. Errors retain raw output. Problems may open beside it. Selecting output suspends Follow.
-
-Covers:
-- `intent~human-workspace~1`
-
-Needs: impl, utest
-
-### Lossless mock data handling
-`req~mock-exact-data~1`
-
-Complete records preserve repeated concrete identities and exact value text. Any malformed tail or unknown declaration path rejects the whole import before mutation. Numeric range comparisons and sorting distinguish adjacent large integers and exact fractions; text filters use case-sensitive regex with semicolon OR.
-
-Covers:
-- `intent~trusted-analysis~1`
-
-Needs: impl, utest
-
-### Faithful mock chart meanings
-`req~mock-chart-semantics~1`
-
-Spider uses one raw scale across selected variants and all objectives, with maximum at least 10 and negatives clamped at zero; no objective reversal. All selected variants remain plotted. Matrix Distinct is computed across the matching dataset, independent of its current page. Bubble dimension assignment and parallel-axis reorder support direct pointer manipulation and existing keyboard settings.
-
-Covers:
-- `intent~workflow-parity~1`
-
-Needs: impl, utest

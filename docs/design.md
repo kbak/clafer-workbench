@@ -1,11 +1,11 @@
 # Design mapping
 
-Proposed production modules below do not exist yet. The executable prototype lives under `mock/`; it is not a production backend.
+Proposed production modules below do not exist yet. This mapping records responsibility and behavior; the GitHub Project owns delivery sequencing.
 
 ### Review Compact Dock parity before production
 `dsn~review~1`
 
-Review-only prototype and an item-by-item parity ledger; preserve source citations.
+An item-by-item parity audit records existing behavior, acceptance checks, deliberate differences and source citations. Historical prototype findings do not establish production coverage.
 
 Covers:
 - `req~review~1`
@@ -85,7 +85,7 @@ Covers:
 ### Maintain intent-to-code links
 `dsn~traceability~1`
 
-Pinned IntentBond and OFT with base-owned scope, trace checks, native tests, and explicit semantic review. Planned modules: docs, .intentbond, .github/workflows.
+External pinned IntentBond and OFT with requirement/design links. The first production slice adds its real test runner, proposed scope and CI; subsequent checks use the accepted target baseline. Semantic review remains separate from automation. Planned modules: docs, .intentbond, .github/workflows.
 
 Covers:
 - `req~traceability~1`

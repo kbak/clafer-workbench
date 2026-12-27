@@ -1,142 +1,474 @@
-# Compact Dock parity review
+# Workflow parity and acceptance
 
-This ledger compares the corrected prototype with the existing tools. “Corrected” refers to prototype behavior; it is not connected 0.6.2 certification. Recorded and simulated cases are labelled in the UI. [Issue #1](https://github.com/kbak/clafer-workbench/issues/1) owns acceptance.
+This is the feature and workflow audit for the Clafer IDE, Configurator and multi-objective visualizer. It combines the existing behavior, acceptance checks, migration findings and semantic source citations. The [GitHub Project](https://github.com/users/kbak/projects/6) owns implementation sequencing; [issue #1](https://github.com/kbak/clafer-workbench/issues/1) owns the remaining parity decisions.
 
-The main deliberate differences are docked rather than freely floating panels, matrix pagination beyond the old first-100 limit, and an explicit Draft/Reference target. The inline host shows exact export contents; the standalone review provides browser file downloads. Production persistence and backend-generated download behavior remain implementation work.
+Production implementation has not begun. Migration notes record the earlier design review, including prototype limitations; statements about recorded or simulated behavior are historical observations, not claims of working product code or connected 0.6.2 validation. The mock is no longer part of this repository. Update these notes with real implementation findings as the linked tickets are delivered.
 
-| ID | Functionality | Review state | Current behavior / remaining work | Ticket |
-|---|---|---|---|---|
-| S01 | [Open a local model](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js) | Revised mock | Local source opens with retained previous-result identity. Arbitrary compilation and URL/file error handling still require the connected loader. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
-| S02 | [Choose an example](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js) | Revised mock | All existing tool catalogues are selectable, including saved PT datasets. Uncaptured sources are labelled; they are not presented as solved examples. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| S03 | [Run a reference example without replacing the editor](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js) | Corrected | Compile/Run/Check use the active Draft or Reference source. Each document retains source, editor session, results, output and settings. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
-| S04 | [Enter and edit source](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/ace-modes/mode-clafer.js) | Corrected | Independent Ace edit sessions preserve draft/reference history. Syntax/navigation remain a lightweight prototype; production language services are planned. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
-| S05 | [Copy example URL](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js) | Corrected | URL follows the selected catalogue item and its existing deployment URL. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| S06 | [Copy example import directive](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js) | Corrected | Import follows the selected item and preserves the Examples-relative directive. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| S07 | [Open a model from a link](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/main.js) | Revised mock | Known catalogue URLs and incoming claferFileURL resolve inside the mock. Unknown URLs retain the draft and report the disconnected loader; server route aliases and Wiki integration remain implementation work. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| S08 | [Compile separately from solving](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Client/client.js) | Review convention | Compile and Run remain separate. Bundled review cases preload recorded artifacts for inspection; production must preserve explicit compile-only/load-only transitions. | [#6](https://github.com/kbak/clafer-workbench/issues/6) |
-| S09 | [Scope inference strategy](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js) | Revised mock | Inference is retained with the document/session. Effective backend acknowledgements need adapter validation. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| S10 | [Select solver backend](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Corrected | Auto distinguishes real/double models (Z3), static integer/decimal models (Choco), and temporal models (Alloy). Explicit unsupported combinations still need the 0.6.2 capability contract. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
-| S11 | [Default scope: set](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_control.js) | Corrected | Requested default scope starts at 1; captured result scope remains separate. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| S12 | [Increase all scopes](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_control.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| S13 | [Set / increase named clafer scopes](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_control.js) | Revised mock | Compiler UID suggestions and declared-identifier validation are present; overrides are isolated by document/model. Actual scope acknowledgements remain integration work. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| S14 | [Integer bounds per backend](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Corrected | Alloy starts at 31; Choco at 127; Z3 hides the integer-bound control, including Auto resolution. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| S15 | [Reload after successful edits](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Client/client.js) | Revised mock | Reload and compile/run transitions are replayed with local settings. Production run replacement and stale-response handling remain required. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| S16 | [Compile failure during an active session](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Client/client.js) | Corrected | Failed compilation retains the previous result, active document and raw output; diagnostics remain available beside output. | [#6](https://github.com/kbak/clafer-workbench/issues/6) |
-| S17 | [Graceful Quit versus forced Kill](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_control.js) | Corrected | Quit and direct Kill controls are distinct. Closed sessions cannot advance Next/Get instances; Run restarts the session. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| S18 | [Cancel compilation / optimization](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js) | Revised mock | Cancellation is bound to the active mode/document; other mode operations survive switching. Process cancellation needs adapter testing. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| S19 | [Raw compiler and solver output](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_output.js) | Corrected | Raw Output remains visible on errors and beside Problems; no automatic diagnostic-tab replacement. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
-| S20 | [Clear / select / copy console text](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_output.js) | Corrected | Appending logs preserves existing text nodes. Selection, pointer interaction and reading-back actions suspend Follow; copy/save/clear remain explicit. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
-| S21 | [Move, resize, minimize and maximize views](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/main.js) | Deliberate difference | Docked resizers, pane expand/restore and fixed source/output replace arbitrary floating-window placement. Desktop anchors remain visible; mobile stacks. Review this layout policy before implementation. | [#1](https://github.com/kbak/clafer-workbench/issues/1) |
-| S22 | [Contextual help and welcome preference](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/help_getter.js) | Revised mock | Source, output, matrix and chart help are exposed; welcome preference is available in help. Complete production documentation/localization remains open. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
-| S23 | [Session isolation and leaving during work](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/main.js) | Corrected | IDE, Configurator and Optimization retain separate local workspaces and background playback. Actual process isolation, unload recovery and persistence need production validation. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
-| S24 | [Connection / startup / input errors](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js) | Added cases | Connection recovery and explicit upload/backend failure scenarios retain source and output. The failure buttons are simulated UI outcomes. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| I01 | [Start and enumerate solutions](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Still open | Next walks finite captured instances without claiming solver exhaustion. Real exhausted/UNSAT/unknown states, restart after changing bounds and closed-session enablement are unfinished. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I02 | [Diff solutions and states](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Corrected | Static and temporal graph Diff use separately captured solver output bound to the displayed instance/trace. Text Diff remains available. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I03 | [Inspect static solution text](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Client/client.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I04 | [Solution graph](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Client/client.js) | Corrected | Each recorded Bike instance has its own solver graph. Uncaptured graphs say so instead of substituting instance 1. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I05 | [Read temporal traces](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I06 | [Fork from a state](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I07 | [Next configuration of a temporal model](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Still open | Next configuration changes the recorded final milk choice, but cycles between existing configurations rather than enumerating previously unseen configurations to exhaustion. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I08 | [Maximum trace length](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Still open | Trace length has a field and Set, but only logs the request. Active bounds, check association and per-session restoration remain unspecified. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I09 | [Check all assertions](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I10 | [Check assertions at a source line](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I11 | [Inspect assertion counterexamples](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Still open | The recorded failing Bike assertion opens its matching instance. General multiple witnesses, temporal counterexamples and corresponding graphs need coverage. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I12 | [Clafer Model with scopes and mappings](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json) | Revised mock | Clafer Model is also available in Alloy Configurator. CoffeeMachine includes actual scope/mapping output; compiler UID data supports scope selection. | [#6](https://github.com/kbak/clafer-workbench/issues/6) |
-| I13 | [HTML rendering](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Formats/formats.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I14 | [Rich Explicit Clafer](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Formats/formats.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I15 | [Core Explicit Clafer with provenance](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Formats/formats.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I16 | [Alloy model export](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Formats/formats.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I17 | [JSON IR](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Formats/formats.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I18 | [Model graph](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Formats/formats.json) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| I19 | [Download generated representations](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_compiled_formats.js) | Still open | Generated-format exports prepare the correct contents but show a text preview because embedded browser downloads are blocked. Production must provide real downloads; the new solution-graph export is additive. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| M01 | [Hierarchical feature / quality matrix](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/visualizers/table_visualizer.js) | Revised mock | Inherited feature models now use compiler declaration metadata. General compiler identity handling and recursive schema support remain production obligations. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M02 | [Expand / collapse nested rows](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/visualizers/table_visualizer.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M03 | [Search model rows](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js) | Still open | Multiple name/path terms and paging work. Search bypasses collapse, and the shallow field display does not always explain the hidden ancestor context. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M04 | [Require / exclude / any feature](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/visualizers/table_visualizer.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M05 | [Reference-value filtering](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/controllers/filtering_controller.js) | Corrected | Value filtering restores case-sensitive regular expressions and semicolon OR. Invalid regex retains the existing filter. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M06 | [Sort variants by quality](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/visualizers/table_visualizer.js) | Corrected | Single numeric values compare exactly, including adjacent large integers and fractions. Multi-valued numeric ordering still needs a specified production rule. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M07 | [Distinct / Normal](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js) | Corrected | Distinct is computed over every matching variant, independent of the displayed page. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M08 | [Show nested quality attributes](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M09 | [Inspect concrete identities and values](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/visualizers/table_visualizer.js) | Corrected | Repeated instances retain distinct concrete identities and all values in the structured record; cell inspection exposes original tokens. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M10 | [Matching / total / displayed counts](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js) | Revised mock | Matrix pages expose 100 variants with matching/working/displayed counts. Pagination continues beyond the legacy first-100 boundary. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M11 | [Reset filters](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js) | Still open | Reset clears feature/value/objective filters and generated constraints, repairing the old inert reset handler. Search, selection and dataset membership remain separate operations. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M12 | [Remove a variant](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js) | Still open | Remove acts on the working set and clears that selection; Undo is added. Keep the intended MOO behavior explicit because old configuration and renderer disagreed. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M13 | [Save all variants](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| M14 | [Preserve exact numbers and raw records](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/model/instance_converter.js) | Corrected | Raw exports and structured numeric filtering/sorting preserve value text and exact comparisons. Typed-data UI fixtures include multiplicity, references and strings. | [#13](https://github.com/kbak/clafer-workbench/issues/13) |
-| C01 | [Generate N instances](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/utils/worker.js) | Corrected | Batch defaults to 10. Get instances appends captured results and respects closed sessions. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
-| C02 | [Partial batch / exhausted search](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/utils/worker.js) | Added cases | Partial captured batches do not claim solver exhaustion. Explicit exhaustion, empty-filter and bounded-infeasible cases remain distinct. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
-| C03 | [Reload and reset generation](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/client.js) | Still open | Reload clears accumulated generation, removals and feature choices while retaining scopes. Value/objective filters can remain; define the complete reset contract and preserve source/result identity. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
-| C04 | [Feature choices → reusable constraints](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/modules/md_constraints.js) | Still open | Manual feature-choice → constraints → source → compile is retained for Bike. Generated paths derive from fixture/result names; general nested/inherited/multiple-instance semantic paths still need review. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
-| C05 | [Constraints reflect feature decisions only](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/modules/md_constraints.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
-| C06 | [Static configurations of temporal models](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Backends/backends.json) | Added cases | A real length-1 Alloy temporal feature model has two usable configurations. CoffeeMachine is a separate recorded bounded-infeasible length-1 case; near-miss data is excluded. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
-| C07 | [Compare selected configurations](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/client.js) | Still open | Configurator still has no comparison selection, matching the current tool. Header clicks inspect records; comparisons would be a separate enhancement. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
-| O01 | [Run multi-objective optimization](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Backends/backends.json) | Still open | Explicit Optimize and recorded fronts exist. Loading any example populates all modes from fixtures, so real independent feasibility/optimization result identity is not yet specified. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O02 | [Override optimizer scope and max integer](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Backends/backends.json) | Still open | Override checkboxes exist in the settings overlay, but main fields remain visually unconditional. Show inferred versus overridden/effective values near the run controls. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O03 | [Use cached results](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js) | Added cases | Cache miss and stale-cache scenarios are explicit. The mock does not implement a production cache; full identity keys and acknowledgements are planned. | [#11](https://github.com/kbak/clafer-workbench/issues/11) |
-| O04 | [Upload model without optimizing](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/client.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O05 | [Load / append .data instances](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/utils/utils.js) | Corrected | Imports reject incomplete tails or unknown declaration paths atomically. Repeated concrete IDs remain distinct; association does not certify feasibility or optimality. | [#13](https://github.com/kbak/clafer-workbench/issues/13) |
-| O06 | [Objectives and direction](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_goals.js) | Still open | Model goal directions and names are shown for two/four objectives. Existing one-, three-, five-objective and long-expression cases are absent. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O07 | [Per-objective minimum / maximum filters](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_goals.js) | Still open | Multiple independent numeric bounds work. Exact numeric domains are not supported; no explicit invalid interval state exists. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O08 | [Bubble front graph: up to four dimensions](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_graph.js) | Corrected | Objective drag/drop onto X/Y/color/size is restored alongside keyboard assignments. Rendering no longer truncates to 300 variants. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O09 | [One-objective graph fallback](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_graph.js) | Added case | Actual one-objective phone data exercises the variant-index fallback. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O10 | [Hover / select variants across views](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/controllers/selection_controller.js) | Revised mock | Bubble, parallel, matrix and spider legend/polygon hover share variant identities; selection remains separate from filters. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O11 | [Arbitrary comparison selection size](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/controllers/selection_controller.js) | Corrected | All selected variants appear in comparison and spider; the first-10 cap is removed. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O12 | [Parallel coordinates across all objectives](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_parallel_coordinates.js) | Added cases | Actual one-, three-, four- and five-objective models exercise all axes. All matching variants remain plotted. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O13 | [Brush ranges on parallel axes](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/help_pages/mdParallelCoordinates.html) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O14 | [Reorder parallel axes](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/help_pages/mdParallelCoordinates.html) | Corrected | Direct dragging of parallel-axis labels is restored; keyboard reorder remains available. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O15 | [Parallel-coordinate scaling](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_parallel_coordinates.js) | Still open | Min–Max and 0–Max exist. Negative/constant data and large/exact values are not represented in the review fixtures. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O16 | [Spider chart for selected variants](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_spider_chart.js) | Corrected | Spider restores the common raw scale, maximum at least 10, negative values clamped at zero, with no minimization reversal. All selected variants and a linked legend remain available. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O17 | [Common and different feature comparison](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_variant_comparer.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O18 | [Clear / remove comparison selection](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_variant_comparer.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O19 | [Save selected variants](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_variant_comparer.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O20 | [Combined filters across charts and matrix](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/controllers/filtering_controller.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| O21 | [Static-model restriction in the current web tool](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/client.js) | Retained in mock | Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
-| W01 | [Wiki prose, fragments, editing and history](https://github.com/gsdlab/claferwiki/blob/a97dd52d17384b03c46cc240c95e18a49cffa071/README.md) | Still open | Wiki prose, fragment editing and history remain in the Wiki; their replacement is outside this suite UI scope. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| W02 | [Wiki compiler presentation](https://github.com/gsdlab/claferwiki/blob/a97dd52d17384b03c46cc240c95e18a49cffa071/README.md) | Still open | Wiki compiler presentation remains separate; shared branding alone must not alter whole-page/fragment semantics. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| W03 | [Wiki → each web tool](https://github.com/gsdlab/claferwiki/blob/a97dd52d17384b03c46cc240c95e18a49cffa071/README.md) | Still open | A Help link to Wiki is present, but incoming whole-model links into the correct new mode, path prefixes and old query routes remain unrepresented. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| W04 | [VS Code authoring and language services](https://github.com/gsdlab/clafer-vscode) | Still open | VS Code stays an adjacent client. File/output compatibility matters; duplicating its authoring/language service suite is not a parity requirement. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| W05 | [Agent / command-line workflows](https://github.com/gsdlab/clafer-skills) | Still open | Agent/CLI use stays separate from the human GUI; preserve compatible files and supported command/output formats. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
-| N01 | [Versioned source / compiler / result identity](https://github.com/gsdlab/chocosolver/blob/release-0-6-2/README.md) | Revised mock | Target document, compiled source, result origin and requested settings are explicit. Immutable production run identities remain a foundation task. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
-| N02 | [Capability-driven controls](https://github.com/gsdlab/chocosolver/blob/release-0-6-2/README.md) | Revised mock | Basic backend defaults and relevant temporal controls are represented. Full advertised 0.6.2 capabilities require integration validation. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
-| N03 | [Truthful bounded assertion results](https://github.com/gsdlab/chocosolver/blob/release-0-6-2/README.md) | Added cases | Bounded witness/no-counterexample captures are retained. Vacuity, unknown and bounded infeasibility are explicit simulated outcome cases. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
-| N04 | [Partial Pareto results and termination](https://github.com/gsdlab/chocosolver/blob/release-0-6-2/z3/README.md) | Added cases | Partial Pareto and interrupted-result scenarios avoid a completeness claim. | [#11](https://github.com/kbak/clafer-workbench/issues/11) |
-| N05 | [Timeout meaning](https://github.com/gsdlab/chocosolver/blob/release-0-6-2/z3/README.md) | Added cases | Encoding timeout and solver timeout have separate messages; neither becomes unsatisfiable. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
-| N06 | [Typed / exact result representation](https://github.com/gsdlab/chocosolver/blob/release-0-6-2/README.md) | Added cases | Real solver results and exact typed UI fixtures exercise the data boundary. Full cross-backend schema validation is planned. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
-| N07 | [Optional temporal optimization](https://github.com/gsdlab/chocosolver/blob/release-0-6-2/z3/README.md) | Outside parity baseline | Temporal optimization policies are outside current browser parity and should not be enabled incidentally by the refresh. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
-| N08 | [Optional unbounded-time assertion checking](https://github.com/gsdlab/chocosolver/blob/release-0-6-2/z3/README.md) | Outside parity baseline | Unbounded-time assertion checking remains a separate future feature with its own outcomes and assumptions. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
-| N09 | [Optional semantic navigation / diagnostics](https://github.com/gsdlab/chocosolver/blob/release-0-6-2/README.md) | Outside parity baseline | Go to declaration is explicitly source-text navigation; semantic definition/import resolution is not represented and need not block parity. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
-| N10 | [Local source save and mode handoff](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/main.js) | Still open | Save source and one shell are useful additions. Source sharing must be paired with independent result/run contexts and unambiguous commands. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
-| L01 | [Hundreds of declarations / deep nesting](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/visualizers/table_visualizer.js) | Revised mock | The deep layout fixture remains, and a real inherited feature model is added. Full paths, bounded indentation and row paging keep navigation available. | [#15](https://github.com/kbak/clafer-workbench/issues/15) |
-| L02 | [Thousands of variants](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js) | Added case | The original 10,000-record PT1 dataset is loaded without silent chart/result caps. Production virtualization and responsiveness remain acceptance work. | [#15](https://github.com/kbak/clafer-workbench/issues/15) |
-| L03 | [Stable workspace geometry](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/main.js) | Corrected | Notices reserve space; errors do not replace output; desktop height follows available viewport. Deliberate pane expansion retains source/output anchors. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
-| L04 | [No irrelevant state UI](https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Client/client.js) | Corrected | Feature-only models show no state controls. Temporal Configurator uses length-1 configurations; full trace controls remain in IDE. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
-| L05 | [Keyboard and accessible interaction](https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/visualizers/table_visualizer.js) | Review required | Native controls, focus trapping and keyboard chart alternatives are retained. Comprehensive screen-reader, touch and keyboard-only review remains an acceptance gate. | [#15](https://github.com/kbak/clafer-workbench/issues/15) |
+The main proposed workflow differences are docked rather than freely floating panels, matrix pagination beyond the old first-100 limit, and an explicit Draft/Reference target. Source and raw output remain visible. Temporal optimization, unbounded-time checks and new semantic diagram projections are outside the existing web-tool parity baseline.
 
-## Workflow review routes
+## Features
 
-Use Review routes for static enumeration, temporal Next/Fork/configuration, assertions, batch constraints, optimization, saved data, deep nesting, inherited feature models, exact types and outcome cases. The original workflow map and previous audit remain beside this ledger for source comparison.
+### Shared workspace
 
-## Production gaps
+| Feature | Existing behavior and acceptance check | Migration notes from the design review | Ticket |
+|---|---|---|---|
+| S01 · [Open a local model][input] | Choose a .cfr file and explicitly compile or optimize it.<br>**Check:** Open a Unicode model, edit, and submit that exact revision. | **Revised mock:** Local source opens with retained previous-result identity. Arbitrary compilation and URL/file error handling still require the connected loader. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
+| S02 · [Choose an example][input] | Each tool has its own example catalogue and submit action.<br>**Check:** Select representative IDE, Configurator and 1–5-objective examples. | **Revised mock:** All existing tool catalogues are selectable, including saved PT datasets. Uncaptured sources are labelled; they are not presented as solved examples. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
+| S03 · [Run a reference example without replacing the editor][input] | Load into editor can be unchecked for file/example submissions.<br>**Check:** Run an example while retaining an edited draft; return to the draft unchanged. | **Corrected:** Compile/Run/Check use the active Draft or Reference source. Each document retains source, editor session, results, output and settings. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
+| S04 · [Enter and edit source][editor] | Ace provides a real editor with Clafer syntax and indentation folding.<br>**Check:** Edit and fold a deep model; search and undo without losing the run. | **Corrected:** Independent Ace edit sessions preserve draft/reference history. Syntax/navigation remain a lightweight prototype; production language services are planned. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
+| S05 · [Copy example URL][input] | A URL button copies the selected example URL for reuse elsewhere.<br>**Check:** Copied URL identifies the selected example, including deployment prefix. | **Corrected:** URL follows the selected catalogue item and its existing deployment URL. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
+| S06 · [Copy example import directive][input] | An import button copies //# OPTIONS --import=Examples/… .<br>**Check:** Use the copied directive in a model and compile its imports. | **Corrected:** Import follows the selected item and preserves the Examples-relative directive. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
+| S07 · [Open a model from a link][host] | claferFileURL initializes the tool with an externally supplied model URL, including Wiki handoffs.<br>**Check:** Existing Wiki and bookmarked links open the intended model and tool. | **Revised mock:** Known catalogue URLs and incoming claferFileURL resolve inside the mock. Unknown URLs retain the draft and report the disconnected loader; server route aliases and Wiki integration remain implementation work. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
+| S08 · [Compile separately from solving][ide] | IDE/Configurator compile source before starting a solution-generator session.<br>**Check:** A compile-only operation creates artifacts without silently starting a solver. | **Review convention:** Compile and Run remain separate. Bundled review cases preload recorded artifacts for inspection; production must preserve explicit compile-only/load-only transitions. | [#6](https://github.com/kbak/clafer-workbench/issues/6) |
+| S09 · [Scope inference strategy][input] | Current input exposes Disable and Fast. Help still mentions Full.<br>**Check:** Disable and Fast reach the compiler; effective scopes are inspectable. | **Revised mock:** Inference is retained with the document/session. Effective backend acknowledgements need adapter validation. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
+| S10 · [Select solver backend][ideback] | IDE/Configurator expose Auto, Choco, Alloy and Z3; Optimization exposes Auto, Choco and Z3.<br>**Check:** Change modes/backends and see only valid controls, with explicit unsupported-model feedback. | **Corrected:** Auto distinguishes real/double models (Z3), static integer/decimal models (Choco), and temporal models (Alloy). Explicit unsupported combinations still need the 0.6.2 capability contract. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
+| S11 · [Default scope: set][control] | Runtime Set updates the default scope; backend defaults differ.<br>**Check:** Set a scope, generate again, and verify the effective scope in output. | **Corrected:** Requested default scope starts at 1; captured result scope remains separate. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
+| S12 · [Increase all scopes][control] | An increment and Inc action adjust all scopes together.<br>**Check:** An exhausted search can resume after increasing all scopes. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
+| S13 · [Set / increase named clafer scopes][control] | Name/path suggestions plus Set and Inc target individual clafers.<br>**Check:** Disambiguate repeated names in deep nesting and change only the intended scopes. | **Revised mock:** Compiler UID suggestions and declared-identifier validation are present; overrides are isolated by document/model. Actual scope acknowledgements remain integration work. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
+| S14 · [Integer bounds per backend][ideback] | Choco and Alloy expose maximum integer settings; Z3 has no equivalent Max int control in these web configurations.<br>**Check:** Switch between backends; unsupported controls disappear without silently changing semantics. | **Corrected:** Alloy starts at 31; Choco at 127; Z3 hides the integer-bound control, including Auto resolution. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
+| S15 · [Reload after successful edits][ide] | Compiling during an active IDE/Configurator session reloads the new model while preserving scopes/settings.<br>**Check:** Edit → compile → reload retains settings and displays results for the new revision. | **Revised mock:** Reload and compile/run transitions are replayed with local settings. Production run replacement and stale-response handling remain required. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
+| S16 · [Compile failure during an active session][ide] | The old solver remains on the last compiled model; polling resumes and output explains this.<br>**Check:** Introduce a syntax error mid-session, inspect old results, fix it, and reload. | **Corrected:** Failed compilation retains the previous result, active document and raw output; diagnostics remain available beside output. | [#6](https://github.com/kbak/clafer-workbench/issues/6) |
+| S17 · [Graceful Quit versus forced Kill][control] | Quit exits the REPL safely; the Run button becomes Kill while a session is active.<br>**Check:** Exit normally and force-stop a running job without erasing source or completed output. | **Corrected:** Quit and direct Kill controls are distinct. Closed sessions cannot advance Next/Get instances; Run restarts the session. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
+| S18 · [Cancel compilation / optimization][input] | The input module shows loading progress and a Cancel action while polling.<br>**Check:** Cancel during work, retain source and identify which results remain usable. | **Revised mock:** Cancellation is bound to the active mode/document; other mode operations survive switching. Process cancellation needs adapter testing. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
+| S19 · [Raw compiler and solver output][output] | The read-only console displays versions, commands, messages, solutions and available unsat-core text.<br>**Check:** Inspect a real failure, solver message and counterexample without opening a hidden log screen. | **Corrected:** Raw Output remains visible on errors and beside Problems; no automatic diagnostic-tab replacement. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
+| S20 · [Clear / select / copy console text][output] | Current console supports text selection and Clear with confirmation.<br>**Check:** New output does not pull the reader away from older selected text. | **Corrected:** Appending logs preserves existing text nodes. Selection, pointer interaction and reading-back actions suspend Follow; copy/save/clear remain explicit. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
+| S21 · [Move, resize, minimize and maximize views][host] | Current modules are draggable/resizable windows with minimize/maximize.<br>**Check:** Enlarge a matrix or console, then restore the working layout with state intact. | **Deliberate difference:** Docked resizers, pane expand/restore and fixed source/output replace arbitrary floating-window placement. Desktop anchors remain visible; mobile stacks. Review this layout policy before implementation. | [#1](https://github.com/kbak/clafer-workbench/issues/1) |
+| S22 · [Contextual help and welcome preference][help] | Each module has help; users can suppress the startup welcome dialog.<br>**Check:** Find Fork, scope and filtering explanations without leaving the workspace. | **Revised mock:** Source, output, matrix and chart help are exposed; welcome preference is available in help. Complete production documentation/localization remains open. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
+| S23 · [Session isolation and leaving during work][host] | Each browser tab has its own session; refreshing starts a new one; active work registers a leave warning.<br>**Check:** Two browser tabs run different models without sharing data or terminating each other. | **Corrected:** IDE, Configurator and Optimization retain separate local workspaces and background playback. Actual process isolation, unload recovery and persistence need production validation. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
+| S24 · [Connection / startup / input errors][input] | The tools report upload, polling, compiler, backend and initialization failures.<br>**Check:** Failed upload, unavailable backend and interrupted polling each offer an appropriate recovery action. | **Added cases:** Connection recovery and explicit upload/backend failure scenarios retain source and output. The failure buttons are simulated UI outcomes. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
 
-Arbitrary compilation, real process/session control, cache identity, complete imported-schema validation, server route compatibility, persistent state, and comprehensive accessibility/performance validation are planned work. Optional temporal optimization, unbounded-time checks and semantic diagrams are outside the current web-tool parity baseline.
+### IDE
 
-## Workflow comparison
+| Feature | Existing behavior and acceptance check | Migration notes from the design review | Ticket |
+|---|---|---|---|
+| I01 · [Start and enumerate solutions][ideback] | Run starts a solver session; Next produces a static instance or temporal trace.<br>**Check:** Enumerate a finite model to exhaustion and continue after a scope change. | **Still open:** Next walks finite captured instances without claiming solver exhaustion. Real exhausted/UNSAT/unknown states, restart after changing bounds and closed-session enablement are unfinished. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I02 · [Diff solutions and states][ideback] | Diff defaults on, may be set before Run, and affects text and solution graphs.<br>**Check:** Toggle before Run and during a session; text and graph agree. | **Corrected:** Static and temporal graph Diff use separately captured solver output bound to the displayed instance/trace. Text Diff remains available. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I03 · [Inspect static solution text][ide] | Solver output contains complete instances, references and values.<br>**Check:** Inspect repeated, inherited and deeply nested clafers with distinguishable identities. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I04 · [Solution graph][ide] | Graph of the latest instance, or all states/transitions of the latest trace; refreshes after generation/checking.<br>**Check:** Next and a failed assertion update the graph to the matching solution. | **Corrected:** Each recorded Bike instance has its own solver graph. Uncaptured graphs say so instead of substituting instance 1. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I05 · [Read temporal traces][ideback] | The current text and solution graph expose states, transitions and loop structure.<br>**Check:** A looping trace remains interpretable in text and graph; static models show no state controls. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I06 · [Fork from a state][ideback] | Keep the states before a specified state and obtain another trace.<br>**Check:** Fork a trace at state k and verify the displayed prefix is unchanged. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I07 · [Next configuration of a temporal model][ideback] | Obtain a trace with different time-invariant clafers from previous configurations.<br>**Check:** Next configuration changes the relevant final clafers, not just later states. | **Still open:** Next configuration changes the recorded final milk choice, but cycles between existing configurations rather than enumerating previously unseen configurations to exhaustion. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I08 · [Maximum trace length][ideback] | TL sets a bound of at least one state; assertion checks use it too.<br>**Check:** Change the bound and see it attached to the next trace/check result. | **Still open:** Trace length has a field and Set, but only logs the request. Active bounds, check association and per-session restoration remain unspecified. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I09 · [Check all assertions][ideback] | Check with an empty or non-positive line argument checks all model assertions within bounds.<br>**Check:** A model with passing and failing assertions yields separate results. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I10 · [Check assertions at a source line][ideback] | Check accepts the source line whose assertions should be checked.<br>**Check:** Check only the assertion at the requested line, including imported-source handling where supported. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I11 · [Inspect assertion counterexamples][ideback] | A failed assertion emits a counterexample; the solution graph displays it.<br>**Check:** Selecting a failed assertion shows its matching counterexample without losing other results. | **Still open:** The recorded failing Bike assertion opens its matching instance. General multiple witnesses, temporal counterexamples and corresponding graphs need coverage. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I12 · [Clafer Model with scopes and mappings][ideback] | Available for Alloy, and temporal Auto; prints the model and mappings.<br>**Check:** The action shows actual model/scopes/mappings for a supported backend. | **Revised mock:** Clafer Model is also available in Alloy Configurator. CoffeeMachine includes actual scope/mapping output; compiler UID data supports scope selection. | [#6](https://github.com/kbak/clafer-workbench/issues/6) |
+| I13 · [HTML rendering][formats] | Self-contained compiler HTML with comments.<br>**Check:** View and download the same compiled model revision. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I14 · [Rich Explicit Clafer][formats] | Explicit UIDs, multiplicities and group cardinalities.<br>**Check:** Inspect desugaring without overwriting the authored source. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I15 · [Core Explicit Clafer with provenance][formats] | Lowered core constructs include their origins.<br>**Check:** Trace a core construct to its recorded origin. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I16 · [Alloy model export][formats] | Compiler-generated .als representation where supported.<br>**Check:** A decimal model can solve even if Alloy export is unavailable. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I17 · [JSON IR][formats] | Compiler intermediate representation for inspection/download.<br>**Check:** Download the model IR without labeling it as a solution. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I18 · [Model graph][formats] | Graphviz rendering of compiler-generated model structure; downloadable .dot.<br>**Check:** Model graph remains available independently of whether solutions exist. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| I19 · [Download generated representations][formatview] | The selected compiler format has a Download link. Solution Graph is an extra view without that download link.<br>**Check:** Each supported compiler format downloads with the correct type and revision. | **Still open:** Generated-format exports prepare the correct contents but show a text preview because embedded browser downloads are blocked. Production must provide real downloads; the new solution-graph export is additive. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
 
-| ID | Workflow | Current assessment |
+### Shared matrix
+
+| Feature | Existing behavior and acceptance check | Migration notes from the design review | Ticket |
+|---|---|---|---|
+| M01 · [Hierarchical feature / quality matrix][table] | Rows represent model structure and typed attributes; columns represent variants.<br>**Check:** Render a real nested model with hundreds of declarations and repeated names. | **Revised mock:** Inherited feature models now use compiler declaration metadata. General compiler identity handling and recursive schema support remain production obligations. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M02 · [Expand / collapse nested rows][table] | Tree arrows expand and collapse clafer subtrees.<br>**Check:** Expand a deep branch, filter, and retain its expansion and identity. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M03 · [Search model rows][matrix] | Search matches clafer names; multiple terms separated by spaces or commas are accepted.<br>**Check:** Search repeated names and locate the intended full path. | **Still open:** Multiple name/path terms and paging work. Search bypasses collapse, and the shallow field display does not always explain the hidden ancestor context. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M04 · [Require / exclude / any feature][table] | Tri-state feature filtering acts on generated variants.<br>**Check:** Filtering changes matching variants without starting a solver or modifying source. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M05 · [Reference-value filtering][filter] | Reference rows expose value filters; the controller supports semicolon-separated alternatives.<br>**Check:** Filter a reference-valued row and clear it without affecting unrelated filters. | **Corrected:** Value filtering restores case-sensitive regular expressions and semicolon OR. Invalid regex retains the existing filter. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M06 · [Sort variants by quality][table] | Numeric row sorting cycles ascending, descending and original order; current renderer specifically enables integer rows.<br>**Check:** Sort and restore order while retaining stable variant identities/selections. | **Corrected:** Single numeric values compare exactly, including adjacent large integers and fractions. Multi-valued numeric ordering still needs a specified production rule. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M07 · [Distinct / Normal][matrix] | Distinct fades rows uniform across visible variants; it does not delete duplicate variants.<br>**Check:** Change filters and inspect which rows are uniform in the current view. | **Corrected:** Distinct is computed over every matching variant, independent of the displayed page. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M08 · [Show nested quality attributes][matrix] | Checkbox hides/shows nested attribute rows.<br>**Check:** Toggle nested qualities without losing feature filters or column alignment. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M09 · [Inspect concrete identities and values][table] | Cell hints expose concrete unique names and values behind compact cells.<br>**Check:** Resolve a reference and inspect an exact long value from a compact cell. | **Corrected:** Repeated instances retain distinct concrete identities and all values in the structured record; cell inspection exposes original tokens. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M10 · [Matching / total / displayed counts][matrix] | The table distinguishes matching variants from total and shows at most the first 100 matching columns.<br>**Check:** Filter thousands of variants; no visible-page count is mistaken for the total result count. | **Revised mock:** Matrix pages expose 100 variants with matching/working/displayed counts. Pagination continues beyond the legacy first-100 boundary. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M11 · [Reset filters][matrix] | A Reset filters button exists, but its shared click body is commented out in the audited source.<br>**Check:** Reset restores matching data and clears generated feature constraints where applicable. | **Still open:** Reset clears feature/value/objective filters and generated constraints, repairing the old inert reset handler. Search, selection and dataset membership remain separate operations. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M12 · [Remove a variant][matrix] | Configurator exposes removal. Shared matrix currently hardcodes removal buttons even though MOO configuration requests false.<br>**Check:** Remove the intended ID consistently across views, then verify export membership. | **Still open:** Remove acts on the working set and clears that selection; Undo is added. Keep the intended MOO behavior explicit because old configuration and renderer disagreed. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M13 · [Save all variants][matrix] | The matrix exports raw instance records to .data.<br>**Check:** Export after filtering/removing and verify the named set and original instance records. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| M14 · [Preserve exact numbers and raw records][numeric] | The shared converter retains original instance text and exact numeric tokens.<br>**Check:** Large integers and exact reals survive load, inspection, filtering and export. | **Corrected:** Raw exports and structured numeric filtering/sorting preserve value text and exact comparisons. Typed-data UI fixtures include multiplicity, references and strings. | [#13](https://github.com/kbak/clafer-workbench/issues/13) |
+
+### Configurator
+
+| Feature | Existing behavior and acceptance check | Migration notes from the design review | Ticket |
+|---|---|---|---|
+| C01 · [Generate N instances][worker] | Run starts a batch; Get Instances requests N more. Default batch is 10.<br>**Check:** Generate a batch, request another, and append without replacing previous results. | **Corrected:** Batch defaults to 10. Get instances appends captured results and respects closed sessions. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
+| C02 · [Partial batch / exhausted search][worker] | Completion reports all requested, some requested, or no additional instances.<br>**Check:** Request more than exist and keep the partial batch available. | **Added cases:** Partial captured batches do not claim solver exhaustion. Explicit exhaustion, empty-filter and bounded-infeasible cases remain distinct. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
+| C03 · [Reload and reset generation][config] | Reload keeps solver settings but resets accumulated generation in the Configurator.<br>**Check:** Reload clears the prior batch as advertised and uses retained scopes. | **Still open:** Reload clears accumulated generation, removals and feature choices while retaining scopes. Value/objective filters can remain; define the complete reset contract and preserve source/result identity. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
+| C04 · [Feature choices → reusable constraints][constraints] | Required/excluded feature choices generate Clafer constraints in a separate view.<br>**Check:** Require/exclude a nested feature, copy valid constraints, and regenerate from edited source. | **Still open:** Manual feature-choice → constraints → source → compile is retained for Bike. Generated paths derive from fixture/result names; general nested/inherited/multiple-instance semantic paths still need review. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
+| C05 · [Constraints reflect feature decisions only][constraints] | Generated constraints come from feature presence choices, not every text/range/display filter.<br>**Check:** Apply a reference-value filter and verify it is not silently translated into an unrelated constraint. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
+| C06 · [Static configurations of temporal models][configback] | Current web Configurator selects Alloy and uses traces of length 1 as instances.<br>**Check:** Open a temporal model and preserve the length-1 configuration behavior. | **Added cases:** A real length-1 Alloy temporal feature model has two usable configurations. CoffeeMachine is a separate recorded bounded-infeasible length-1 case; near-miss data is excluded. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
+| C07 · [Compare selected configurations][config] | Current Configurator disables selection; its help incorrectly suggests column selection.<br>**Check:** If retained, selecting variants does not alter generated constraints or the working set. | **Still open:** Configurator still has no comparison selection, matching the current tool. Header clicks inspect records; comparisons would be a separate enhancement. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
+
+### Optimization
+
+| Feature | Existing behavior and acceptance check | Migration notes from the design review | Ticket |
+|---|---|---|---|
+| O01 · [Run multi-objective optimization][mooback] | Compile and optimize a .cfr model; Auto/Choco/Z3 are exposed.<br>**Check:** Run an actual objective model and distinguish solver progress from visualization updates. | **Still open:** Explicit Optimize and recorded fronts exist. Loading any example populates all modes from fixtures, so real independent feasibility/optimization result identity is not yet specified. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O02 · [Override optimizer scope and max integer][mooback] | Checkboxes enable/disable overrides; default scope is 25, max integer 127 for Auto/Choco; Z3 omits max integer.<br>**Check:** Run with inferred and overridden scopes and report the effective values. | **Still open:** Override checkboxes exist in the settings overlay, but main fields remain visually unconditional. Show inferred versus overridden/effective values near the run controls. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O03 · [Use cached results][input] | Input has a Use cached results option.<br>**Check:** Cached and fresh runs are distinguishable; edited/imported source does not masquerade as the cached model. | **Added cases:** Cache miss and stale-cache scenarios are explicit. The mock does not implement a production cache; full identity keys and acknowledgements are planned. | [#11](https://github.com/kbak/clafer-workbench/issues/11) |
+| O04 · [Upload model without optimizing][moo] | Uncheck Run optimization to load the model before adding saved instances.<br>**Check:** Upload a model without starting a solver, then load a .data file. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O05 · [Load / append .data instances][moodata] | Add Instances appends saved records to an established model/result context.<br>**Check:** Append compatible saved records; an invalid file leaves the previous data usable. | **Corrected:** Imports reject incomplete tails or unknown declaration paths atomically. Repeated concrete IDs remain distinct; association does not certify feasibility or optimality. | [#13](https://github.com/kbak/clafer-workbench/issues/13) |
+| O06 · [Objectives and direction][goals] | Objectives view lists each expression and min/max direction.<br>**Check:** Open the 1–5-objective examples and show every objective. | **Still open:** Model goal directions and names are shown for two/four objectives. Existing one-, three-, five-objective and long-expression cases are absent. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O07 · [Per-objective minimum / maximum filters][goals] | Both ends of each quality range can be set independently; blank means the observed bound.<br>**Check:** Filter two objectives simultaneously, clear one bound, and keep all views synchronized. | **Still open:** Multiple independent numeric bounds work. Exact numeric domains are not supported; no explicit invalid interval state exists. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O08 · [Bubble front graph: up to four dimensions][graph] | X, Y, color and bubble size can each encode a quality dimension; objectives drag onto these slots.<br>**Check:** Map four different objectives and inspect the values/directions for a point. | **Corrected:** Objective drag/drop onto X/Y/color/size is restored alongside keyboard assignments. Rendering no longer truncates to 300 variants. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O09 · [One-objective graph fallback][graph] | For one objective, the graph uses variant index for the other axis.<br>**Check:** A one-objective example remains legible with no fabricated second objective. | **Added case:** Actual one-objective phone data exercises the variant-index fallback. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O10 · [Hover / select variants across views][selection] | Graph points, matrix columns and parallel lines share selection; hover highlights linked views.<br>**Check:** Select/unselect from each entry point and see the same stable IDs everywhere. | **Revised mock:** Bubble, parallel, matrix and spider legend/polygon hover share variant identities; selection remains separate from filters. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O11 · [Arbitrary comparison selection size][selection] | The selection controller has no three-variant cap.<br>**Check:** Select four or more variants without silently losing earlier choices. | **Corrected:** All selected variants appear in comparison and spider; the first-10 cap is removed. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O12 · [Parallel coordinates across all objectives][parallel] | Each variant is a polyline across variant ID and objective axes.<br>**Check:** Inspect a five-objective front and identify a specific variant. | **Added cases:** Actual one-, three-, four- and five-objective models exercise all axes. All matching variants remain plotted. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O13 · [Brush ranges on parallel axes][parallelhelp] | Dragging an axis range filters; clicking an axis resets its brush.<br>**Check:** Brush two axes, clear one, then clear all filters. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O14 · [Reorder parallel axes][parallelhelp] | Drag axes to swap their order.<br>**Check:** Reorder without changing filters, selections or objective meaning. | **Corrected:** Direct dragging of parallel-axis labels is restored; keyboard reorder remains available. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O15 · [Parallel-coordinate scaling][parallel] | Min–Max and 0–Max scales are selectable.<br>**Check:** Switch scale with negative/constant values and preserve exact value inspection. | **Still open:** Min–Max and 0–Max exist. Negative/constant data and large/exact values are not represented in the review fixtures. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O16 · [Spider chart for selected variants][spider] | Selected variants appear across objective axes, with a legend and linked hover.<br>**Check:** Compare several variants with three or more objectives and accessible exact values. | **Corrected:** Spider restores the common raw scale, maximum at least 10, negative values clamped at zero, with no minimization reversal. All selected variants and a linked legend remain available. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O17 · [Common and different feature comparison][comparer] | Variant Comparer separates common structure from differing structure using full paths.<br>**Check:** Compare variants whose differences are deeply nested, not only numeric objectives. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O18 · [Clear / remove comparison selection][comparer] | Users can unselect variants and clear selection; current removal also interacts with the working dataset.<br>**Check:** Clearing selection leaves source, filters and generated records intact. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O19 · [Save selected variants][comparer] | Variant Comparer exports selected original records to .data.<br>**Check:** Export a non-contiguous set of IDs and reload the same records. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O20 · [Combined filters across charts and matrix][moofilter] | Quality ranges, feature decisions and value filters feed coordinated views.<br>**Check:** A selected but filtered-out variant remains identifiable rather than silently disappearing from comparison. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+| O21 · [Static-model restriction in the current web tool][moo] | Current MOO client explicitly rejects temporal models.<br>**Check:** A temporal model never produces misleading static-only charts. | **Retained in mock:** Existing review interaction retained; connected behavior still needs implementation and integration acceptance. | [#12](https://github.com/kbak/clafer-workbench/issues/12) |
+
+### Adjacent tools
+
+| Feature | Existing behavior and acceptance check | Migration notes from the design review | Ticket |
+|---|---|---|---|
+| W01 · [Wiki prose, fragments, editing and history][wiki] | Gitit hosts model pages with prose, model fragments and versioned editing.<br>**Check:** Existing pages, history and edit routes remain usable. | **Still open:** Wiki prose, fragment editing and history remain in the Wiki; their replacement is outside this suite UI scope. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
+| W02 · [Wiki compiler presentation][wiki] | Fragments compile together; syntax, definition links, summaries/statistics, requested diagrams and source/HTML downloads are available.<br>**Check:** A multi-fragment page with forward references renders and downloads the whole model. | **Still open:** Wiki compiler presentation remains separate; shared branding alone must not alter whole-page/fragment semantics. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
+| W03 · [Wiki → each web tool][wiki] | IDE, Configurator and MOO buttons open the page’s whole model in the selected tool.<br>**Check:** Each existing Wiki button opens the correct mode with all model fragments. | **Still open:** A Help link to Wiki is present, but incoming whole-model links into the correct new mode, path prefixes and old query routes remain unrepresented. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
+| W04 · [VS Code authoring and language services][vscode] | The extension provides editor/language-server features and compiler/solver commands.<br>**Check:** The same 0.6.2 model and supported outputs work across CLI, editor and browser. | **Still open:** VS Code stays an adjacent client. File/output compatibility matters; duplicating its authoring/language service suite is not a parity requirement. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
+| W05 · [Agent / command-line workflows][skills] | Clafer skills guide model authoring, validation and solver use through files and commands.<br>**Check:** Browser exports remain consumable by the supported CLI workflow. | **Still open:** Agent/CLI use stays separate from the human GUI; preserve compatible files and supported command/output formats. | [#14](https://github.com/kbak/clafer-workbench/issues/14) |
+
+### 0.6.2 integration
+
+| Feature | Existing behavior and acceptance check | Migration notes from the design review | Ticket |
+|---|---|---|---|
+| N01 · [Versioned source / compiler / result identity][java] | 0.6.2 is the requested target; the mock’s results were recorded with the current 0.6.1 deployment.<br>**Check:** Every result identifies its producing model revision, backend and settings. | **Revised mock:** Target document, compiled source, result origin and requested settings are explicit. Immutable production run identities remain a foundation task. | [#4](https://github.com/kbak/clafer-workbench/issues/4) |
+| N02 · [Capability-driven controls][java] | 0.6.2 extends language/backend capabilities; explicit backends can reject unsupported constructs.<br>**Check:** Use static, temporal, decimal, real/double and newer syntax fixtures against the target release. | **Revised mock:** Basic backend defaults and relevant temporal controls are represented. Full advertised 0.6.2 capabilities require integration validation. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
+| N03 · [Truthful bounded assertion results][java] | A bounded check is scoped to object/numeric/trace bounds; absence of a model can make a check vacuous.<br>**Check:** Unsatisfiable-model and failing-assertion examples produce distinguishable results. | **Added cases:** Bounded witness/no-counterexample captures are retained. Vacuity, unknown and bounded infeasibility are explicit simulated outcome cases. | [#9](https://github.com/kbak/clafer-workbench/issues/9) |
+| N04 · [Partial Pareto results and termination][z3] | Z3 distinguishes certified points from completion of the entire front; timeout/unknown can leave valid emitted points.<br>**Check:** A timed-out optimization preserves certified points without claiming a complete front. | **Added cases:** Partial Pareto and interrupted-result scenarios avoid a completeness claim. | [#11](https://github.com/kbak/clafer-workbench/issues/11) |
+| N05 · [Timeout meaning][z3] | Per-check solver timeouts and encoding/run budgets are different controls.<br>**Check:** A timeout message identifies which limit fired and offers a relevant change. | **Added cases:** Encoding timeout and solver timeout have separate messages; neither becomes unsatisfiable. | [#7](https://github.com/kbak/clafer-workbench/issues/7) |
+| N06 · [Typed / exact result representation][java] | Model JSON and solution/trace data serve different purposes; exact numeric values must survive presentation.<br>**Check:** Round-trip representative exact values and distinguish model IR from result data. | **Added cases:** Real solver results and exact typed UI fixtures exercise the data boundary. Full cross-backend schema validation is planned. | [#8](https://github.com/kbak/clafer-workbench/issues/8) |
+| N07 · [Optional temporal optimization][z3] | 0.6.2 supports an explicit initial-state or worst-case temporal objective policy in Z3.<br>**Check:** Initial and worst policies are explicitly chosen and visible on every result. | **Outside parity baseline:** Temporal optimization policies are outside current browser parity and should not be enabled incidentally by the refresh. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
+| N08 · [Optional unbounded-time assertion checking][z3] | Z3 k-induction has distinct proved, vacuous, certified/unconfirmed counterexample or undefined, and inconclusive outcomes within object scopes.<br>**Check:** Do not collapse these statuses or equate unbounded time with unbounded object population. | **Outside parity baseline:** Unbounded-time assertion checking remains a separate future feature with its own outcomes and assumptions. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
+| N09 · [Optional semantic navigation / diagnostics][java] | clafer-ls exists; the mock’s Go to symbol is only a source-text heuristic.<br>**Check:** Repeated names, templates/imports and deep paths jump to the correct semantic declaration. | **Outside parity baseline:** Go to declaration is explicitly source-text navigation; semantic definition/import resolution is not represented and need not block parity. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
+| N10 · [Local source save and mode handoff][host] | The mock adds Save source and a single suite shell; these are not proof of existing shared-session behavior.<br>**Check:** Switch modes without overwriting source or mixing feasibility instances with an optimized front. | **Still open:** Save source and one shell are useful additions. Source sharing must be paired with independent result/run contexts and unambiguous commands. | [#3](https://github.com/kbak/clafer-workbench/issues/3) |
+
+### Scale and usability
+
+| Feature | Existing behavior and acceptance check | Migration notes from the design review | Ticket |
+|---|---|---|---|
+| L01 · [Hundreds of declarations / deep nesting][table] | Existing editor folding and matrix collapse support navigation; the mock only tests a tiny sample.<br>**Check:** Review a representative 500-declaration, 12-level model with repeated names and long references. | **Revised mock:** The deep layout fixture remains, and a real inherited feature model is added. Full paths, bounded indentation and row paging keep navigation available. | [#15](https://github.com/kbak/clafer-workbench/issues/15) |
+| L02 · [Thousands of variants][matrix] | Existing table displays only the first 100 matching; MOO includes examples with thousands of records.<br>**Check:** Load the 10,000-record example; navigate beyond the first 100 and export the requested set. | **Added case:** The original 10,000-record PT1 dataset is loaded without silent chart/result caps. Production virtualization and responsiveness remain acceptance work. | [#15](https://github.com/kbak/clafer-workbench/issues/15) |
+| L03 · [Stable workspace geometry][host] | The user requires settings and run details not to shift the work area.<br>**Check:** Opening/closing details preserves editor, matrix, console sizes and scroll positions. | **Corrected:** Notices reserve space; errors do not replace output; desktop height follows available viewport. Deliberate pane expansion retains source/output anchors. | [#5](https://github.com/kbak/clafer-workbench/issues/5) |
+| L04 · [No irrelevant state UI][ide] | Current IDE disables temporal controls for static models; user prefers hiding irrelevant state controls.<br>**Check:** Switch between a feature model and a temporal model without stale or misleading controls. | **Corrected:** Feature-only models show no state controls. Temporal Configurator uses length-1 configurations; full trace controls remain in IDE. | [#10](https://github.com/kbak/clafer-workbench/issues/10) |
+| L05 · [Keyboard and accessible interaction][table] | Legacy charts depend heavily on hover and drag; the refresh must remain usable without them.<br>**Check:** Complete open → run → filter → compare → export using the keyboard. | **Review required:** Native controls, focus trapping and keyboard chart alternatives are retained. Comprehensive screen-reader, touch and keyboard-only review remains an acceptance gate. | [#15](https://github.com/kbak/clafer-workbench/issues/15) |
+
+## Workflows
+
+### F01 · Open → edit → compile → inspect
+
+1. Open .cfr or choose a tool-specific example.
+2. Review/edit source; choose scope inference and Compile.
+3. Inspect HTML / explicit forms / IR / graph and download a chosen artifact.
+4. Run only when solution generation is wanted.
+
+**Recovery and semantic boundaries:** Invalid input retains the draft. A failed optional export is reported on that artifact while successful compilation remains usable.
+
+**Design-review findings:** Catalogue/file loading, editor and compiler representations are reviewable. Arbitrary compilation and actual file downloads remain production work.
+
+**Related features:** S01, S02, S04, S08, S09, I13, I14, I15, I16, I17, I18, I19.
+
+### F02 · Inspect a reference without losing a draft
+
+1. Keep an edited draft open.
+2. Submit a file/example with Replace editor disabled.
+3. Label the result with the reference source; offer its source tab.
+4. Return to the original draft.
+
+**Recovery and semantic boundaries:** Never present the unchanged draft as the source of the reference result. Replacing a dirty draft is an explicit action.
+
+**Design-review findings:** Corrected active-document targeting and separate editor histories. Test returning from Reference to Draft before Compile/Run.
+
+**Related features:** S03, S16.
+
+### F03 · Static instance exploration
+
+1. Choose backend and Run.
+2. Inspect the first instance and graph/raw output.
+3. Toggle Diff and request Next instance.
+4. Adjust default, all or named scopes if more instances are needed.
+5. Quit, or force stop if necessary.
+
+**Recovery and semantic boundaries:** Exhausted, UNSAT, unknown, stopped and connection-lost are distinct. Completed results remain readable.
+
+**Design-review findings:** Corrected latest-instance graphs, real graph Diff, backend defaults and closed-session controls; process-level enumeration remains disconnected.
+
+**Related features:** I01, I02, I03, I04, S11, S12, S13, S14, S17, S19.
+
+### F04 · Edit while a solver session is active
+
+1. Edit source; mark old results as the previous compiled revision.
+2. Compile the edited revision.
+3. On success: reload the session with retained settings.
+4. On failure: keep the old session/results identifiable; fix the draft and retry.
+
+**Recovery and semantic boundaries:** A syntax error must not relabel the old solution as a result of the new source or silently discard the user’s settings.
+
+**Design-review findings:** Edits retain previous-result identity and errors preserve output. Production stale-response and reload acknowledgements remain in the session contract.
+
+**Related features:** S15, S16, C03.
+
+### F05 · Temporal trace exploration
+
+1. Run with a compatible backend; choose maximum trace length.
+2. Read states, transitions and loop structure; toggle Diff.
+3. Next trace, Fork from state k, or Next configuration.
+4. Inspect the returned trace in text and the existing solution graph.
+
+**Recovery and semantic boundaries:** Static models omit temporal controls. Fork preserves the prefix before k; Next configuration has different semantics from Next trace.
+
+**Design-review findings:** Actual graph/Diff captures cover Next configuration and Fork at state 5. Unseen traces and changed bounds require the connected solver.
+
+**Related features:** I02, I04, I05, I06, I07, I08, L04.
+
+### F06 · Check assertions → inspect a counterexample
+
+1. Check all assertions or those at a specified source line.
+2. Show one outcome per assertion with the run’s bounds.
+3. Select a failed assertion and inspect its instance/trace counterexample.
+4. Follow its source location, edit and rerun.
+
+**Recovery and semantic boundaries:** No assertions, no feasible model, bounded success, counterexample and inconclusive need distinct messages. Optional k-induction is a separate check mode.
+
+**Design-review findings:** Captured bounded Bike checks and counterexamples remain; vacuous/inconclusive cases are explicitly simulated. Temporal assertion integration is still required.
+
+**Related features:** I09, I10, I11, N03, N08.
+
+### F07 · Configure by narrowing generated instances
+
+1. Run and generate a batch of N instances.
+2. Require/exclude features; search, collapse, sort or filter values.
+3. Read matching / total / displayed counts and inspect concrete values.
+4. Get N more instances, then apply the same choices to the expanded set.
+
+**Recovery and semantic boundaries:** Zero matching generated instances is not a solver proof of impossibility. Partial batches and exhausted enumeration keep useful results.
+
+**Design-review findings:** Batch defaults and scope isolation are corrected; inherited compiler metadata and exact concrete values are reviewable. General schemas require production validation.
+
+**Related features:** C01, C02, M01, M02, M03, M04, M05, M06, M09, M10.
+
+### F08 · Turn configuration choices into model constraints
+
+1. Make feature choices and inspect generated constraints.
+2. Copy; paste into the desired model location.
+3. Compile and reload/run the changed model.
+4. Inspect newly generated configurations.
+
+**Recovery and semantic boundaries:** Only feature choices are translated. Display/value filters are not automatically constraints; source never changes just because a filter changed.
+
+**Design-review findings:** Feature decisions remain separate from quality filters; copying constraints and replaying the compatible Bike subset is reviewable, not a fresh solve.
+
+**Related features:** C04, C05, S15, M11.
+
+### F09 · Curate and save a configuration set
+
+1. Filter/search/sort the matrix and inspect nested values.
+2. Remove a variant from the working set if desired.
+3. Export the explicitly named set of variants.
+4. Reload only when intentionally resetting generation.
+
+**Recovery and semantic boundaries:** Filtering, removing, clearing selection and resetting generation must stay separate. Export membership must match its label.
+
+**Design-review findings:** Filter/remove/undo/export sets remain distinct; malformed input rejects atomically and repeated identities are retained. Real downloads remain implementation work.
+
+**Related features:** M07, M08, M12, M13, C03, C07.
+
+### F10 · Configure a temporal model’s static configurations
+
+1. Open and compile a temporal model in Configurator.
+2. Use the existing Alloy configuration path at trace length 1.
+3. Generate batches; filter the resulting configurations.
+4. Open IDE when full traces are needed.
+
+**Recovery and semantic boundaries:** Do not describe these length-1 results as a full temporal exploration or proof about all behavior.
+
+**Design-review findings:** Added a real Alloy length-1 model with two configurations, plus recorded bounded infeasibility for CoffeeMachine.
+
+**Related features:** C06, I05, W03.
+
+### F11 · Optimize → narrow the Pareto result
+
+1. Choose Auto/Choco/Z3, override or retain inferred bounds, and Optimize.
+2. Read objective expressions/directions and result completeness.
+3. Assign X/Y/color/size; enter min/max ranges or brush parallel axes.
+4. Apply feature/value filters; inspect exact values and linked views.
+
+**Recovery and semantic boundaries:** A timeout/unknown may leave certified points but an incomplete front. No points after filtering is distinct from an infeasible optimization.
+
+**Design-review findings:** Added one-, three- and five-objective data and the original 10,000-record dataset. Direct assignments, brushes and reorder remain; partial/timeout outcomes are simulated.
+
+**Related features:** O01, O02, O06, O07, O08, O09, O12, O13, O14, O15, O20, N04, N05.
+
+### F12 · Compare tradeoffs → save selected variants
+
+1. Select variants from graph, matrix or parallel lines.
+2. Inspect common and different structure plus objective values.
+3. Use parallel/spider views where informative; retain visible selection identities.
+4. Unselect or export selected .data records.
+
+**Recovery and semantic boundaries:** Filtering a selected variant must not silently discard the selection. Selecting a fourth variant must not evict the first.
+
+**Design-review findings:** Corrected common raw spider scale, linked legend/hover and selection caps. Comparison and export set membership remain explicit.
+
+**Related features:** O10, O11, O16, O17, O18, O19, M14.
+
+### F13 · Analyze saved or cached optimization results
+
+1. Choose cached results, or load a model with Run optimization off.
+2. Add compatible .data files; append further files if needed.
+3. Explore ranges, features and comparisons without a solver run.
+4. Export selected or all original records.
+
+**Recovery and semantic boundaries:** Report missing model, empty or malformed records, mismatches and unknown provenance. Do not label imported instances as a newly proved complete Pareto front.
+
+**Design-review findings:** Model-only load and complete catalogue datasets are reviewable; exact parsing and association guards are corrected. Cache miss/stale outcomes are simulated, not a cache implementation.
+
+**Related features:** O03, O04, O05, O19, M13, N04.
+
+### F14 · Cancel, stop, recover and inspect output
+
+1. Show active operation and progress without moving the workspace.
+2. Cancel input/optimization, Quit a REPL, or force stop a stuck process.
+3. Keep raw messages and completed results.
+4. Retry with explicit settings or restart after connection loss.
+
+**Recovery and semantic boundaries:** Do not erase the model, interpret a network error as UNSAT, or leave enabled controls attached to a dead session.
+
+**Design-review findings:** Raw output remains visible; direct Kill and closed-session guards are corrected. Encoding/solving timeout, upload/backend failure and connection recovery are separate cases.
+
+**Related features:** S17, S18, S19, S20, S23, S24, L03.
+
+### F15 · Wiki → workbench → reusable artifacts
+
+1. Wiki: Read/edit a literate model page; fragments compile together.
+2. Wiki: Choose IDE, Configurator or Optimization.
+3. Load the whole model into the requested mode with origin visible.
+4. Generate/export results; save source for further Wiki/CLI/editor use.
+
+**Recovery and semantic boundaries:** Preserve existing URLs and all fragments. Wiki page compilation rejects imports; standalone web models have a different import contract.
+
+**Design-review findings:** Known incoming model URLs and selected-example import semantics are represented. Live Wiki/server-route compatibility remains a release integration task.
+
+**Related features:** W01, W02, W03, S05, S06, S07, N10.
+
+### F16 · Move between suite modes without losing work
+
+1. Keep the same authored model available.
+2. Choose IDE, Configurator or Optimization explicitly.
+3. Restore that mode’s settings, filters and previous result context.
+4. Start a new run only when requested and valid for that mode.
+
+**Recovery and semantic boundaries:** Never treat ordinary generated instances as an optimized front. A model without objectives may open Optimization with an explanatory empty state rather than invented goals.
+
+**Design-review findings:** Independent mode sessions retain sources/settings/results/output and background playback. Production persistence and explicit cross-tool handoff remain foundation work.
+
+**Related features:** S10, S23, O06, O21, N01, N10.
+
+## Review decisions
+
+These decisions distinguish workflow preservation from deliberate changes and additions. Feature notes above record what was demonstrated during design review; production acceptance still belongs to the implementation tickets.
+
+| ID | Decision | Constraint |
 |---|---|---|
-| F01 | Open → edit → compile → inspect | Catalogue/file loading, editor and compiler representations are reviewable. Arbitrary compilation and actual file downloads remain production work. |
-| F02 | Inspect a reference without losing a draft | Corrected active-document targeting and separate editor histories. Test returning from Reference to Draft before Compile/Run. |
-| F03 | Static instance exploration | Corrected latest-instance graphs, real graph Diff, backend defaults and closed-session controls; process-level enumeration remains disconnected. |
-| F04 | Edit while a solver session is active | Edits retain previous-result identity and errors preserve output. Production stale-response and reload acknowledgements remain in the session contract. |
-| F05 | Temporal trace exploration | Actual graph/Diff captures cover Next configuration and Fork at state 5. Unseen traces and changed bounds require the connected solver. |
-| F06 | Check assertions → inspect a counterexample | Captured bounded Bike checks and counterexamples remain; vacuous/inconclusive cases are explicitly simulated. Temporal assertion integration is still required. |
-| F07 | Configure by narrowing generated instances | Batch defaults and scope isolation are corrected; inherited compiler metadata and exact concrete values are reviewable. General schemas require production validation. |
-| F08 | Turn configuration choices into model constraints | Feature decisions remain separate from quality filters; copying constraints and replaying the compatible Bike subset is reviewable, not a fresh solve. |
-| F09 | Curate and save a configuration set | Filter/remove/undo/export sets remain distinct; malformed input rejects atomically and repeated identities are retained. Real downloads remain implementation work. |
-| F10 | Configure a temporal model’s static configurations | Added a real Alloy length-1 model with two configurations, plus recorded bounded infeasibility for CoffeeMachine. |
-| F11 | Optimize → narrow the Pareto result | Added one-, three- and five-objective data and the original 10,000-record dataset. Direct assignments, brushes and reorder remain; partial/timeout outcomes are simulated. |
-| F12 | Compare tradeoffs → save selected variants | Corrected common raw spider scale, linked legend/hover and selection caps. Comparison and export set membership remain explicit. |
-| F13 | Analyze saved or cached optimization results | Model-only load and complete catalogue datasets are reviewable; exact parsing and association guards are corrected. Cache miss/stale outcomes are simulated, not a cache implementation. |
-| F14 | Cancel, stop, recover and inspect output | Raw output remains visible; direct Kill and closed-session guards are corrected. Encoding/solving timeout, upload/backend failure and connection recovery are separate cases. |
-| F15 | Wiki → workbench → reusable artifacts | Known incoming model URLs and selected-example import semantics are represented. Live Wiki/server-route compatibility remains a release integration task. |
-| F16 | Move between suite modes without losing work | Independent mode sessions retain sources/settings/results/output and background playback. Production persistence and explicit cross-tool handoff remain foundation work. |
+| D01 | Keep visible | Source, explicit tool names, primary run actions, applicable bounds, result content and Output stay in the main workspace. Advanced fields use a stable overlay; per-mode primary actions stay out of overflow menus. |
+| D02 | Keep result views together | Optimization retains objectives/ranges, bubble graph, parallel coordinates, matrix, comparer and spider chart. Resize/collapse/expand is user-controlled; a single generic Explore view does not replace them. |
+| D03 | Decide window flexibility | Resizable docks with expand/restore are proposed to replace floating windows. Free placement is an existing affordance; validate this replacement with users who arrange several views together. No silent removal. |
+| D04 | Preserve reference runs | Keep the ability to run an example without overwriting the current draft, with explicit source identity. Always-visible source must mean the relevant source, not an unrelated editor buffer. |
+| D05 | Separate data operations | Filter narrows visible records; select chooses comparison records; remove changes the working set; Get instances appends; Reload resets generation; export names its set. These operations must never be conflated. |
+| D06 | Fix documented/code mismatches deliberately | Full scope inference and optimizer cores/instance-limit controls appear in old help/shared scaffolding but are not exposed by current backend configuration. Configurator selection is disabled despite help text. Reset filters has an inert shared handler; removal/export paths have inconsistencies. Preserve the user intent, not the defective wiring. |
+| D07 | Remove mock regressions | Restore Diff’s default-on behavior. Remove the three-pin cap. Do not offer Alloy optimization or a Z3 Max int field. Replace the placeholder custom-scope/minimum-integer/decimal-precision form with supported controls. |
+| D08 | Make additive scope explicit | Save source, persistent cross-mode contexts, Configurator comparisons, semantic navigation, structured Problems, exact decimal sorting and undoable removal are enhancements. They do not count as existing feature parity. |
+| D09 | Separate 0.6.2 compatibility from expansion | Version/capability/result adapters and truthful bounded/partial outcomes are required. Temporal optimization and k-induction are optional browser feature additions, not prerequisites for preserving current web workflows. |
+| D10 | Preserve existing semantics of diagrams | Use current compiler model graphs and solver solution graphs first. New SoSyM-style class or FODA projections require their own semantic specification and are outside this UX refresh. |
+| D11 | Keep scope of the suite clear | The three interactive tools share the same common-platform revision. ClaferWiki has a separate presentation stack; VS Code and agent skills remain adjacent clients. One visual product does not require rewriting every client. Clafer Workbench is the new product repository. |
+
+## Acceptance cases
+
+| Case | Coverage | Expected result |
+|---|---|---|
+| Static feature model | Pure feature hierarchy, no objectives, no states | Source and matrix usable; no irrelevant temporal controls or invented objectives. |
+| Relational model | Inheritance, references, repeated names, abstract/concrete clafers | Model/result identity, filters, collapse and concrete value inspection remain correct. |
+| Mid-size model | Representative 500 declarations, 12 levels, long paths; a proposed review fixture, not a measured limit | No clipping or unusable indentation; row/column navigation and source folding stay responsive. |
+| Large result set | Existing PT 10,000-record example | All records remain filterable/exportable; visible-window counts are explicit. |
+| Optimization dimensions | Existing one- through five-objective examples | Axis assignment, scales, brushes and comparisons work across dimensionalities. |
+| Numeric types | Decimal, exact real, double, large integer and supported typed values | Exact text/export survives; chart approximations are labeled and isolated. |
+| Temporal model | Several states, a loop, a fork and alternate configuration | All existing trace commands and counterexample views remain available only when applicable. |
+| Assertions and failures | Passing/failing assertion, infeasible model, optional export error, timeout, cancellation, lost connection | Distinct outcomes, preserved work and actionable recovery; no false success. |
+| Round trips | Wiki handoff, imports, .data append, all/selected export, two simultaneous tabs | No source loss, cross-session data mixing or changed result meaning. |
+| Human interaction | Keyboard use, resized panes, narrow window, changing focus and reading old log lines | No layout jump, surprise focus movement, color-only meaning or forced auto-scroll. |
+
+## Semantic sources
+
+Legacy implementation references are pinned where available. Release-branch references describe the intended 0.6.2 integration and must be resolved to tested revisions during implementation.
+
+- [Shared input and editor][input]
+- [Clafer highlighting and folding][editor]
+- [Shared solver controls][control]
+- [Shared windows and sessions][host]
+- [Shared output console][output]
+- [Contextual help][help]
+- [IDE behavior][ide]
+- [IDE commands and backend availability][ideback]
+- [IDE output formats][formats]
+- [Output viewing and downloads][formatview]
+- [Feature and quality matrix][matrix]
+- [Matrix rendering and controls][table]
+- [Lossless instance conversion][numeric]
+- [Configurator behavior][config]
+- [Configurator backends][configback]
+- [Batch generation and recovery][worker]
+- [Generated feature constraints][constraints]
+- [Configurator filtering][filter]
+- [Optimization behavior][moo]
+- [Optimization backends and options][mooback]
+- [Loading and appending saved results][moodata]
+- [Objectives and ranges][goals]
+- [Bubble graph dimensions][graph]
+- [Parallel coordinates][parallel]
+- [Parallel coordinates interactions][parallelhelp]
+- [Spider chart][spider]
+- [Variant comparer and selected export][comparer]
+- [Linked selection][selection]
+- [Linked quality and feature filters][moofilter]
+- [ClaferWiki capabilities and handoffs][wiki]
+- [0.6.2 Java tool interface][java]
+- [0.6.2 Z3 result semantics][z3]
+- [0.6.2 compiler][compiler]
+- [Clafer VS Code extension][vscode]
+- [Clafer agent skills][skills]
+
+[input]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_input.js
+[editor]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/ace-modes/mode-clafer.js
+[control]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_control.js
+[host]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/main.js
+[output]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_output.js
+[help]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/help_getter.js
+[ide]: https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Client/client.js
+[ideback]: https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Backends/backends.json
+[formats]: https://github.com/gsdlab/ClaferIDE/blob/e7f838556e64e3668876e8bb46e1cca77cb58a74/Server/Formats/formats.json
+[formatview]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_compiled_formats.js
+[matrix]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/modules/md_feature_quality_matrix.js
+[table]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/visualizers/table_visualizer.js
+[numeric]: https://github.com/gsdlab/ClaferToolsUICommonPlatform/blob/ee32c4dab78ca461466b067a2c78604b14098afd/Client/model/instance_converter.js
+[config]: https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/client.js
+[configback]: https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Backends/backends.json
+[worker]: https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/utils/worker.js
+[constraints]: https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/modules/md_constraints.js
+[filter]: https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/controllers/filtering_controller.js
+[moo]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/client.js
+[mooback]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Backends/backends.json
+[moodata]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/utils/utils.js
+[goals]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_goals.js
+[graph]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_graph.js
+[parallel]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_parallel_coordinates.js
+[parallelhelp]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/help_pages/mdParallelCoordinates.html
+[spider]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_spider_chart.js
+[comparer]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/modules/md_variant_comparer.js
+[selection]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/controllers/selection_controller.js
+[moofilter]: https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/controllers/filtering_controller.js
+[wiki]: https://github.com/gsdlab/claferwiki/blob/a97dd52d17384b03c46cc240c95e18a49cffa071/README.md
+[java]: https://github.com/gsdlab/chocosolver/blob/release-0-6-2/README.md
+[z3]: https://github.com/gsdlab/chocosolver/blob/release-0-6-2/z3/README.md
+[compiler]: https://github.com/gsdlab/clafer/tree/release-0-6-2
+[vscode]: https://github.com/gsdlab/clafer-vscode
+[skills]: https://github.com/gsdlab/clafer-skills
