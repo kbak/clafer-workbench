@@ -281,7 +281,7 @@ Needs: dsn, impl, utest
 
 ## Compiler representations and diagnostics
 
-These requirements refine the compiler portion of `req~ide~1`, `req~capabilities~1` and `req~documents~1`. The complete compiler action, source bundles and import capture are implemented separately from persistent solver reload and catalogue/route integration, which remain in #7 and #14.
+These requirements refine the compiler portion of `req~ide~1`, `req~capabilities~1` and `req~documents~1`. The complete compiler action, source bundles and import capture are implemented separately from persistent solver reload and catalogue/route integration, specified in #7 and #14.
 
 ### Preserve native compiler artifacts and options
 `req~compiler-artifacts~1`
@@ -359,7 +359,7 @@ Start IDE and Configurator sessions through the verified native toolchain over i
 
 The native REPL generates its first solution at startup and further solutions per command; the configured UI batch size must not cap the process lifetime. Preserve backend selection, scope inference and Configurator's length-1 temporal setting. Explicit Z3 accepts a zero default scope; Choco, Alloy and unresolved Auto require a positive startup scope. Requested settings are not evidence that effective per-declaration bounds changed. Optimization's complete-front controller remains a separate workflow.
 
-Retain the staged source and imports while the process is alive, including for native scope/reload commands. Remove its workspace only after actual process closure, and report cleanup failures alongside the actual exit and output. Failed or interrupted import capture creates no solver session and preserves its actual diagnostics/outcome. Native startup failures retain their output and source identity. This internal API does not expose arbitrary REPL commands over HTTP; typed actions, ownership, reload to a new revision and reconnect remain in #7.
+Retain the staged source and imports while the process is alive, including for native scope/reload commands. Remove its workspace only after actual process closure, and report cleanup failures alongside the actual exit and output. Failed or interrupted import capture creates no solver session and preserves its actual diagnostics/outcome. Native startup failures retain their output and source identity. This internal API does not expose arbitrary REPL commands over HTTP; typed actions, ownership, reload to a new revision and reconnect follow the service requirements below.
 
 Covers:
 - `intent~trusted-analysis~1`
@@ -400,7 +400,7 @@ IDE Run and Configure Generate batch load a captured source and retain their sol
 
 Display the resolved backend and effective scopes/integer settings separately from requested startup settings and pending changes. Expose default scope Set/Inc and named scope Set/Inc through a searchable flat, paginated declaration-path and native-UID list; long and deeply nested names must wrap without excessive indentation. The backend selector is locked while its session lives. Reconnect recovers retained events after a transport failure without creating a new solver or advancing twice. A restarted/expired service requires an explicit new Run. Source and raw output remain visible; append output without replacing a user's selection.
 
-This increment does not complete automatic reload after successful Compile, temporal commands, structured configuration views or optimization fronts; those retain their existing acceptance obligations.
+Automatic reload follows the replacement contract below. Temporal commands, structured configuration views and optimization fronts retain their existing acceptance obligations.
 
 Covers:
 - `intent~human-workspace~1`
@@ -436,3 +436,21 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [Alloy reload and loadScopes](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloyBackend.java), [Choco scope-file precedence and runtime options](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Utils.java), [Z3 reload overrides](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Z3Cli.java).
+
+### Replace only the session targeted by successful compilation
+`req~session-reload~1`
+
+Compile captures the active session identity along with its source, document revision, settings and import closure. A successful primary JSON compilation automatically prepares a replacement for that exact IDE/Configurator session. An unavailable optional export must not prevent reload; a failed/cancelled/superseded primary compilation must not initiate it. Compilation without a live target remains compile-only. Later edits, tool/slot switches or a new explicit Run cannot redirect a completed compilation to another session. The replacement loads the compiled snapshot, even if the editor already has newer edits, with its captured imports and inference strategy.
+
+Reserve the old session, finish its current native command and stop the rest of its requested batch before capturing acknowledged scopes/settings. Permit only lifecycle controls while replacement is pending. Keep old source-bound results visible; show candidate output as reload preparation, including provisional startup output. Promote only after native restoration, effective readback and a ready post-restoration search. Bounded infeasibility or a ready inconclusive result is a distinct loaded outcome, not a load failure. Then retire the old process through native Quit and retain its actual exit/output/history. Failed or cancelled preparation closes only the candidate and releases the old session; its records and enumeration remain usable.
+
+Stop during preparation cancels reload while retaining the old process. Quit/Kill or expiry of the old session also cancels its candidate. Source replacement relinquishes both exact processes. Retried reload requests, lost acknowledgements and reconnect cannot allocate a second candidate or promote/advance twice. A restarted service requires explicit recovery; no replacement silently starts there. Capacity/capture failures are explicit and preserve old work. A retained accepted start can be acknowledged again even if its original compilation capture has since been evicted.
+
+Keep requested operation settings distinct from the native launch settings retained during reload. Report matched/unmatched scope transfers and native adjustments in stable details. A pending replacement prevents overlapping Compile/Run operations in that document; source edits and other documents remain available. Reconnect and lifecycle controls target the pending or active session explicitly. Source and raw output remain visible throughout.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

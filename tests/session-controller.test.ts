@@ -152,3 +152,28 @@ test("output retention exhaustion is explicit and shutdown leaves no owned proce
   assert.ok(fake.native.every(session => !session.alive));
   assert.throws(() => sessions.start("owner", input()), /closing/);
 });
+
+// [utest->req~session-reload~1]
+test("an expired reload target cancels its candidate and cannot be promoted by a late startup", async t => {
+  const fake = fixture(); let preparing = false, cancelled!: () => void;
+  const cancellation = new Promise<void>(resolve => { cancelled = resolve; });
+  const sessions = new SolverSessions({ leaseMs: 300, client: { async openSession(...args) {
+    if (args[0].revision === 8) {
+      preparing = true;
+      await new Promise<void>(resolve => { if (args[2]?.signal?.aborted) resolve(); else args[2]?.signal?.addEventListener("abort", () => { cancelled(); resolve(); }, { once: true }); });
+    }
+    return fake.client.openSession(...args);
+  } } }); t.after(() => sessions.close());
+  const first = input(); sessions.start("owner", first); await until(sessions, first.sessionId, p => p.snapshot.state === "ready");
+  const candidate = { ...first, sessionId: randomUUID(), requestId: randomUUID(), source: { ...first.source, revision: 8 },
+    imports: { inputDigest: "fixture", digest: "fixture", entry: "model.cfr", files: [] }, reloadFrom: first.sessionId };
+  sessions.start("owner", candidate);
+  await until(sessions, first.sessionId, () => preparing);
+  await cancellation;
+  const closed = await until(sessions, candidate.sessionId, p => p.snapshot.state === "closed");
+  assert.equal(closed.snapshot.reload!.status, "failed"); assert.equal(closed.snapshot.generation.records, 0);
+  await fake.native[0]!.closed;
+  const expired = sessions.poll("owner", first.sessionId, 0);
+  assert.ok(expired.events.some(e => e.kind === "closed" && e.reason === "expired"));
+  assert.ok(fake.native.every(process => !process.alive));
+});

@@ -141,3 +141,6 @@ dialog p { line-height:1.7; }
 .control-row { margin:0; }
 .control-body .run-state { flex:1 1 250px; }
 @media(max-width:760px) { .main > .controls { flex-direction:column; } .controls > .panelhead { flex-direction:row; } }
+
+/* Keep the lifecycle row stable when Stop batch becomes Cancel reload. */
+#stop { min-width:98px; }

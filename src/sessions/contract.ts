@@ -1,3 +1,4 @@
+import type { ScopeTransfer } from "./scope-transfer.ts";
 import type { Backend, RawOutput, RunIdentity, SolutionRecord, SolverSettings, SourceClosure, SourceDocument } from "../toolchain/contract.ts";
 
 export type ResolvedBackend = Exclude<Backend, "auto">;
@@ -34,6 +35,8 @@ export interface SessionGeneration {
   readonly revision: number;
   readonly entry: string;
   readonly requested: SolverSettings;
+  readonly launch?: SolverSettings;
+  readonly z3Domain?: "source" | "choco-range" | null;
   readonly identity: RunIdentity | null;
   readonly backend: ResolvedBackend | null;
   readonly declarations: DeclarationMetadata | null;
@@ -56,16 +59,29 @@ export interface SessionExit {
   readonly error?: string;
   readonly cleanupError?: string;
 }
+export interface SessionReload {
+  readonly fromSessionId: string;
+  readonly status: "preparing" | "committed" | "failed";
+  readonly message: string | null;
+  readonly report?: {
+    readonly scopes: ScopeTransfer;
+    readonly adjustments: readonly { readonly uid: string; readonly requested: number; readonly effective: number | null }[];
+    readonly integerChange: { readonly previous: EffectiveBounds["integers"]; readonly effective: EffectiveBounds["integers"] } | null;
+  };
+}
 export interface SessionSnapshot {
   readonly sessionId: string;
-  readonly state: "starting" | "ready" | "busy" | "stopping" | "closing" | "closed";
+  readonly state: "starting" | "ready" | "busy" | "reloading" | "stopping" | "closing" | "closed";
   readonly generation: SessionGeneration;
+  readonly reload?: SessionReload;
+  readonly replacementId?: string;
   readonly exit: SessionExit | null;
   readonly request: SessionRequestState;
   readonly message: string | null;
   readonly cursor: number;
 }
 export type SessionEventPayload =
+  | { readonly kind: "reload"; readonly generationId: string; readonly reload: SessionReload }
   | { readonly kind: "generation"; readonly generation: SessionGeneration; readonly source: SourceDocument }
   | { readonly kind: "imports"; readonly generationId: string; readonly closure: SourceClosure }
   | { readonly kind: "output"; readonly generationId: string; readonly identity: RunIdentity; readonly output: RawOutput }

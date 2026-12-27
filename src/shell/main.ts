@@ -2,7 +2,7 @@ import { SolverSessionClient } from "../client/solver-session.ts";
 import type { SessionAction } from "../sessions/contract.ts";
 import "./style.css";
 import { Workspace } from "../workspace/workspace.ts";
-import type { OpenProposal, RunView } from "../workspace/workspace.ts";
+import type { OpenProposal, Operation, RunView } from "../workspace/workspace.ts";
 import type { Backend, CapturedSource, CompileResult, CompilerDiagnostic, CompilerFormat, SolverSettings, Tool } from "../toolchain/contract.ts";
 import { TOOLCHAIN } from "../toolchain/contract.ts";
 import { defaults } from "../toolchain/commands.ts";
@@ -120,10 +120,26 @@ function describeSession(run: RunView): string {
   const outcomes: Record<string, string> = { instances: "Batch complete", exhausted: "Search exhausted within these bounds", "infeasible-within-bounds": "No feasible instance within these bounds", inconclusive: "Inconclusive search", cancelled: "Cancelled", killed: "Killed", "timed-out": "Time limit reached", "output-limit": "Output limit reached", "tool-error": "Solver failed", "protocol-error": "Unrecognized solver result" };
   const state = snapshot.state === "ready" ? snapshot.request.status === "stopped" ? "Batch stopped · completed results retained" : outcomes[snapshot.generation.outcome ?? ""] ?? "Ready"
     : snapshot.state === "closed" ? "Session closed" : snapshot.state === "stopping" ? "Stopping after the current search…"
+    : snapshot.state === "reloading" ? "Preparing replacement · current results retained"
     : snapshot.state === "closing" ? "Closing solver…" : snapshot.state === "starting" ? "Starting solver…" : "Solver working…";
   return `${state} · ${session.records.length} results${snapshot.message || session.message ? ` · ${snapshot.message ?? session.message}` : ""}`;
 }
-function sessionRun(): RunView | undefined { return workspace.document()!.runs.findLast(run => run.kind === "session"); }
+// [impl->req~session-reload~1]
+function sessionRun(): RunView | undefined { const doc = workspace.document()!; return doc.runs.find(run => run.ticket.operationId === doc.activeSessionId); }
+function pendingReload(): RunView | undefined { const doc = workspace.document()!; return doc.runs.find(run => run.ticket.operationId === doc.pendingReloadId); }
+async function startSession(operation: Operation): Promise<void> {
+  let previousState = "";
+  const session = new SolverSessionClient(location.origin, workspace, operation, () => {
+    const candidate = workspace.document(operation.ticket)?.runs.find(run => run.ticket.operationId === operation.ticket.operationId);
+    const state = `${candidate?.session?.snapshot?.reload?.status}:${candidate?.status}`;
+    if (operation.reloadFrom && state !== previousState) {
+      previousState = state;
+      void solverClients.get(operation.reloadFrom)?.refresh();
+    }
+    schedule();
+  });
+  solverClients.set(operation.ticket.operationId, session); await session.start();
+}
 function liveSession(run = sessionRun()): boolean { return !!run?.session && !["finished", "failed", "superseded"].includes(run.status); }
 async function solverAction(action: SessionAction, captured = sessionRun()): Promise<void> {
   if (!captured) throw new Error("Run this model before sending solver commands");
@@ -134,18 +150,21 @@ async function solverAction(action: SessionAction, captured = sessionRun()): Pro
 function renderSessionControls(): void {
   const doc = workspace.document()!, run = sessionRun(), session = run?.session, snapshot = session?.snapshot;
   const enabled = workspace.active.tool !== "optimize", live = liveSession(run), connected = session?.connection === "connected";
-  const ready = live && connected && snapshot?.state === "ready";
+  const pending = pendingReload();
+  const ready = live && connected && snapshot?.state === "ready" && !pending;
   select("backend").disabled = live;
-  button("run").disabled = live;
+  button("run").disabled = live || !!pending;
+  button("compile").disabled = !!pending;
   element("session-actions").hidden = !enabled;
   for (const id of ["set-scope", "inc-scope", "bounds"]) { button(id).hidden = !enabled; button(id).disabled = !ready || (id !== "bounds" && !snapshot?.generation.bounds); }
   element("scope-step-label").hidden = !enabled;
   button("next").disabled = !ready;
   button("next").textContent = workspace.active.tool === "configure" ? "Get instances" : "Next";
-  button("stop").disabled = !live || !connected || !snapshot || !["starting", "busy"].includes(snapshot.state) || !["start", "next"].includes(snapshot.request.action.kind);
+  button("stop").textContent = pending ? "Cancel reload" : "Stop batch";
+  button("stop").disabled = pending ? pending.session?.connection !== "connected" : !live || !connected || !snapshot || !["starting", "busy"].includes(snapshot.state) || !["start", "next"].includes(snapshot.request.action.kind);
   button("quit").disabled = !live || !connected || !snapshot || ["closing", "closed"].includes(snapshot.state);
   button("kill").disabled = !live || !connected;
-  button("reconnect").hidden = session?.connection !== "disconnected";
+  button("reconnect").hidden = session?.connection !== "disconnected" && pending?.session?.connection !== "disconnected";
   const backend = live ? snapshot?.generation.backend : doc.settings.backend;
   element("integer-label").hidden = backend !== "choco" && backend !== "alloy";
   button("set-maxint").hidden = !enabled || element("integer-label").hidden;
@@ -163,6 +182,7 @@ function renderSessionControls(): void {
   element("effective-bounds").textContent = detail + (requested && "value" in requested ? ` · requested ${requested.kind}: ${requested.value}` : "");
   element("effective-bounds").title = element("effective-bounds").textContent!;
   element("session-state").textContent = run ? `Loaded revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · editor has newer edits"} · ${describeSession(run)}` : "No solver session loaded";
+  if (pending) element("session-state").textContent += ` · Reload revision ${pending.ticket.revision}: ${pending.session?.connection === "connected" ? "preparing" : pending.session?.connection}`;
   element("session-state").title = element("session-state").textContent!;
   element("session-state").hidden = !enabled; element("effective-bounds").hidden = !enabled;
 }
@@ -240,7 +260,7 @@ function renderResults(runs: readonly RunView[]): void {
   const current = compilerOutput(latestCompile, format);
   const retained = runs.findLast(run => compilerOutput(run, format)?.artifact != null);
   const displayCompile = current && (current.artifact !== null || current.diagnosticArtifact) ? latestCompile : retained;
-  const run = analysisView === "compiler" ? displayCompile : runs.findLast(run => run.result?.kind === "solve" || run.session !== null);
+  const run = analysisView === "compiler" ? displayCompile : workspace.active.tool === "optimize" ? runs.findLast(run => run.result?.kind === "solve") : sessionRun();
   const compiled = compilerOutput(run, format);
   const retainedAfterFailure = analysisView === "compiler" && latestCompile && run && run !== latestCompile;
   element("result-origin").textContent = run ? `${retainedAfterFailure ? "Previous successful compilation · " : ""}${run.ticket.slot} · revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · source has newer edits"}` : "No result for this document";
@@ -352,26 +372,29 @@ async function run(kind: "compile" | "solve"): Promise<void> {
   if (!liveSession()) workspace.setSettings({ ...current, scope: input("scope").valueAsNumber, limit: input("limit").valueAsNumber,
     ...(["choco", "alloy"].includes(current.backend) ? { maxInt: input("maxint").valueAsNumber } : {}) });
   const operation = workspace.begin(kind === "compile" ? "compile-all" : workspace.active.tool === "optimize" ? "solve" : "session", select("format").value as CompilerFormat);
-  if (kind === "compile") analysisView = "compiler";
+  if (kind === "compile") analysisView = operation.reloadTarget ? viewByDocument.get(operation.source.documentId) ?? "solutions" : "compiler";
   else analysisView = "solutions";
   viewByDocument.set(operation.source.documentId, analysisView);
   notify(""); lastResultsKey = ""; render();
   if (operation.kind === "session") {
     requestedBounds.delete(operation.source.documentId);
-    const session = new SolverSessionClient(location.origin, workspace, operation, schedule);
-    solverClients.set(operation.ticket.operationId, session); await session.start();
+    await startSession(operation);
   } else await executeOperation(workspace, client, operation);
   const completed = workspace.document(operation.ticket)?.runs.find(run => run.ticket.operationId === operation.ticket.operationId);
-  const loaded = workspace.document(operation.ticket)?.runs.findLast(run => run.kind === "session" && liveSession(run));
-  if (kind === "compile" && loaded && completed?.result?.kind === "compile-all" && completed.result.value.status === "complete") notify(`${labels[operation.ticket.tool]} ${operation.ticket.slot}: compilation complete. Solver still uses revision ${loaded.ticket.revision}; Quit and Run loads the new compilation.`);
+  if (kind === "compile") {
+    const reload = workspace.beginReload(operation.ticket);
+    if (reload) { render(); await startSession(reload); }
+  }
   if (completed?.error || (completed?.result?.kind === "compile-all" && completed.result.value.status !== "complete")) notify(`${labels[operation.ticket.tool]} ${operation.ticket.slot}: ${describe(completed)}`);
   render();
 }
 button("compile").onclick = () => safe(() => run("compile")); button("run").onclick = () => safe(() => run("solve"));
 button("cancel").onclick = () => { workspace.document()!.runs.filter(run => run.kind !== "session").forEach(run => workspace.cancel(run.ticket)); render(); };
 button("next").onclick = () => safe(() => solverAction({ kind: "next", count: input("limit").valueAsNumber }));
-for (const kind of ["stop", "quit", "kill"] as const) button(kind).onclick = () => safe(() => solverAction({ kind }));
-button("reconnect").onclick = () => safe(async () => { const run = sessionRun(); if (run) await solverClients.get(run.ticket.operationId)?.reconnect(); });
+for (const kind of ["stop", "quit", "kill"] as const) button(kind).onclick = () => safe(() => solverAction({ kind }, kind === "stop" ? pendingReload() ?? sessionRun() : sessionRun()));
+button("reconnect").onclick = () => safe(async () => {
+  for (const run of [pendingReload(), sessionRun()]) if (run?.session?.connection === "disconnected") await solverClients.get(run.ticket.operationId)?.reconnect();
+});
 button("set-scope").onclick = () => safe(() => solverAction({ kind: "default-scope", value: input("scope").valueAsNumber }));
 input("scope-step").onchange = () => { const id = workspace.document()!.source.documentId; requestedBounds.set(id, { ...requestedBounds.get(id), step: input("scope-step").value }); };
 button("inc-scope").onclick = () => safe(() => solverAction({ kind: "increment-global", delta: input("scope-step").valueAsNumber }));
@@ -414,7 +437,7 @@ button("bounds").onclick = () => {
   let page = 0, key = "";
   const refresh = () => {
     const run = workspace.document(captured.ticket)?.runs.find(run => run.ticket.operationId === captured.ticket.operationId), view = run?.session, snapshot = view?.snapshot;
-    const ready = liveSession(run) && view?.connection === "connected" && snapshot?.state === "ready";
+    const ready = liveSession(run) && view?.connection === "connected" && snapshot?.state === "ready" && !workspace.document(captured.ticket)?.pendingReloadId;
     button("refresh-bounds").disabled = !ready;
     element("scope-status").textContent = run ? describeSession(run) : "The source was replaced";
     element("scope-status").hidden = Boolean(ready);
@@ -567,13 +590,34 @@ button("run-details").onclick = () => {
   if (!runs.length) { body.textContent = "No operations have run for this document."; return; }
   [...runs].reverse().forEach(run => {
     const section = document.createElement("section"), heading = document.createElement("h3"), detail = document.createElement("p"), pre = document.createElement("pre");
-    heading.textContent = `${run.kind.startsWith("compile") ? "Compile" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}`;
+    heading.textContent = `${run.reloadFrom ? "Reload" : run.kind.startsWith("compile") ? "Compile" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}`;
     detail.textContent = describe(run); pre.textContent = run.kind.startsWith("compile") ? `Source: ${run.source.entry}\nRepresentation: ${run.result?.kind === "compile-all" ? "All representations" : run.result?.kind === "compile" ? run.result.value.artifacts[0]?.label ?? run.result.value.format : "pending"}\nRequested scope inference: ${run.settings.scopeStrategy ?? "native / source default"}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}` : `Source: ${run.source.entry}\nRequested backend: ${run.settings.backend}\nScope: ${run.settings.scope}\nBatch limit: ${run.settings.limit}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`;
+    const generation = run.session?.snapshot?.generation, reload = run.session?.snapshot?.reload;
+    if (run.reloadFrom) {
+      const previous = runs.find(item => item.ticket.operationId === run.reloadFrom);
+      pre.textContent += `\nReplaces: revision ${previous?.ticket.revision ?? "unknown"}\nReload: ${reload?.status ?? run.session?.connection ?? "pending"}`;
+      if (generation?.launch) pre.textContent += `\nActual launch: ${generation.launch.backend}, scope ${generation.launch.scope}, inference ${generation.launch.scopeStrategy ?? "native default"}`;
+      if (generation?.bounds) pre.textContent += `\nEffective bounds: ${JSON.stringify(generation.bounds)}`;
+      if (reload?.message) pre.textContent += `\n${reload.message}`;
+    }
     const raw = document.createElement("details"), rawLabel = document.createElement("summary"), rawText = document.createElement("pre");
     rawLabel.textContent = "Raw output for this run"; rawText.textContent = run.output.map(event => event.text).join(""); raw.append(rawLabel, rawText);
     const captured = document.createElement("details"), capturedLabel = document.createElement("summary"), capturedText = document.createElement("pre");
     capturedLabel.textContent = "Source used for this run"; capturedText.textContent = run.source.files[run.source.entry]!; captured.append(capturedLabel, capturedText);
     section.append(heading, detail, pre, raw, captured);
+    if (reload?.report) {
+      const report = document.createElement("details"), label = document.createElement("summary"), text = document.createElement("pre");
+      label.textContent = "Scope and integer transfer";
+      const { scopes, adjustments, integerChange } = reload.report;
+      text.textContent = [
+        ...scopes.matched.map(item => `${item.current.path.join(" / ")}: retained ${item.retained}, new-model ${item.inferred}, requested ${item.requested}`),
+        ...scopes.omitted.map(item => `Not transferred: ${item.declaration?.path.join(" / ") ?? item.uid} (${item.reason})`),
+        ...scopes.added.map(item => `New scope: ${item.path.join(" / ")}`),
+        ...adjustments.map(item => `${item.uid}: requested ${item.requested}, effective ${item.effective ?? "unavailable"}`),
+        ...(integerChange ? [`Integer domain: ${JSON.stringify(integerChange.previous)} → ${JSON.stringify(integerChange.effective)}`] : []),
+      ].join("\n") || "No named scopes changed.";
+      report.append(label, text); section.append(report);
+    }
     const closure = run.result?.kind === "compile-all" || run.result?.kind === "solve" ? run.result.value.closure : run.imports;
     if (closure) {
       const imports = document.createElement("details"), label = document.createElement("summary");
@@ -596,7 +640,7 @@ button("settings").onclick = () => {
 function welcomeEnabled(): boolean { try { return localStorage.getItem("clafer.welcome") !== "off"; } catch { return true; } }
 function showHelp(section?: "source" | "output"): void {
   const body = showOverlay("Working with Clafer");
-  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. Turning off Replace Draft loads a file into Reference. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Auto lets the native tool select a supported backend. Scope bounds object populations; an empty result is meaningful only within the effective bounds.</p><h3 id="help-output-section">Arrange the workspace</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. Reading or selecting Output pauses Follow.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
+  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. Turning off Replace Draft loads a file into Reference. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Reload after editing</h3><p>Compile reloads the session captured when compilation starts. Current results remain visible while scopes and integer settings are restored. Cancel reload keeps the old session; Quit or Kill also stops its pending replacement. Editing or switching documents does not redirect a reload. Run details records transferred, new and omitted scopes. Reload output includes provisional startup results; only results produced after restoration become active.</p><h3>Bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Auto lets the native tool select a supported backend. Scope bounds object populations; an empty result is meaningful only within the effective bounds.</p><h3 id="help-output-section">Arrange the workspace</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. Reading or selecting Output pauses Follow.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
   if (section) element(`help-${section}-section`).scrollIntoView({ block: "start" });
   input("welcome-preference").checked = welcomeEnabled();
   input("welcome-preference").onchange = () => { try { localStorage.setItem("clafer.welcome", input("welcome-preference").checked ? "on" : "off"); } catch { notify("The browser could not save this preference."); } };
