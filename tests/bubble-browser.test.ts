@@ -6,7 +6,7 @@ import path from "node:path";
 // [utest->req~bubble-chart~1]
 test('native bubble assignments, overlapping-point keyboard selection, exact inspection and shared filters preserve the dock', async t => {
   const { page } = await pageFor(t); await page.locator('[data-tool="optimize"]').click();
-  await open(page, 'n -> int\n[ n >= 0 && n <= 3 ]\nwhole -> int = 9007199254740993 + n\nextra ?\n<< max whole >>\n<< min whole >>\n<< max n >>\n<< min n >>\n<< max whole * 1 >>\n');
+  await open(page, 'n -> int\n[ n >= 0 && n <= 3 ]\nwhole -> int = 9007199254740993 + n\nextra ?\n<< max whole >>\n<< min whole >>\n<< max n >>\n<< min n >>\n<< max (sum x : whole where x >= 0 | x) >>\n');
   await page.locator('#backend').selectOption('z3'); await page.locator('#scope').fill('1'); await page.locator('#run').click(); await waitStatus(page, /Complete Pareto front.*8 retained/);
   const before = await boxes(page); await page.locator('[data-view="bubble"]').click(); await page.locator('.bubble-point').first().waitFor();
   assert.equal(await page.locator('.bubble-point').count(), 8); assert.equal(await page.locator('.bubble-goal').count(), 5);

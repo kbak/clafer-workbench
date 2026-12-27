@@ -49,7 +49,7 @@ for (const backend of ['choco', 'z3'] as const) {
 }
 // [utest->req~objective-values~1]
 test('native exact integers, decimals and rational reals retain their mathematical values and unsupported expressions stay explicit', async () => {
-  const { dataset, goals } = await solve('whole -> int = 9007199254740993\nx ->> decimal 2\n[ x = 0.1 ]\nratio -> real\n[ ratio * 3 = 1 ]\nempty -> int 0\n<< max whole >>\n<< min sum x >>\n<< max ratio >>\n<< min empty >>\n<< max whole * 1 >>\n', 'z3');
+  const { dataset, goals } = await solve('whole -> int = 9007199254740993\nx ->> decimal 2\n[ x = 0.1 ]\nratio -> real\n[ ratio * 3 = 1 ]\nempty -> int 0\n<< max whole >>\n<< min sum x >>\n<< max ratio >>\n<< min empty >>\n<< max (sum i : whole where i >= 0 | i) >>\n', 'z3');
   for (const [i, expected] of ['9007199254740993', '1/5', '1/3', '0'].entries()) {
     const value = objectiveValue(dataset, dataset.records[0]!, goals[i]!); assert.equal(value.kind, 'number', value.kind === 'unavailable' ? value.reason : '');
     if (value.kind === 'number') assert.equal(compareExact(value.exact, expected.includes('/') ? rational(expected) : decimal(expected)), 0);
@@ -57,6 +57,102 @@ test('native exact integers, decimals and rational reals retain their mathematic
   const unsupported = objectiveValue(dataset, dataset.records[0]!, goals[4]!); assert.equal(unsupported.kind, 'unavailable'); if (unsupported.kind === 'unavailable') assert.match(unsupported.reason, /not yet available/);
   const other = new ResultDataset(dataset.association, { declarations: dataset.schema.declarations, error: null }); // Must not bind a foreign record to a same-shaped schema.
   assert.equal(objectiveValue(other, dataset.records[0]!, goals[0]!).kind, 'unavailable');
+});
+
+for (const backend of ['choco', 'z3'] as const) {
+  // [utest->req~objective-values~1]
+  test(`${backend}: native negation, subtraction, int mul/div/mod, product, min/max, set ops and conditionals match compiler helpers`, async () => {
+    const text = [
+      'abstract Item',
+      'A : Item',
+      'B : Item',
+      'a -> int = -7',
+      'b -> int = 2',
+      'c -> int = -2',
+      'p ->> int 2',
+      '[ p = 3 ]',
+      'e -> int 0',
+      'flag ?',
+      '[ flag ]',
+      'hNeg -> int = -a',
+      'hSub -> int = a - b - 1',
+      'hMul -> int = a * b * 3',
+      'hDivNeg -> int = a / b',
+      'hModNeg -> int = a % b',
+      'hDivBoth -> int = a / c',
+      'hModPosDivNeg -> int = 7 % c',
+      'hProd -> int = product p',
+      'hProdUnion -> int = product (p ++ p)',
+      'hProdEmpty -> int = product e',
+      'hMin -> int = min (a ++ b ++ c)',
+      'hMax -> int = max (a ++ b ++ c)',
+      'hDiff -> int = #(Item -- A)',
+      'hInter -> int = #(Item & A)',
+      'hCond -> int = if flag && a < b then b * 5 else 0',
+      '<< max (-a) >>',
+      '<< min (a - b - 1) >>',
+      '<< max (a * b * 3) >>',
+      '<< min (a / b) >>',
+      '<< max (a % b) >>',
+      '<< min (a / c) >>',
+      '<< max (7 % c) >>',
+      '<< max (product p) >>',
+      '<< min (product (p ++ p)) >>',
+      '<< max (product e) >>',
+      '<< min (min (a ++ b ++ c)) >>',
+      '<< max (max (a ++ b ++ c)) >>',
+      '<< max #(Item -- A) >>',
+      '<< min #(Item & A) >>',
+      '<< max (if flag && a < b then b * 5 else 0) >>',
+    ].join('\n') + '\n';
+    const { dataset, goals } = await solve(text, backend), variant = dataset.records[0]!;
+    const helpers = ['hNeg', 'hSub', 'hMul', 'hDivNeg', 'hModNeg', 'hDivBoth', 'hModPosDivNeg', 'hProd', 'hProdUnion', 'hProdEmpty', 'hMin', 'hMax', 'hDiff', 'hInter', 'hCond'];
+    assert.equal(goals.length, helpers.length);
+    for (let i = 0; i < helpers.length; i++) {
+      const expected = variant.states[0]!.nodes.find(n => dataset.schema.declaration(n.declarationUid).path.at(-1) === helpers[i])!.value;
+      const actual = objectiveValue(dataset, variant, goals[i]!);
+      assert.equal(expected.kind, 'number', helpers[i]);
+      assert.equal(actual.kind, 'number', `${backend} ${helpers[i]}: ${actual.kind === 'unavailable' ? actual.reason : ''}`);
+      if (expected.kind === 'number' && actual.kind === 'number') {
+        assert.equal(compareExact(actual.exact, expected.exact), 0, `${backend} ${helpers[i]} expected ${expected.text}, got ${actual.text}`);
+      }
+    }
+  });
+
+  // [utest->req~objective-values~1]
+  test(`${backend}: decimal subtraction/negation match native values while scale-dependent decimal multiplication stays unavailable`, async () => {
+    const text = 'x -> decimal = 0.1\ny -> decimal = 0.3\nhNeg -> decimal = -x\nhSub -> decimal = x - y\nhMul -> decimal = x * x\n<< min (-x) >>\n<< max (x - y) >>\n<< max (x * x) >>\n';
+    const { dataset, goals } = await solve(text, backend), variant = dataset.records[0]!;
+    const hNeg = variant.states[0]!.nodes.find(n => dataset.schema.declaration(n.declarationUid).path.at(-1) === 'hNeg')!.value;
+    const hSub = variant.states[0]!.nodes.find(n => dataset.schema.declaration(n.declarationUid).path.at(-1) === 'hSub')!.value;
+    const hMul = variant.states[0]!.nodes.find(n => dataset.schema.declaration(n.declarationUid).path.at(-1) === 'hMul')!.value;
+    // Counterexample proof: native Choco/Z3 fixed-point scale rounds 0.1 * 0.1 to 0.0 (not 0.01), so decimal mul must remain unavailable.
+    assert.equal(hMul.kind, 'number');
+    if (hMul.kind === 'number') assert.equal(compareExact(hMul.exact, decimal('0')), 0);
+    const negVal = objectiveValue(dataset, variant, goals[0]!);
+    const subVal = objectiveValue(dataset, variant, goals[1]!);
+    const mulVal = objectiveValue(dataset, variant, goals[2]!);
+    assert.equal(negVal.kind, 'number'); assert.equal(subVal.kind, 'number');
+    if (negVal.kind === 'number' && hNeg.kind === 'number') assert.equal(compareExact(negVal.exact, hNeg.exact), 0);
+    if (subVal.kind === 'number' && hSub.kind === 'number') assert.equal(compareExact(subVal.exact, hSub.exact), 0);
+    assert.equal(mulVal.kind, 'unavailable');
+    if (mulVal.kind === 'unavailable') assert.match(mulVal.reason, /decimal scale/i);
+  });
+}
+
+// [utest->req~objective-values~1]
+test('Z3 exact rational real arithmetic (negate, subtract, multiply, divide) matches compiler helpers', async () => {
+  const text = 'a -> real\n[ a * 3 = 1 ]\nb -> real\n[ b * 2 = -1 ]\nhSub -> real = a - b\nhMul -> real = a * b\nhDiv -> real = a / b\n<< max (a - b) >>\n<< min (a * b) >>\n<< max (a / b) >>\n';
+  const { dataset, goals } = await solve(text, 'z3'), variant = dataset.records[0]!;
+  for (const [i, name, expected] of [[0, 'hSub', '5/6'], [1, 'hMul', '-1/6'], [2, 'hDiv', '-2/3']] as const) {
+    const helper = variant.states[0]!.nodes.find(n => dataset.schema.declaration(n.declarationUid).path.at(-1) === name)!.value;
+    const actual = objectiveValue(dataset, variant, goals[i]!);
+    assert.equal(actual.kind, 'number', actual.kind === 'unavailable' ? actual.reason : '');
+    if (actual.kind === 'number' && helper.kind === 'number') {
+      assert.equal(compareExact(actual.exact, rational(expected)), 0);
+      assert.equal(compareExact(actual.exact, helper.exact), 0);
+    }
+  }
 });
 
 // [utest->req~objective-values~1]

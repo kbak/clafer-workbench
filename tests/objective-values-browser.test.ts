@@ -6,7 +6,7 @@ import path from "node:path";
 // [utest->req~objective-values~1]
 test('objective values retain native order, exact inspection, unavailable states, paging and captured provenance without moving the dock', async t => {
   const { page } = await pageFor(t, { width: 1024, height: 720 }); await page.locator('[data-tool="optimize"]').click();
-  const model = 'n -> int = 9007199254740993\nextra ?\n<< max n >>\n<< min sum n >>\n<< max n * 1 >>\n';
+  const model = 'n -> int = 9007199254740993\nextra ?\n<< max n >>\n<< min sum n >>\n<< max (sum x : n where x >= 0 | x) >>\n';
   await open(page, model); await page.locator('#backend').selectOption('z3'); await page.locator('#scope').fill('1'); await page.locator('#run').click(); await waitStatus(page, /Complete Pareto front.*2 retained/);
   const download = page.waitForEvent('download'); await page.locator('.matrix-save').click(); const stream = await (await download).createReadStream(), chunks: Buffer[] = []; for await (const chunk of stream!) chunks.push(chunk); const original = Buffer.concat(chunks).toString('utf8');
   const before = await boxes(page); await page.locator('[data-view="objectives"]').click();
