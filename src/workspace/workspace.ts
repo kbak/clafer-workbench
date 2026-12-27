@@ -1,6 +1,6 @@
 import { defaults, solverArguments } from "../toolchain/commands.ts";
 import { TOOLCHAIN } from "../toolchain/contract.ts";
-import type { CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, Tool, CompileResult } from "../toolchain/contract.ts";
+import type { CompilerFormat, CompilerOptions, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, Tool, CompileResult } from "../toolchain/contract.ts";
 
 export type Slot = "draft" | "reference";
 export type Target = Readonly<{ tool: Tool; slot: Slot }>;
@@ -32,6 +32,7 @@ export interface Operation {
   readonly source: SourceDocument;
   readonly settings: SolverSettings;
   readonly format: CompilerFormat;
+  readonly compiler: Readonly<CompilerOptions>;
   readonly signal: AbortSignal;
 }
 export interface RunView {
@@ -315,7 +316,7 @@ export class Workspace {
     const controller = new AbortController();
     const ticket = Object.freeze({ ...target, sessionId: this.sessionId, operationId: crypto.randomUUID(),
       documentId: doc.id, revision: doc.revision });
-    const operation = Object.freeze({ ticket, kind, source: sourceOf(doc), settings: doc.settings, format, signal: controller.signal });
+    const operation = Object.freeze({ ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
     doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null, result: null, error: null });
     doc.lanes[kind] = ticket.operationId;
     doc.epoch++;
@@ -352,7 +353,8 @@ export class Workspace {
   complete(ticket: OperationTicket, result: OperationResult): boolean {
     const pending = this.running(ticket);
     if (!pending || result.kind !== pending.run.operation.kind || !this.identityMatches(pending.run, result.value.identity)) return false;
-    if (result.kind === "compile" && result.value.format !== pending.run.operation.format) return false;
+    if (result.kind === "compile" && (result.value.format !== pending.run.operation.format ||
+      result.value.requested.scopeStrategy !== pending.run.operation.compiler.scopeStrategy)) return false;
     if (result.kind === "solve") {
       const a = pending.run.operation.settings, b = result.value.requested;
       if (Object.keys(a).length !== Object.keys(b).length || Object.entries(a).some(([key, value]) => b[key as keyof SolverSettings] !== value)) return false;

@@ -1,4 +1,4 @@
-import type { Backend, CompilerFormat, SolverSettings, Tool } from "./contract.ts";
+import type { Backend, CompilerOptions, CompilerFormat, SolverSettings, Tool } from "./contract.ts";
 
 // [impl->req~native-commands~1]
 export const BACKENDS = Object.freeze({
@@ -20,12 +20,21 @@ function integer(name: string, value: number, minimum: number): void {
   }
 }
 
+// [impl->req~compiler-artifacts~1]
 export function compilerArguments(entry: string, root: string, format: CompilerFormat,
-  importBase?: string): string[] {
-  if (!["json", "alloy", "html", "clafer", "graph", "cvlgraph"].includes(format)) {
+  importBase?: string, options: CompilerOptions = {}): string[] {
+  if (!["json", "alloy", "html", "clafer", "core", "graph", "cvlgraph"].includes(format)) {
     throw new TypeError("Unsupported compiler format");
   }
-  return ["--mode", format, "--console-output", "--no-stats", "--import-root", root,
+  if (Object.keys(options).some(key => key !== "scopeStrategy") ||
+    (options.scopeStrategy !== undefined && !["none", "simple"].includes(options.scopeStrategy))) {
+    throw new TypeError("Unsupported compiler options");
+  }
+  const representation = format === "core" ? ["--core", "--record-provenance"]
+    : format === "html" ? ["--self-contained", "--add-comments"]
+    : format === "alloy" ? ["--keep-unused", "--alloy-mapping"] : [];
+  return ["--mode", format === "core" ? "clafer" : format, "--console-output", "--no-stats", "--meta-data",
+    ...representation, ...(options.scopeStrategy ? ["--ss", options.scopeStrategy] : []), "--import-root", root,
     "--public-imports", ...(importBase ? ["--import-base", importBase] : []), entry];
 }
 

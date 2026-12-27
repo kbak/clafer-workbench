@@ -6,6 +6,7 @@ import { TOOLCHAIN } from "../toolchain/contract.ts";
 import { defaults } from "../toolchain/commands.ts";
 import { NativeClient } from "../client/native-client.ts";
 import { executeOperation } from "../workspace/operations.ts";
+import { renderCompiler } from "./compiler-view.ts";
 import { SourceEditor } from "./editor.ts";
 import { OutputConsole } from "./console.ts";
 import { installLayout } from "./layout.ts";
@@ -29,8 +30,8 @@ root.innerHTML = `
 <div class="control-row"><label>Scope <input id="scope" type="number" min="1" value="1"></label><label>Batch limit <input id="limit" type="number" min="1" value="1"></label><label id="integer-label" hidden>Max integer <input id="maxint" type="number"></label></div>
 <div id="run-state" class="run-state" role="status">Ready</div></div></section></div>
 <div id="source-resizer" class="resizer vertical" tabindex="0" role="separator" aria-label="Resize source and analysis" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="75" aria-valuenow="34"></div>
-<section class="analysis" aria-label="Analysis workspace"><div class="panelhead"><strong id="mode-title">Instance generation</strong><span class="spacer"></span><button id="run-details">Run details…</button><button id="widen-analysis">Widen</button></div>
-<div class="analysis-toolbar"><div role="group" aria-label="Analysis view"><button data-view="solutions" aria-pressed="true">Results</button><button data-view="compiler" aria-pressed="false">Compiler</button></div><span class="spacer"></span><label>Format <select id="format"><option value="json">JSON IR</option><option value="clafer">Explicit Clafer</option><option value="alloy">Alloy</option><option value="html">HTML</option><option value="graph">Model graph (DOT)</option><option value="cvlgraph">CVL graph (DOT)</option></select></label></div>
+<section class="analysis" aria-label="Analysis workspace"><div class="panelhead"><strong id="mode-title">Instance generation</strong><span class="spacer"></span><button id="problems">Problems</button><button id="run-details">Run details…</button><button id="widen-analysis">Widen</button></div>
+<div class="analysis-toolbar"><div role="group" aria-label="Analysis view"><button data-view="solutions" aria-pressed="true">Results</button><button data-view="compiler" aria-pressed="false">Compiler</button></div><span class="spacer"></span><label>Format <select id="format"><option value="json">JSON IR</option><option value="clafer">Rich Explicit Clafer</option><option value="core">Core Explicit Clafer</option><option value="alloy">Alloy</option><option value="html">HTML</option><option value="graph">Model graph</option><option value="cvlgraph">CVL graph</option></select></label></div>
 <div class="result-origin"><span id="result-origin">No run yet</span><span class="spacer"></span><button id="download-artifact" hidden>Download artifact</button></div>
 <div id="result-pages" class="result-pages" hidden><button id="previous-results">Previous</button><span id="result-page-label"></span><button id="next-results">Next</button></div>
 <div id="results" class="results" tabindex="0" aria-label="Analysis results"></div>
@@ -89,6 +90,12 @@ function describe(run: RunView | undefined): string {
 function render(): void {
   const doc = workspace.document()!, target = workspace.active;
   editor.activate();
+  const latestCompile = doc.runs.findLast(run => run.result?.kind === "compile");
+  const diagnostics = latestCompile?.result?.kind === "compile" ? latestCompile.result.value.diagnostics : [];
+  button("problems").textContent = `Problems${diagnostics.length ? ` (${diagnostics.length})` : ""}`;
+  editor.editor.session.setAnnotations(latestCompile?.matchesCurrentSource ? diagnostics.filter(d => d.file === doc.source.entry && d.line && d.column).map(d => ({
+    row: d.line! - 1, column: d.column! - 1, text: d.message, type: d.severity,
+  })) : []);
   analysisView = viewByDocument.get(doc.source.documentId) ?? "solutions";
   select("format").value = formatByDocument.get(doc.source.documentId) ?? "json";
   root.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tool === target.tool)));
@@ -122,7 +129,7 @@ function render(): void {
   renderResults(doc.runs);
 }
 function renderResults(runs: readonly RunView[]): void {
-  const run = runs.findLast(run => analysisView === "compiler" ? run.result?.kind === "compile" && run.result.value.artifact !== null : run.result?.kind === "solve");
+  const run = runs.findLast(run => analysisView === "compiler" ? run.result?.kind === "compile" && run.result.value.format === select("format").value && run.result.value.artifact !== null : run.result?.kind === "solve");
   if (run) element("result-origin").textContent = `${run.ticket.slot} · revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · source has newer edits"}`;
   const records = run?.result?.kind === "solve" ? run.result.value.records : [];
   const page = run ? pagesByRun.get(run.ticket.operationId) ?? 0 : 0;
@@ -131,7 +138,7 @@ function renderResults(runs: readonly RunView[]): void {
   button("previous-results").disabled = page === 0;
   button("next-results").disabled = (page + 1) * 50 >= records.length;
   element("result-page-label").textContent = `${page * 50 + 1}–${Math.min((page + 1) * 50, records.length)} of ${records.length} results`;
-  const key = `${workspace.document()!.source.documentId}:${analysisView}:${run?.ticket.operationId}:${page}`;
+  const key = `${workspace.document()!.source.documentId}:${analysisView}:${select("format").value}:${run?.ticket.operationId}:${page}`;
   if (key === lastResultsKey) return;
   lastResultsKey = key;
   const host = element("results"); host.replaceChildren();
@@ -147,7 +154,9 @@ function renderResults(runs: readonly RunView[]): void {
   }
   element("result-origin").textContent = `${run.ticket.slot} · revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · source has newer edits"}`;
   if (run.result.kind === "compile") {
-    const pre = document.createElement("pre"); pre.textContent = run.result.value.artifact; host.append(pre);
+    renderCompiler(host, run.result.value, artifact => {
+      button("download-artifact").onclick = () => download(artifact.text, artifact.name, artifact.mediaType);
+    });
   } else {
     const status = document.createElement("p"); status.className = "result-summary"; status.textContent = describe(run); host.append(status);
     run.result.value.records.slice(page * 50, (page + 1) * 50).forEach((record, i) => {
@@ -237,10 +246,9 @@ async function run(kind: "compile" | "solve"): Promise<void> {
 button("compile").onclick = () => safe(() => run("compile")); button("run").onclick = () => safe(() => run("solve"));
 button("cancel").onclick = () => { workspace.document()!.runs.forEach(run => workspace.cancel(run.ticket)); render(); };
 root.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.onclick = () => { viewByDocument.set(workspace.document()!.source.documentId, b.dataset.view!); lastResultsKey = ""; render(); });
-select("format").onchange = () => formatByDocument.set(workspace.document()!.source.documentId, select("format").value);
-button("download-artifact").onclick = () => {
-  const run = workspace.document()!.runs.findLast(run => run.result?.kind === "compile" && run.result.value.artifact !== null);
-  if (run?.result?.kind === "compile") download(run.result.value.artifact!, `model.${run.result.value.format === "graph" || run.result.value.format === "cvlgraph" ? "dot" : run.result.value.format}`);
+select("format").onchange = () => {
+  const id = workspace.document()!.source.documentId;
+  formatByDocument.set(id, select("format").value); viewByDocument.set(id, "compiler"); render();
 };
 button("copy-output").onclick = () => safe(async () => { await navigator.clipboard.writeText(output.text()); notify("Output copied."); });
 button("save-output").onclick = () => download(output.text(), "clafer-output.txt");
@@ -260,19 +268,51 @@ function closeOverlay(): void {
   focusedBeforeOverlay?.focus(); focusedBeforeOverlay = null;
 }
 function showOverlay(title: string): HTMLElement {
-  focusedBeforeOverlay = document.activeElement as HTMLElement;
+  if (element("overlay").hidden) focusedBeforeOverlay = document.activeElement as HTMLElement;
   element("overlay-title").textContent = title; element("overlay-body").replaceChildren(); element("overlay").hidden = false;
   button("close-overlay").focus(); return element("overlay-body");
 }
 button("close-overlay").onclick = closeOverlay;
 window.addEventListener("keydown", event => { if (event.key === "Escape" && !element("overlay").hidden) closeOverlay(); });
+// [impl->req~compiler-diagnostics~1]
+button("problems").onclick = () => {
+  const body = showOverlay("Compiler problems"), run = workspace.document()!.runs.findLast(run => run.result?.kind === "compile");
+  if (run?.result?.kind !== "compile") { body.textContent = "Compile this document to see diagnostics."; return; }
+  const summary = document.createElement("p"); summary.textContent = `Revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · the editor has newer edits"}. ${run.result.value.diagnostics.length ? "Native diagnostic locations:" : "No compiler diagnostics reported."}`; body.append(summary);
+  for (const diagnostic of run.result.value.diagnostics) {
+    const section = document.createElement("section"), message = document.createElement("p");
+    message.textContent = `${diagnostic.severity}: ${diagnostic.message}`; section.append(message);
+    if (diagnostic.file && diagnostic.line && diagnostic.column) {
+      const file = diagnostic.file, jump = document.createElement("button");
+      jump.textContent = `${file}:${diagnostic.line}:${diagnostic.column}`;
+      jump.onclick = () => {
+        const current = workspace.document()!.source;
+        if (current.documentId === run.source.documentId && current.revision === run.source.revision && file === current.entry) {
+          closeOverlay(); editor.editor.gotoLine(diagnostic.line!, diagnostic.column! - 1, true); editor.editor.focus();
+        } else {
+          const snapshot = showOverlay(`Captured source · revision ${run.ticket.revision}`);
+          const text = run.source.files[file];
+          if (text === undefined) {
+            snapshot.textContent = `The compiler reported ${file}:${diagnostic.line}:${diagnostic.column}. This remote import was not captured; its current contents may differ from this run.`;
+          } else {
+            const label = document.createElement("p"); label.textContent = `${file} · read-only source used by this compilation`; snapshot.append(label);
+            const pre = document.createElement("pre"); pre.className = "diagnostic-source";
+            text.split("\n").forEach((line, i) => { const row = document.createElement("span"); row.textContent = `${i + 1}  ${line}\n`; if (i + 1 === diagnostic.line) row.className = "diagnostic-line"; pre.append(row); });
+            snapshot.append(pre); pre.querySelector(".diagnostic-line")?.scrollIntoView({ block: "center" });
+          }
+        }
+      }; section.prepend(jump);
+    }
+    body.append(section);
+  }
+};
 button("run-details").onclick = () => {
   const body = showOverlay("Run details"), runs = workspace.document()!.runs;
   if (!runs.length) { body.textContent = "No operations have run for this document."; return; }
   [...runs].reverse().forEach(run => {
     const section = document.createElement("section"), heading = document.createElement("h3"), detail = document.createElement("p"), pre = document.createElement("pre");
     heading.textContent = `${run.kind === "compile" ? "Compile" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}`;
-    detail.textContent = describe(run); pre.textContent = `Source: ${run.source.entry}\nRequested backend: ${run.settings.backend}\nScope: ${run.settings.scope}\nBatch limit: ${run.settings.limit}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`;
+    detail.textContent = describe(run); pre.textContent = run.kind === "compile" ? `Source: ${run.source.entry}\nRepresentation: ${run.result?.kind === "compile" ? run.result.value.artifacts[0]?.label ?? run.result.value.format : "pending"}\nRequested scope inference: ${run.settings.scopeStrategy ?? "native / source default"}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}` : `Source: ${run.source.entry}\nRequested backend: ${run.settings.backend}\nScope: ${run.settings.scope}\nBatch limit: ${run.settings.limit}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`;
     const raw = document.createElement("details"), rawLabel = document.createElement("summary"), rawText = document.createElement("pre");
     rawLabel.textContent = "Raw output for this run"; rawText.textContent = run.output.map(event => event.text).join(""); raw.append(rawLabel, rawText);
     const captured = document.createElement("details"), capturedLabel = document.createElement("summary"), capturedText = document.createElement("pre");
@@ -281,13 +321,13 @@ button("run-details").onclick = () => {
   });
 };
 button("settings").onclick = () => {
-  const body = showOverlay("Solver settings"), target = workspace.active, id = workspace.document()!.source.documentId;
-  body.innerHTML = `<label class="field">Scope inference<select id="scope-strategy"><option value="none">Disable</option><option value="simple">Fast</option></select></label><p>Scope inference applies when the next solver operation loads this document. Existing results retain the bounds used to generate them.</p><button id="apply-settings" class="primary">Apply settings</button>`;
+  const body = showOverlay("Compiler and solver settings"), target = workspace.active, id = workspace.document()!.source.documentId;
+  body.innerHTML = `<label class="field">Scope inference<select id="scope-strategy"><option value="none">Disable</option><option value="simple">Fast</option></select></label><p>Scope inference is captured by the next Compile or solver load. Compiler sidecars show inferred scopes; running solver scope changes remain separate. Source OPTIONS are interpreted by the native compiler.</p><button id="apply-settings" class="primary">Apply settings</button>`;
   select("scope-strategy").value = workspace.document()!.settings.scopeStrategy ?? "simple";
   button("apply-settings").onclick = () => safe(() => {
     if (workspace.document(target)?.source.documentId !== id) throw new Error("This document was replaced. Reopen settings.");
     workspace.setSettings({ ...workspace.document(target)!.settings, scopeStrategy: select("scope-strategy").value as "none" | "simple" }, target);
-    closeOverlay(); notify("Solver settings updated."); render();
+    closeOverlay(); notify("Compiler and solver settings updated."); render();
   });
 };
 function welcomeEnabled(): boolean { try { return localStorage.getItem("clafer.welcome") !== "off"; } catch { return true; } }

@@ -7,7 +7,7 @@ export const TOOLCHAIN = Object.freeze({
 
 export type Backend = "auto" | "choco" | "alloy" | "z3";
 export type Tool = "ide" | "configure" | "optimize";
-export type CompilerFormat = "json" | "alloy" | "html" | "clafer" | "graph" | "cvlgraph";
+export type CompilerFormat = "json" | "alloy" | "html" | "clafer" | "core" | "graph" | "cvlgraph";
 
 export interface SourceDocument {
   readonly documentId: string;
@@ -57,11 +57,33 @@ export interface ProcessResult {
   readonly error?: string;
 }
 
+export interface CompilerOptions {
+  readonly scopeStrategy?: "none" | "simple";
+}
+export interface CompilerArtifact {
+  readonly name: string;
+  readonly label: string;
+  readonly mediaType: string;
+  readonly text: string;
+}
+export interface CompilerDiagnostic {
+  readonly severity: "error" | "warning";
+  readonly message: string;
+  /** Original supplied bundle path or URL; never a guessed declaration location. */
+  readonly file?: string;
+  readonly line?: number;
+  readonly column?: number;
+}
 export interface CompileResult {
   readonly identity: RunIdentity;
   readonly format: CompilerFormat;
   readonly process: ProcessResult;
   readonly artifact: string | null;
+  readonly requested: Readonly<CompilerOptions>;
+  readonly artifacts: readonly CompilerArtifact[];
+  readonly diagnostics: readonly CompilerDiagnostic[];
+  readonly preview?: string;
+  readonly previewError?: string;
 }
 
 /** Raw JSON is authoritative: parsing into JS numbers would round large integers. */

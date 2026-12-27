@@ -101,3 +101,12 @@ External pinned IntentBond and OFT with requirement/design/code/test links. Nati
 
 Covers:
 - `req~traceability~1`
+
+### Inspect native compiler representations and diagnostics
+`dsn~compiler-artifacts~1`
+
+`src/toolchain/commands.ts` supplies representation-specific flags and captures scope inference. `server/compiler.ts` reads native metadata before workspace cleanup, retains raw artifacts and renders DOT through Graphviz. `src/shell/compiler-view.ts` provides exact artifact downloads and isolated HTML/SVG previews. The shell selects the last successful result for the requested format, retaining older results through errors. Diagnostic links use the captured file bundle and revision; current-entry annotations are cleared on edits, and older sources are read-only.
+
+Covers:
+- `req~compiler-artifacts~1`
+- `req~compiler-diagnostics~1`

@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { AnalysisClient } from "../src/workspace/operations.ts";
-import type { CompilerFormat, SolverSettings, SourceDocument } from "../src/toolchain/contract.ts";
+import type { CompilerFormat, CompilerOptions, SolverSettings, SourceDocument } from "../src/toolchain/contract.ts";
 
 interface Job { controller: AbortController; done: Promise<void> }
 export interface ServiceOptions { readonly client: AnalysisClient; readonly assets: string; readonly port?: number }
@@ -85,7 +85,9 @@ export async function startService(options: ServiceOptions) {
     if (jobs.size >= 4) throw new RequestError(429, "Four operations are already active; wait or cancel one");
     const source = sourceFrom(body.source);
     const format = body.format ?? "json";
-    if (route === "/api/compile" && !["json", "alloy", "html", "clafer", "graph", "cvlgraph"].includes(String(format))) throw new RequestError(400, "Unsupported compiler format");
+    if (route === "/api/compile" && !["json", "alloy", "html", "clafer", "core", "graph", "cvlgraph"].includes(String(format))) throw new RequestError(400, "Unsupported compiler format");
+    const compiler = body.compiler as CompilerOptions | undefined;
+    if (compiler !== undefined && (!compiler || typeof compiler !== "object" || Array.isArray(compiler))) throw new RequestError(400, "Invalid compiler options");
     const settings = body.settings as SolverSettings | undefined;
     if (route === "/api/solve" && (!settings || typeof settings !== "object" || Array.isArray(settings))) throw new RequestError(400, "Solver settings are required");
     if (body.cancelRequested !== undefined && typeof body.cancelRequested !== "boolean") throw new RequestError(400, "Invalid cancellation state");
@@ -102,7 +104,7 @@ export async function startService(options: ServiceOptions) {
     try {
       const runOptions = { signal: controller.signal, onOutput: (event: unknown) => emit({ type: "output", event }) };
       const value = route === "/api/compile"
-        ? await options.client.compile(source, format as CompilerFormat, runOptions)
+        ? await options.client.compile(source, format as CompilerFormat, { ...runOptions, ...(compiler ? { compiler } : {}) })
         : await options.client.solve(source, settings!, runOptions);
       emit({ type: "result", kind: route === "/api/compile" ? "compile" : "solve", value });
       res.end();
