@@ -323,3 +323,29 @@ dialog p { line-height:1.7; }
 .bubble-actions > button { flex-shrink:0; }
 .bubble-actions .bubble-variant { min-width:110px; }
 .bubble-plot { min-height:76px; }
+
+.results .parallel-panel { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; padding:0; border:0; overflow:auto; font-size:11px; }
+.parallel-controls,.parallel-actions { display:flex; align-items:center; gap:4px; padding:3px 6px; flex-shrink:0; overflow-x:auto; }
+.parallel-controls label { display:flex; align-items:center; gap:4px; white-space:nowrap; }
+.parallel-controls button,.parallel-controls select,.parallel-actions button,.parallel-actions select { min-height:22px; padding:1px 5px; font-size:11px; }
+.parallel-controls button,.parallel-actions button { flex-shrink:0; }
+.parallel-axis-choice { width:190px; }
+.parallel-counts { margin-right:auto; min-width:110px; }
+.parallel-variant { width:150px; min-width:110px; }
+.parallel-message { margin:0; padding:3px 6px; font-size:11px; background:#fff5e9; }
+.parallel-plot { flex:1; min-height:80px; min-width:0; overflow:auto; }
+.parallel-plot svg { display:block; }
+.parallel-axis-label { fill:#294e64; font-size:10px; cursor:grab; touch-action:none; }
+.parallel-axis-label:focus { outline:2px solid #287a99; }
+.parallel-domain { fill:#526579; font:10px ui-monospace,Consolas,monospace; }
+.parallel-background path { fill:none; stroke:#c6d1d7; stroke-width:1; stroke-opacity:.3; }
+.parallel-background circle { fill:#c6d1d7; fill-opacity:.3; }
+.parallel-line { cursor:pointer; outline:none; }
+.parallel-stroke { fill:none; stroke:#4b93a6; stroke-width:1.5; stroke-opacity:.65; }
+.parallel-line circle { fill:#4b93a6; }
+.parallel-hit { fill:none; stroke:transparent; stroke-width:9; }
+.parallel-line.analysis-selected .parallel-stroke { stroke:#183c70; stroke-width:2.5; stroke-opacity:1; }
+.parallel-line.analysis-hovered .parallel-stroke,.parallel-line:focus .parallel-stroke,.parallel-highlight .parallel-stroke { stroke:#07192c; stroke-width:3; stroke-opacity:1; }
+.parallel-highlight { pointer-events:none; }
+.parallel-highlight circle { fill:#07192c; }
+.parallel-guide { stroke:#17688a; stroke-width:2; stroke-dasharray:4 3; pointer-events:none; }
