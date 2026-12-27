@@ -10,7 +10,7 @@ test('objective values retain native order, exact inspection, unavailable states
   await open(page, model); await page.locator('#backend').selectOption('z3'); await page.locator('#scope').fill('1'); await page.locator('#run').click(); await waitStatus(page, /Complete Pareto front.*2 retained/);
   const download = page.waitForEvent('download'); await page.locator('.matrix-save').click(); const stream = await (await download).createReadStream(), chunks: Buffer[] = []; for await (const chunk of stream!) chunks.push(chunk); const original = Buffer.concat(chunks).toString('utf8');
   const before = await boxes(page); await page.locator('[data-view="objectives"]').click();
-  assert.deepEqual(await page.locator('.objective-values thead th').allTextContents(), ['Retained variant', '1 · Maximize', '2 · Minimize', '3 · Maximize']);
+  assert.deepEqual(await page.locator('.objective-values thead th > div').allTextContents(), ['1 · Maximize', '2 · Minimize', '3 · Maximize']);
   assert.deepEqual(await page.locator('.objective-values tbody tr').first().locator('td button').allTextContents(), ['9007199254740993', '9007199254740993', 'Unavailable']);
   await page.getByRole('button', { name: 'Inspect objective 3, variant 1', exact: true }).click(); assert.match(await page.locator('#overlay-body').innerText(), /Value unavailable.*not yet available/s); await page.keyboard.press('Escape');
   await page.locator('.objective-list details summary').first().click();

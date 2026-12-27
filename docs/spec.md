@@ -788,3 +788,22 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+
+### Coordinate exact objective ranges
+`req~objective-ranges~1`
+
+Each captured objective has independent minimum and maximum inputs. Blank means the observed retained bound, with exact values shown as placeholders; explicitly entered bounds remain stable when more records arrive. Compare integers, decimal/scientific input and rational fractions exactly, including values beyond binary64 precision. Never reverse bounds because an objective is minimized. Observed domains include all retained records and ignore filters/removal; they extend when compatible records are appended.
+
+Range predicates combine by conjunction with all matrix feature/value filters. An unavailable objective value cannot satisfy an active range and is never substituted with zero; without a range that record remains available. Invalid numbers or minimum greater than maximum show an explicit error and keep the previously applied range. No matches is a filter result, not an infeasible-model claim. Clearing either bound leaves the other intact. Clear objective ranges leaves feature/value filters untouched; Matrix Reset filters clears both families.
+
+Ranges belong to the captured analysis, independently for Draft/Reference and later runs. They change matching membership only: selected IDs, working removals/Undo, exact working/selected exports and the retained objective-value table keep their original membership. Active ranges and matching counts remain visible, including after navigation. Input focus, invalid drafts and open objective details survive unchanged polling and compatible append. Source and Output stay fixed. Chart rendering and brushing will consume the same matching state under `req~optimize~1`.
+
+Sources: [legacy range inputs](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/modules/md_goals.js), [combined filtering](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/controllers/filtering_controller.js), [observed domains](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/commons/Client/model/data_table.js).
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

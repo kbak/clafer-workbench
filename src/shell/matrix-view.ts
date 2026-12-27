@@ -46,7 +46,7 @@ export class MatrixPanel {
   #error = "";
   #hovered: string | null = null;
   constructor(run: RunView, dataset: ResultDataset, actions: MatrixActions) {
-    this.#run = run; this.#actions = actions; this.model = new MatrixModel(dataset);
+    this.#run = run; this.#actions = actions; this.model = new MatrixModel(dataset, run.ticket.tool === "optimize" ? analysisContext(run)?.declarations.objectives : []);
     this.selection = run.ticket.tool === "optimize" ? new AnalysisSelection(this.model) : null;
     this.element.className = "matrix-panel";
     this.element.innerHTML = `<div class="matrix-tools">
@@ -57,7 +57,7 @@ export class MatrixPanel {
 <label class="matrix-state" hidden>State <select aria-label="Matrix trace state"></select></label>
 <button class="matrix-constraints" hidden>Constraints…</button><button class="matrix-undo" hidden>Undo removal</button><button class="matrix-save" title="Save every working variant, including filtered-out ones, as original native JSON records">Save working</button></div>
 <div class="matrix-selection" hidden><button class="matrix-select-matching">Select matching</button><button class="matrix-clear-selection">Clear selection</button><span class="matrix-selected-count" role="status"></span></div>
-<div class="matrix-meta"><span class="matrix-counts" role="status"></span><div class="matrix-filters" aria-label="Active matrix filters"></div></div>
+<div class="matrix-meta"><span class="matrix-counts" role="status"></span><span class="matrix-objective-filters"></span><div class="matrix-filters" aria-label="Active matrix filters"></div></div>
 <div class="matrix-reload" hidden></div>
 <p class="matrix-warning" role="status" hidden></p>
 <div class="matrix-scroll" tabindex="0" aria-label="Feature and quality matrix"><table class="matrix-table"><thead></thead><tbody></tbody></table></div>
@@ -161,7 +161,9 @@ export class MatrixPanel {
     this.get(".matrix-counts").textContent = counts + (snapshot.missingStates ? ` · ${snapshot.missingStates} without state ${this.model.state}` : "");
     this.get(".matrix-counts").title = counts;
     const distinct = this.get<HTMLButtonElement>(".matrix-distinct"); distinct.setAttribute("aria-pressed", String(this.model.distinct)); distinct.textContent = this.model.distinct ? "Normal" : "Distinct";
-    this.get<HTMLButtonElement>(".matrix-reset").disabled = !this.model.activeFilters().length;
+    this.get<HTMLButtonElement>(".matrix-reset").disabled = !this.model.activeFilters().length && !this.model.objectives.active().length;
+    const objectiveCount = this.model.objectives.active().length;
+    this.get(".matrix-objective-filters").textContent = objectiveCount ? `${objectiveCount} objective ranges active · edit in Objectives` : "";
     this.get(".matrix-qualities").hidden = !this.model.hasQualities;
     this.get(".matrix-state").hidden = !this.model.temporal;
     const states = this.get<HTMLSelectElement>(".matrix-state select");
