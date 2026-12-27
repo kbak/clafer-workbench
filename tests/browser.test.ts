@@ -9,6 +9,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import { startService } from "../server/http.ts";
 import { ClaferToolchain, installationFromRoot } from "../server/toolchain.ts";
 
+const rawPages = new WeakSet<Page>();
 let browser: Browser, service: Awaited<ReturnType<typeof startService>>;
 before(async () => { browser = await chromium.launch({ headless: true }); });
 // Disconnected tabs retain leases intentionally; independent cases must not share their session capacity.
@@ -19,13 +20,14 @@ beforeEach(async () => {
 });
 afterEach(async () => { await service?.close(); });
 after(async () => { await browser?.close(); });
-async function pageFor(t: { after: (fn: () => Promise<void>) => void }, viewport = { width: 1440, height: 900 }): Promise<{ page: Page; context: BrowserContext }> {
+async function pageFor(t: { after: (fn: () => Promise<void>) => void }, viewport = { width: 1440, height: 900 }, nativeViews = false): Promise<{ page: Page; context: BrowserContext }> {
   const context = await browser.newContext({ viewport });
   const errors: string[] = [];
   await context.addInitScript(() => { if (window === window.top) localStorage.setItem("clafer.welcome", "off"); });
   const page = await context.newPage(); page.on("pageerror", error => errors.push(error.message));
   t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
   await page.goto(service.origin); await page.locator(".ace_text-input").waitFor({ state: "attached" });
+  if (!nativeViews) { rawPages.add(page); await page.locator('[data-view="solutions"]').click(); }
   return { page, context };
 }
 async function source(page: Page): Promise<string> { return page.evaluate(() => (window as any).ace.edit("editor").getValue()); }
@@ -42,6 +44,7 @@ async function open(page: Page, text: string, name = "Test.cfr", reference = fal
   await page.waitForFunction(expected => (document.querySelector("#confirm") as HTMLDialogElement).open || (window as any).ace.edit("editor").getValue() === expected, text);
   if (await page.locator("#confirm").isVisible()) await page.locator("#confirm-accept").click();
   await page.waitForFunction(expected => (window as any).ace.edit("editor").getValue() === expected, text);
+  if (rawPages.has(page) && await page.locator('[data-tool="ide"]').getAttribute("aria-pressed") === "true") await page.locator('[data-view="solutions"]').click();
 }
 async function waitStatus(page: Page, pattern: RegExp): Promise<void> {
   try { await page.waitForFunction(({ source, flags }) => new RegExp(source, flags).test(document.querySelector("#run-state")!.textContent!), { source: pattern.source, flags: pattern.flags }, { timeout: 30_000 }); }
@@ -298,7 +301,7 @@ test("folder authoring, independent companion edits and bundle downloads preserv
   assert.match(await page.locator("#source-state").innerText(), /modified/i);
   await page.locator("#compile").click(); await waitStatus(page, /Compilation complete/);
   await page.locator("#limit").fill("2"); await page.locator("#run").click(); await waitStatus(page, /Search exhausted/);
-  assert.match(await page.locator("#results").innerText(), /"value":4/);
+  await page.locator('[data-view="solutions"]').click(); assert.match(await page.locator("#results").innerText(), /"value":4/);
   await page.locator("#source-files").click(); await page.locator("#captured-imports summary", { hasText: "parts/base.cfr" }).click();
   await page.locator("#captured-imports pre").waitFor({ state: "visible" });
   assert.match(await page.locator("#captured-imports").innerText(), /= 4/);
@@ -453,7 +456,7 @@ test("Compile reloads its captured Reference in the background, preserves visibl
       return native.openSession(...args);
     },
   } }); t.after(() => local.close());
-  const { page } = await pageFor(t); await page.goto(local.origin);
+  const { page } = await pageFor(t); await page.goto(local.origin); await page.locator('[data-view="solutions"]').click();
   const draft = await source(page); await open(page, "A ?\nB ?\n", "Reload.cfr", true);
   await page.locator("#backend").selectOption("choco"); await page.locator("#run").click(); await waitStatus(page, /Batch complete/);
   await page.locator("#scope").fill("3"); await page.locator("#set-scope").click();
@@ -491,7 +494,7 @@ test("Cancel reload returns to the old usable session and never replaces its res
   const local = await startService({ assets: path.resolve("dist"), client: { compile: native.compile.bind(native), compileAll: native.compileAll.bind(native), solve: native.solve.bind(native),
     async openSession(...args) { if (args[0].files[args[0].entry]!.includes("Replacement")) await held; return native.openSession(...args); },
   } }); t.after(() => local.close());
-  const { page } = await pageFor(t); await page.goto(local.origin);
+  const { page } = await pageFor(t); await page.goto(local.origin); await page.locator('[data-view="solutions"]').click();
   await edit(page, "A ?\nB ?\n"); await page.locator("#run").click(); await waitStatus(page, /Batch complete/);
   const oldOrigin = await page.locator("#result-origin").innerText();
   await edit(page, "A ?\nB ?\nReplacement ?\n"); await page.locator("#compile").click();
@@ -652,4 +655,111 @@ test('matrix keeps native trace states inside one variant and limits state contr
   await page.getByRole('button', { name: 'Inspect trace 1', exact: true }).click();
   assert.match(await page.locator('#overlay-body').innerText(), /loop to state/); await page.keyboard.press('Escape');
   await anchors(page);
+});
+
+async function solutionReady(page: Page, ordinal: number): Promise<void> {
+  await page.waitForFunction(n => document.querySelector<HTMLInputElement>('.solution-index')?.value === String(n) && !document.querySelector<HTMLButtonElement>('.solution-text-download')?.disabled, ordinal);
+}
+async function solutionDownload(page: Page, type: 'text' | 'dot' | 'svg'): Promise<{ name: string; text: string }> {
+  const pending = page.waitForEvent('download'); await page.locator(`.solution-${type}-download`).click(); const file = await pending;
+  return { name: file.suggestedFilename(), text: await readFile((await file.path())!, 'utf8') };
+}
+
+// [utest->req~ide-views~1]
+// [utest->req~solution-render~1]
+test('IDE native views preserve Diff choice, exact downloads, retained selection and stable dock', async t => {
+  const { page } = await pageFor(t, { width: 1440, height: 900 }, true);
+  assert.equal(await page.locator('[data-view="text"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#solution-diff').isChecked(), true);
+  await open(page, 'abstract Base\n  value -> int = 2\nItem : Base 2\nref -> Base\nA ?\nB ?\n', 'Views.cfr');
+  await page.locator('#scope').fill('3'); await page.locator('#backend').selectOption('choco');
+  await page.locator('#solution-diff').uncheck();
+  let searches = 0, renderings = 0;
+  page.on('request', request => { if (/\/api\/(?:session\/(?:start|action)|solve)$/.test(request.url())) searches++; if (request.url().endsWith('/api/solution-views')) renderings++; });
+  const response = page.waitForResponse(r => r.url().endsWith('/api/solution-views'));
+  await page.locator('#run').click(); await waitStatus(page, /Batch complete/); await solutionReady(page, 1);
+  const events = (await (await response).text()).trim().split('\n').map(line => JSON.parse(line)), views = events.at(-1).value;
+  assert.equal(await page.locator('.solution-text').textContent(), views.full.text);
+  assert.match(views.full.text, /Item\$[0-9]/); assert.match(await page.locator('.output-log').innerText(), /"elements"/);
+  assert.deepEqual(await solutionDownload(page, 'text'), { name: 'Views.instance.1.full.txt', text: views.full.text });
+  const beforeSearches = searches, beforeRenderings = renderings;
+  await page.locator('#solution-diff').check(); assert.equal(await page.locator('.solution-text').textContent(), views.diff.text);
+  assert.deepEqual(await solutionDownload(page, 'dot'), { name: 'Views.instance.1.diff.dot', text: views.diff.dot });
+  for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 720 }]) {
+    await page.setViewportSize(size); const before = await boxes(page);
+    await page.locator('[data-view="graph"]').click(); await page.locator('.solution-graph').waitFor();
+    assert.equal(await page.locator('.solution-graph').getAttribute('sandbox'), '');
+    assert.ok(await page.frameLocator('.solution-graph').locator('svg').count()); await anchors(page);
+    assert.deepEqual((await boxes(page)).editor, before.editor); assert.deepEqual((await boxes(page)).output, before.output);
+    if (process.env.WORKBENCH_SCREENSHOTS) { await mkdir(process.env.WORKBENCH_SCREENSHOTS, { recursive: true }); await page.screenshot({ path: path.join(process.env.WORKBENCH_SCREENSHOTS, `ide-graph-${size.width}.png`) }); }
+    await page.locator('[data-view="text"]').click(); assert.equal(await page.locator('.solution-text').textContent(), views.diff.text);
+  }
+  assert.deepEqual(await solutionDownload(page, 'svg'), { name: 'Views.instance.1.diff.svg', text: views.diff.svg });
+  assert.equal(searches, beforeSearches); assert.equal(renderings, beforeRenderings);
+  await page.locator('#next').click(); await solutionReady(page, 2);
+  await page.locator('.solution-previous').click(); await solutionReady(page, 1);
+  assert.equal(await page.locator('.solution-follow').isChecked(), false);
+  await page.locator('#next').click(); await page.waitForFunction(() => document.querySelector('.solution-total')?.textContent === '/ 3');
+  assert.equal(await page.locator('.solution-index').inputValue(), '1'); assert.equal(await page.locator('.solution-text').textContent(), views.diff.text);
+  await page.locator('.solution-follow').check(); await solutionReady(page, 3);
+  await page.locator('.solution-index').fill('999'); await page.locator('.solution-index').press('Tab');
+  assert.equal(await page.locator('.solution-index').inputValue(), '3'); assert.equal(await page.locator('.solution-next').isDisabled(), true);
+  await page.locator('#quit').click(); await waitStatus(page, /closed/i); await solutionReady(page, 3);
+  await page.locator('[data-view="solutions"]').click(); assert.equal(await page.locator('#results h3').count(), 3);
+  assert.equal(await page.locator('.matrix-state').count(), 0);
+});
+
+// [utest->req~ide-views~1]
+test('native temporal views and Draft/Reference preferences retain the captured source across edits and tools', async t => {
+  const { page } = await pageFor(t, { width: 1440, height: 900 }, true);
+  await open(page, '//# OPTIONS --trace-length=3\nMachine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\n');
+  await page.locator('#run').click(); await waitStatus(page, /Batch complete/); await solutionReady(page, 1);
+  assert.match(await page.locator('.solution-text').innerText(), /State 1/);
+  await page.locator('#solution-diff').uncheck(); const full = await page.locator('.solution-text').textContent();
+  assert.match(full!, /Loop back to state/);
+  const dot = await solutionDownload(page, 'dot'); assert.match(dot.text, /style=dashed, label="loop"/);
+  await page.locator('[data-view="graph"]').click();
+  await open(page, 'Reference\n', 'Reference.cfr', true);
+  assert.equal(await page.locator('[data-view="text"]').getAttribute('aria-pressed'), 'true'); assert.equal(await page.locator('#solution-diff').isChecked(), true);
+  await page.locator('#run').click(); await solutionReady(page, 1); assert.match(await page.locator('.solution-text').innerText(), /Reference/);
+  await page.locator('[data-tool="configure"]').click();
+  assert.equal(await page.locator('[data-view="text"]').isVisible(), false); assert.equal(await page.locator('#solution-diff').isVisible(), false);
+  await page.locator('[data-tool="ide"]').click(); await page.locator('[data-slot="draft"]').click();
+  assert.equal(await page.locator('[data-view="graph"]').getAttribute('aria-pressed'), 'true'); assert.equal(await page.locator('#solution-diff').isChecked(), false);
+  await edit(page, 'Edited\n'); await page.waitForFunction(() => document.querySelector('#result-origin')?.textContent?.includes('newer edits'));
+  await page.locator('[data-view="text"]').click(); assert.equal(await page.locator('.solution-text').textContent(), full);
+  await anchors(page);
+});
+
+// [utest->req~ide-views~1]
+test('cancelled or mismatched rendering cannot replace a captured solution and preview failure retains text/DOT', async t => {
+  const { page } = await pageFor(t, { width: 1440, height: 900 }, true);
+  await open(page, 'A ?\nB ?\n');
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let mode: 'hold' | 'mismatch' | 'preview-failure' | 'normal' = 'hold';
+  await page.route('**/api/solution-views', async route => {
+    const response = await route.fetch(), events = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+    if (events.at(-1).type !== 'result') { await route.fulfill({ response }); return; }
+    const value = events.at(-1).value;
+    if (mode === 'hold') await gate;
+    else if (mode === 'mismatch') value.association.identity.revision++;
+    else if (mode === 'preview-failure') { value.diff.svg = null; value.diff.previewError = 'Graph preview unavailable. DOT and text remain available.'; }
+    await route.fulfill({ response, body: events.map(event => JSON.stringify(event)).join('\n') + '\n' });
+  });
+  await page.locator('#run').click(); await waitStatus(page, /Batch complete/);
+  await page.locator('.solution-cancel').click(); release();
+  assert.match(await page.locator('.solution-content').innerText(), /Rendering cancelled/);
+  assert.equal(await page.locator('#next').isDisabled(), false);
+  mode = 'mismatch'; await page.locator('.solution-retry').click();
+  await page.waitForFunction(() => document.querySelector('.solution-content')?.textContent?.includes('does not match this captured solution'));
+  assert.equal(await page.locator('.solution-text-download').isDisabled(), true);
+  mode = 'preview-failure'; await page.locator('.solution-retry').click(); await solutionReady(page, 1);
+  await page.locator('[data-view="graph"]').click();
+  assert.match(await page.locator('.solution-content').innerText(), /Graph preview unavailable/);
+  assert.match(await page.locator('.solution-text').innerText(), /digraph/);
+  assert.equal(await page.locator('.solution-svg-download').isDisabled(), true);
+  assert.match((await solutionDownload(page, 'dot')).text, /digraph/);
+  await page.locator('[data-view="text"]').click(); assert.equal(await page.locator('.solution-text-download').isDisabled(), false);
+  mode = 'normal'; await page.locator('#next').click(); await solutionReady(page, 2); await anchors(page);
 });

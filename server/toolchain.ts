@@ -1,3 +1,5 @@
+import { renderSolution } from "./solution-view.ts";
+import type { SolutionViewRequest, SolutionViews } from "../src/results/views.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, readFile, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -128,6 +130,11 @@ export class ClaferToolchain {
       const entry = basename.endsWith(".cfr") && !/[\\:\0]/.test(basename) ? basename : "model.cfr";
       return { title: entry, entry, files: { [entry]: text }, importBase: parsed.href };
     } finally { await rm(directory, { recursive: true, force: true }); }
+  }
+
+  // [impl->req~solution-render~1]
+  async solutionViews(request: SolutionViewRequest, options: RunOptions = {}): Promise<SolutionViews> {
+    await this.verifyInstallation(); return renderSolution(this.installation, request, options);
   }
 
   // [impl->req~native-source-identity~1]

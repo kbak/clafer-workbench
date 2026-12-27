@@ -188,3 +188,21 @@ dialog p { line-height:1.7; }
 .analysis:has(.matrix-host) .result-origin { flex:1; min-width:0; justify-content:flex-end; background:white; }
 .analysis:has(.matrix-host) #result-origin { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .analysis:has(.matrix-host) .result-origin .spacer { display:none; }
+
+/* Retained native views share the same fixed analysis dock. */
+.native-host { padding:0; overflow:hidden; display:flex; flex-direction:column; }
+.solution-panel { display:flex; flex-direction:column; min-width:0; min-height:0; flex:1; }
+.solution-tools { display:flex; align-items:center; gap:5px; padding:4px 8px; flex-shrink:0; min-height:35px; overflow-x:auto; border-bottom:1px solid #d6e1e8; font-size:11px; }
+.solution-tools button,.solution-info button { min-height:24px; padding:2px 6px; font-size:11px; }
+.solution-tools input[type=number] { width:65px; min-height:24px; }
+.solution-info { min-height:30px; display:flex; align-items:center; gap:5px; flex-shrink:0; padding:3px 9px; background:#fbfcfd; border-bottom:1px solid #e1e8ed; font-size:11px; }
+.solution-content { flex:1; min-height:0; min-width:0; overflow:auto; display:flex; flex-direction:column; padding:8px 10px; }
+.solution-content .result-summary { flex-shrink:0; }
+.solution-graph { width:100%; flex:1; min-height:0; border:0; background:white; }
+.analysis:has(.native-host) .analysis-viewbar { display:flex; flex-shrink:0; min-height:35px; border-bottom:1px solid #e1e8ed; }
+.analysis:has(.native-host) .analysis-toolbar { border-bottom:0; padding:3px 9px; min-width:0; }
+.analysis-toolbar [aria-label="Analysis view"] { display:flex; overflow-x:auto; min-width:0; }
+.analysis:has(.native-host) .result-origin { flex:1; min-width:90px; justify-content:flex-end; background:white; }
+.analysis:has(.native-host) #result-origin { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.analysis:has(.native-host) .result-origin .spacer { display:none; }
+@media(max-width:760px) { .native-host { height:480px; min-height:300px; max-height:600px; } }

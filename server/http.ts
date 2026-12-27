@@ -1,3 +1,4 @@
+import type { SolutionViewRequest } from "../src/results/views.ts";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -114,7 +115,7 @@ export async function startService(options: ServiceOptions) {
       catch (error) { if (error instanceof SessionError) throw error; throw new RequestError(400, error instanceof Error ? error.message : "Invalid solver session"); }
       return;
     }
-    if (!["/api/compile", "/api/compile-all", "/api/load-url", "/api/solve", "/api/cancel"].includes(route)) throw new RequestError(404, "Not found");
+    if (!["/api/compile", "/api/compile-all", "/api/load-url", "/api/solve", "/api/solution-views", "/api/cancel"].includes(route)) throw new RequestError(404, "Not found");
     const session = identifier(req.headers["x-workbench-session"]), body = await readRequest(req);
     const requestId = identifier(body.requestId), key = `${session}:${requestId}`;
     if (route === "/api/cancel") {
@@ -124,7 +125,7 @@ export async function startService(options: ServiceOptions) {
     }
     if (jobs.has(key)) throw new RequestError(409, "Operation is already active");
     if (jobs.size >= 4) throw new RequestError(429, "Four operations are already active; wait or cancel one");
-    const source = route === "/api/load-url" ? undefined : sourceFrom(body.source);
+    const source = ["/api/load-url", "/api/solution-views"].includes(route) ? undefined : sourceFrom(body.source);
     if (route === "/api/load-url" && typeof body.url !== "string") throw new RequestError(400, "A model URL is required");
     const format = body.format ?? "json";
     if (route === "/api/compile" && !["json", "alloy", "html", "clafer", "core", "graph", "cvlgraph"].includes(String(format))) throw new RequestError(400, "Unsupported compiler format");
@@ -156,7 +157,10 @@ export async function startService(options: ServiceOptions) {
       const runOptions = { ...(imports ? { imports } : {}), signal: controller.signal, onOutput: (event: unknown) => emit({ type: "output", event }) };
       if (route === "/api/compile-all" && !options.client.compileAll) throw new RequestError(501, "Complete compilation is unavailable");
       if (route === "/api/load-url" && !options.client.loadSourceUrl) throw new RequestError(501, "URL loading is unavailable");
-      const value = route === "/api/load-url"
+      if (route === "/api/solution-views" && !options.client.solutionViews) throw new RequestError(501, "Solution rendering is unavailable");
+      const value = route === "/api/solution-views"
+        ? await options.client.solutionViews!(body.view as SolutionViewRequest, runOptions)
+        : route === "/api/load-url"
         ? await options.client.loadSourceUrl!(body.url as string, runOptions)
         : route === "/api/compile-all"
         ? await options.client.compileAll!(source!, { ...runOptions, ...(compiler ? { compiler } : {}) })

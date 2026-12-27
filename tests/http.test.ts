@@ -148,3 +148,29 @@ test("capture retention is bounded and eviction cannot resolve to a different ta
   const oversized = make("large", "A".repeat(2500)); cache.put("tab", oversized);
   assert.equal(cache.get("tab", oversized), undefined); assert.equal(cache.get("tab", c), c);
 });
+
+// [utest->req~solution-render~1]
+// [utest->req~shell-transport~1]
+test("retained solution rendering crosses HTTP without invoking search and preserves capture identity", async () => {
+  const root = process.env.CLAFER_TOOLCHAIN_ROOT; if (!root) throw new Error("Native toolchain required");
+  const native = new ClaferToolchain(installationFromRoot(root));
+  const solved = await native.solve({ documentId: "captured", revision: 4, entry: "model.cfr", files: { "model.cfr": "A\n  value -> int = 3\n" } }, { tool: "ide", backend: "choco", limit: 1 });
+  assert.ok(solved.records[0]);
+  const view = { association: { identity: solved.identity, closureDigest: solved.closure!.digest }, declarations: solved.declarations!, backend: "choco" as const, ordinal: 1, record: solved.records[0]!, previous: null };
+  const unexpected = async (): Promise<never> => { throw new Error("Rendering must not compile or search"); };
+  const service = await startService({ client: { compile: unexpected, solve: unexpected, solutionViews: (request, options) => native.solutionViews(request, options) }, assets: path.resolve("dist") });
+  try {
+    const client = new NativeClient(service.origin, crypto.randomUUID()), options = { signal: new AbortController().signal, onOutput: () => assert.fail("Rendering must not append solver output") };
+    const rendered = await client.solutionViews(view, options);
+    assert.deepEqual(rendered.association, view.association); assert.deepEqual(rendered.record, view.record);
+    assert.match(rendered.full.text, /value\$[0-9]+ -> 3/); assert.match(rendered.full.svg!, /<svg/);
+    await assert.rejects(client.solutionViews({ ...view, ordinal: 2 }, options), /immediate predecessor/);
+    await assert.rejects(client.solutionViews({ ...view, declarations: { declarations: [], error: "missing" } }, options), /metadata unavailable/);
+    await assert.rejects(client.solutionViews(view, { ...options, signal: AbortSignal.abort() }), /cancelled/);
+    const headers = { "Content-Type": "application/json", "X-Workbench-Session": crypto.randomUUID() };
+    const response = await fetch(`${service.origin}/api/solution-views`, { method: "POST", headers: { ...headers, Origin: "https://foreign.example" }, body: JSON.stringify({ requestId: crypto.randomUUID(), view }) });
+    assert.equal(response.status, 403);
+    const missing = await fetch(`${service.origin}/api/solution-views`, { method: "POST", headers, body: JSON.stringify({ requestId: crypto.randomUUID() }) });
+    assert.match(await missing.text(), /Invalid captured solution/);
+  } finally { await service.close(); }
+});

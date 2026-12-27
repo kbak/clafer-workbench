@@ -1,9 +1,11 @@
+import type { SolutionViewRequest, SolutionViews } from "../results/views.ts";
 import type { LoadedSource, CompileAllResult, SourceClosure, CompileResult, CompilerOptions, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../toolchain/contract.ts";
 import type { Operation, OperationResult } from "./workspace.ts";
 import { Workspace } from "./workspace.ts";
 
 /** Implemented by the native adapter; an HTTP client can preserve the same correlation contract. */
 export interface AnalysisClient {
+  solutionViews?(request: SolutionViewRequest, options: ClientOptions): Promise<SolutionViews>;
   loadSourceUrl?(url: string, options: ClientOptions): Promise<LoadedSource>;
   compileAll?(source: SourceDocument, options: ClientOptions): Promise<CompileAllResult>;
   compile(source: SourceDocument, format: CompilerFormat, options: ClientOptions): Promise<CompileResult>;

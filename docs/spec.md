@@ -527,3 +527,30 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+## IDE solution views
+
+### Render retained solutions with native semantics
+`req~solution-render~1`
+
+Render full and Diff text/DOT from the same retained instance or complete trace and its captured predecessor using the pinned native SolutionView library. Validate the records against their captured declaration schema and preserve exact typed values, concrete IDs, containment order, all states and the zero-based loop. Native static Diff compares structures; trace Diff compares consecutive states by concrete identity. Produce both settings without compiling source, enumerating a solver or modifying records, bounds or working membership. Bind the response to the requested run/import association, record, predecessor and ordinal; this is rendering, not a new feasibility claim. Clafer text renders the native UID-named model, separately from unchanged raw output.
+
+Keep full/Diff text and DOT downloadable. Graphviz previews retain the native one-box instance or state/next/loop graph meaning, use isolated frames, and cannot run model-supplied scripts or navigate the application. If preview fails, retain text and DOT with a visible error. Cancellation, malformed records, unavailable metadata, explicit rendering limits and conversion failures leave raw results available. Limit encoded input and native view output to 16 MiB; reject decimal text expansion beyond one million exponent positions rather than exhausting the renderer or truncating a value. Public process isolation remains a deployment requirement.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Inspect the same IDE result in full or Diff
+`req~ide-views~1`
+
+Expose Solution text and Solution graph alongside Matrix, raw Results and compiler views. Diff defaults on and can be set before Run. Toggling Diff switches the already displayed solution's text/graph without generating a new solution. Keep every retained solution reachable by stable ordinal, with source revision and bounds context. Preserve the selected result, Diff preference and view between tools and Draft/Reference. New results follow the latest only while the user has selected that behavior; inspecting an older result is not interrupted by an append. Rendering requests and late responses belong to their captured run and selected record; source edits or switching panels must not retarget them. Keep source and raw Output visible and pane geometry stable through rendering, failures and Diff changes. Full temporal commands and assertion presentation remain separate acceptance work in #9.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
