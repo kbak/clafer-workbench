@@ -1,3 +1,4 @@
+import { initialTraceLength } from "./temporal.ts";
 import type { EffectiveBounds, ResolvedBackend } from "../src/sessions/contract.ts";
 import type { CompilerOptions, SolverSettings } from "../src/toolchain/contract.ts";
 import { effectiveBounds, sessionBackend, sessionSolutions } from "../src/sessions/protocol.ts";
@@ -12,12 +13,13 @@ export interface SessionTransferSeed {
   readonly runtimeMaxInt: number | null;
 }
 
-export async function inspectSessionBounds(session: NativeSession, backend: ResolvedBackend): Promise<EffectiveBounds> {
+export async function inspectSessionBounds(session: NativeSession, backend: ResolvedBackend, traceLength?: number | null): Promise<EffectiveBounds> {
+  if (traceLength === undefined) traceLength = initialTraceLength(session, backend, await session.started);
   const scopes = await session.command("scope");
   if (scopes.end !== "ready") throw new Error(`Scope inspection ${scopes.end}`);
   const extra = await session.command(backend === "choco" ? "O" : backend === "alloy" ? "c" : "saveScopes");
   if (extra.end !== "ready") throw new Error(`Bounds inspection ${extra.end}`);
-  return effectiveBounds(backend, scopes.stdout, extra.stdout, backend === "z3" ? await session.savedScopes() : undefined);
+  return { ...effectiveBounds(backend, scopes.stdout, extra.stdout, backend === "z3" ? await session.savedScopes() : undefined), ...(traceLength === undefined ? {} : { traceLength }) };
 }
 
 /** Auto's integer-range fallback has a different domain from explicit Z3. */
@@ -36,11 +38,13 @@ export function transferSettings(seed: SessionTransferSeed, compiler: CompilerOp
   const backend = sessionBackend(seed.startup);
   if (seed.startup.identity.runId !== seed.session.identity.runId) throw new Error("The startup acknowledgement belongs to another session");
   if (!backend || !seed.session.ready) throw new Error("The previous session must be ready to prepare a reload");
+  if (seed.bounds.traceLength === null) throw new Error("Set an acknowledged trace bound before reloading this temporal session");
   const original = seed.session.requested;
   // Preserve Auto's fallback policy if it carried Choco integer semantics. For the
   // ordinary dispatch paths, selecting the observed backend retains that backend.
   const selection = profile(seed.session, seed.startup) === "choco-range" || (backend === "z3" && (original.minInt !== undefined || original.maxInt !== undefined)) ? original.backend : backend;
   const settings: SolverSettings = { ...original, backend: selection,
+    ...(seed.bounds.traceLength === undefined ? {} : { traceLength: seed.bounds.traceLength }),
     scope: selection === "auto" ? Math.max(1, seed.bounds.defaultScope) : seed.bounds.defaultScope, limit,
     ...(compiler.scopeStrategy !== undefined ? { scopeStrategy: compiler.scopeStrategy } : {}) };
   if (backend === "alloy") {
@@ -82,6 +86,7 @@ export async function prepareTransferredSession(seed: SessionTransferSeed, candi
     if (changed.end !== "ready") throw new Error(`Default-scope restoration ${changed.end}`);
   }
   const bounds = await inspectSessionBounds(candidate, backend);
+  if (seed.bounds.traceLength !== undefined && bounds.traceLength !== seed.bounds.traceLength) throw new Error("Native reload did not retain the trace bound");
   if (bounds.defaultScope !== seed.bounds.defaultScope) throw new Error("Native reload did not retain the default scope");
   const adjustments = Object.entries(named).filter(([uid, requested]) => bounds.named[uid] !== requested)
     .map(([uid, requested]) => ({ uid, requested, effective: bounds.named[uid] ?? null }));

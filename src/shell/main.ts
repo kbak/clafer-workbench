@@ -124,7 +124,7 @@ function describeSession(run: RunView): string {
   const session = run.session!, snapshot = session.snapshot;
   if (session.connection !== "connected") return `${session.connection === "connecting" ? "Connecting…" : session.connection === "lost" ? "Session unavailable" : "Disconnected · Reconnect to resume"}${session.message ? ` · ${session.message}` : ""}`;
   if (!snapshot) return "Starting solver…";
-  const outcomes: Record<string, string> = { instances: "Batch complete", exhausted: "Search exhausted within these bounds", "infeasible-within-bounds": "No feasible instance within these bounds", inconclusive: "Inconclusive search", cancelled: "Cancelled", killed: "Killed", "timed-out": "Time limit reached", "output-limit": "Output limit reached", "tool-error": "Solver failed", "protocol-error": "Unrecognized solver result" };
+  const outcomes: Record<string, string> = { instances: "Batch complete", "no-fork-alternative": "No alternative trace for this fork", "no-other-configuration": "No other configuration within these bounds", exhausted: "Search exhausted within these bounds", "infeasible-within-bounds": "No feasible instance within these bounds", inconclusive: "Inconclusive search", cancelled: "Cancelled", killed: "Killed", "timed-out": "Time limit reached", "output-limit": "Output limit reached", "tool-error": "Solver failed", "protocol-error": "Unrecognized solver result" };
   const state = snapshot.state === "ready" ? snapshot.request.status === "stopped" ? "Batch stopped · completed results retained" : outcomes[snapshot.generation.outcome ?? ""] ?? "Ready"
     : snapshot.state === "closed" ? "Session closed" : snapshot.state === "stopping" ? "Stopping after the current search…"
     : snapshot.state === "reloading" ? "Preparing replacement · current results retained"
@@ -168,7 +168,7 @@ function renderSessionControls(): void {
   button("next").disabled = !ready;
   button("next").textContent = workspace.active.tool === "configure" ? "Get instances" : "Next";
   button("stop").textContent = pending ? "Cancel reload" : "Stop batch";
-  button("stop").disabled = pending ? pending.session?.connection !== "connected" : !live || !connected || !snapshot || !["starting", "busy"].includes(snapshot.state) || !["start", "next"].includes(snapshot.request.action.kind);
+  button("stop").disabled = pending ? pending.session?.connection !== "connected" : !live || !connected || !snapshot || !["starting", "busy"].includes(snapshot.state) || !["start", "next", "fork", "next-configuration"].includes(snapshot.request.action.kind);
   button("quit").disabled = !live || !connected || !snapshot || ["closing", "closed"].includes(snapshot.state);
   button("kill").disabled = !live || !connected;
   button("reconnect").hidden = session?.connection !== "disconnected" && pending?.session?.connection !== "disconnected";
@@ -185,7 +185,7 @@ function renderSessionControls(): void {
   }
   const bounds = snapshot?.generation.bounds, ints = bounds?.integers;
   const requested = snapshot?.request.action;
-  const detail = bounds ? `Effective: ${snapshot!.generation.backend} · scope ${bounds.defaultScope}${ints ? ` · integer ${ints.min === null ? `max ${ints.max}` : `${ints.min}…${ints.max}`}` : ""} · bounds ${snapshot!.generation.boundsRevision}` : live ? "Effective bounds pending" : "";
+  const detail = bounds ? `Effective: ${snapshot!.generation.backend} · scope ${bounds.defaultScope}${ints ? ` · integer ${ints.min === null ? `max ${ints.max}` : `${ints.min}…${ints.max}`}` : ""}${bounds.traceLength === undefined ? "" : ` · max trace length ${bounds.traceLength ?? "unavailable"}`} · bounds ${snapshot!.generation.boundsRevision}` : live ? "Effective bounds pending" : "";
   element("effective-bounds").textContent = detail + (requested && "value" in requested ? ` · requested ${requested.kind}: ${requested.value}` : "");
   element("effective-bounds").title = element("effective-bounds").textContent!;
   element("session-state").textContent = run ? `Loaded revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · editor has newer edits"} · ${describeSession(run)}` : "No solver session loaded";
@@ -298,11 +298,11 @@ function renderResults(runs: readonly RunView[]): void {
   button("download-artifact").hidden = analysisView !== "compiler" || !compiled;
   if (nativeView && run) {
     let panel = solutionPanels.get(run.ticket.operationId);
-    if (!panel) { panel = new SolutionPanel(run, { client, download }); solutionPanels.set(run.ticket.operationId, panel); }
+    if (!panel) { panel = new SolutionPanel(run, { client, download, command: solverAction }); solutionPanels.set(run.ticket.operationId, panel); }
     if (activeSolutionPanel !== panel) activeSolutionPanel?.deactivate();
     activeSolutionPanel = panel;
     if (host.firstElementChild !== panel.element) host.replaceChildren(panel.element);
-    panel.update(run, analysisView as "text" | "graph", diffByDocument.get(docId) ?? true); return;
+    panel.update(run, analysisView as "text" | "graph", diffByDocument.get(docId) ?? true, liveSession(run) && !pendingReload()); return;
   }
   if (!run && activeSolutionPanel) { activeSolutionPanel.deactivate(); activeSolutionPanel = null; }
   if (analysisView === "matrix" && run) {
@@ -414,7 +414,7 @@ for (const key of ["scope", "limit", "maxint"]) input(key).onchange = () => safe
 });
 select("backend").onchange = () => safe(() => {
   const old = workspace.document()!.settings, backend = select("backend").value as Backend;
-  workspace.setSettings({ ...defaults(workspace.active.tool, backend), scope: old.scope ?? 1, limit: old.limit, ...(old.scopeStrategy ? { scopeStrategy: old.scopeStrategy } : {}) }); notify(""); render();
+  workspace.setSettings({ ...defaults(workspace.active.tool, backend), scope: old.scope ?? 1, limit: old.limit, ...(backend !== "choco" && old.traceLength !== undefined ? { traceLength: old.traceLength } : {}), ...(old.scopeStrategy ? { scopeStrategy: old.scopeStrategy } : {}) }); notify(""); render();
 });
 async function run(kind: "compile" | "solve"): Promise<void> {
   const current = workspace.document()!.settings;
@@ -681,18 +681,27 @@ button("run-details").onclick = () => {
 };
 button("settings").onclick = () => {
   const body = showOverlay("Compiler and solver settings"), target = workspace.active, id = workspace.document()!.source.documentId;
-  body.innerHTML = `<label class="field">Scope inference<select id="scope-strategy"><option value="none">Disable</option><option value="simple">Fast</option></select></label><p>Scope inference is captured by the next Compile or solver load. Compiler sidecars show inferred scopes; running solver scope changes remain separate. Source OPTIONS are interpreted by the native compiler.</p><button id="apply-settings" class="primary">Apply settings</button>`;
+  body.innerHTML = `<label class="field">Scope inference<select id="scope-strategy"><option value="none">Disable</option><option value="simple">Fast</option></select></label><p>Scope inference is captured by the next Compile or solver load. Compiler sidecars show inferred scopes; running solver scope changes remain separate. Source OPTIONS are interpreted by the native compiler.</p><div id="startup-trace-settings" hidden><label class="field">Startup maximum trace length<input id="startup-trace-length" type="number" min="1" max="2147483647" placeholder="Native source default"></label><p>Optional override for the next Run. Leave blank to use the native source default. Change a running session with Set length beside its trace. Compile reload retains the running session’s acknowledged bound.</p></div><button id="apply-settings" class="primary">Apply settings</button>`;
   select("scope-strategy").value = workspace.document()!.settings.scopeStrategy ?? "simple";
+  // [impl->req~temporal-dock~1]
+  const settings = workspace.document()!.settings;
+  const traceSettings = target.tool === "ide" && settings.backend !== "choco";
+  element("startup-trace-settings").hidden = !traceSettings;
+  input("startup-trace-length").value = settings.traceLength === undefined ? "" : String(settings.traceLength);
+  input("startup-trace-length").max = settings.backend === "z3" ? "1000" : "2147483647";
   button("apply-settings").onclick = () => safe(() => {
     if (workspace.document(target)?.source.documentId !== id) throw new Error("This document was replaced. Reopen settings.");
-    workspace.setSettings({ ...workspace.document(target)!.settings, scopeStrategy: select("scope-strategy").value as "none" | "simple" }, target);
+    const field = input("startup-trace-length"), value = field.value === "" ? undefined : field.valueAsNumber;
+    if (traceSettings && value !== undefined && (!field.validity.valid || !Number.isSafeInteger(value))) throw new Error("Choose a positive supported trace length, or leave it blank for the native default");
+    const { traceLength, ...current } = workspace.document(target)!.settings;
+    workspace.setSettings({ ...current, ...(traceSettings ? value === undefined ? {} : { traceLength: value } : traceLength === undefined ? {} : { traceLength }), scopeStrategy: select("scope-strategy").value as "none" | "simple" }, target);
     closeOverlay(); notify("Compiler and solver settings updated."); render();
   });
 };
 function welcomeEnabled(): boolean { try { return localStorage.getItem("clafer.welcome") !== "off"; } catch { return true; } }
 function showHelp(section?: "source" | "output"): void {
   const body = showOverlay("Working with Clafer");
-  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. Turning off Replace Draft loads a file into Reference. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Reload after editing</h3><p>Compile reloads the session captured when compilation starts. Current results remain visible while scopes and integer settings are restored. Cancel reload keeps the old session; Quit or Kill also stops its pending replacement. Editing or switching documents does not redirect a reload. Run details records transferred, new and omitted scopes. Reload output includes provisional startup results; only results produced after restoration become active.</p><h3>Inspect IDE solutions</h3><p>Text and Graph show the same retained solution. Diff defaults on and uses native comparison: structure between static instances, identity between consecutive trace states. Select an older solution to pause Follow latest; enable it to resume following new results. Text, DOT and SVG downloads use the selected full/Diff view. Raw Results and Output preserve native JSON and messages. Rendering cancellation does not stop enumeration.</p><h3>Bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Auto lets the native tool select a supported backend. Scope bounds object populations; an empty result is meaningful only within the effective bounds.</p><h3 id="help-output-section">Arrange the workspace</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. Reading or selecting Output pauses Follow.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
+  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. Turning off Replace Draft loads a file into Reference. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Reload after editing</h3><p>Compile reloads the session captured when compilation starts. Current results remain visible while scopes and integer settings are restored. Cancel reload keeps the old session; Quit or Kill also stops its pending replacement. Editing or switching documents does not redirect a reload. Run details records transferred, new and omitted scopes. Reload output includes provisional startup results; only results produced after restoration become active.</p><h3>Inspect IDE solutions</h3><p>Text and Graph show the same retained solution. Diff defaults on and uses native comparison: structure between static instances, identity between consecutive trace states. Select an older solution to pause Follow latest; enable it to resume following new results. Text, DOT and SVG downloads use the selected full/Diff view. Raw Results and Output preserve native JSON and messages. Rendering cancellation does not stop enumeration.</p><h3>Temporal exploration</h3><p>For temporal models, Fork keeps the states before the chosen zero-based state; Next configuration asks for another time-invariant configuration. These commands use the active trace. When reading an older trace, Return to active trace makes that target explicit. Set length starts new bounds; previous traces retain their original bounds, and Next generates a new active trace. No alternative for a fork or configuration is separate from exhaustion of ordinary enumeration. The startup override is in Settings; static models omit trace controls.</p><h3>Bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Auto lets the native tool select a supported backend. Scope bounds object populations; an empty result is meaningful only within the effective bounds.</p><h3 id="help-output-section">Arrange the workspace</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. Reading or selecting Output pauses Follow.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
   if (section) element(`help-${section}-section`).scrollIntoView({ block: "start" });
   input("welcome-preference").checked = welcomeEnabled();
   input("welcome-preference").onchange = () => { try { localStorage.setItem("clafer.welcome", input("welcome-preference").checked ? "on" : "off"); } catch { notify("The browser could not save this preference."); } };

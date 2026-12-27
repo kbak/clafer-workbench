@@ -554,3 +554,28 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+### Control temporal searches without losing their target
+`req~temporal-controls~1`
+
+Expose typed Fork from zero-based state k, Next configuration and maximum trace length for loaded temporal IDE sessions. Fork and Next configuration carry the selected retained ordinal and bounds revision; reject a stale, older, static or unavailable target before native execution. Delegate trace/configuration enumeration to the pinned backend. Fork preserves states before k and native uniqueness rules; do not impose Z3's additional difference-at-k rule on Alloy. Keep every state and loop as one retained trace. Recognized absence of a Fork alternative or another configuration is distinct from ordinary trace exhaustion and model infeasibility. Unrecognized output, cancellation and inconclusive search must not become a no-alternative claim.
+
+Determine the initial trace bound from the captured native model options and successful native launch overrides. Native Alloy translated-model capability and static results/exhaustion take precedence when Alloy lowers final-only temporal syntax to a static model; do not expose trace commands or invent a trace bound for that loaded backend. A runtime trace-length change requires a matching native acknowledgement, starts a new bounds revision, and invalidates the active action target until another trace is generated. Scopes and integer changes likewise invalidate that target while preserving earlier records and their original bounds. Unknown trace bounds remain unknown. Restore acknowledged trace length on Compile reload along with scopes; an incompatible replacement fails explicitly and leaves the previous session usable. Configure retains its length-one workflow. Preserve ownership, serialized commands, request replay, Stop/Quit/Kill and reconnect guarantees.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Make temporal controls explicit in the dock
+`req~temporal-dock~1`
+
+Provide an optional startup trace bound in IDE settings, with the native source default when blank. Show state/Fork, Next configuration and runtime trace-bound controls only for a detected temporal result/session. Use zero-based state labels consistent with native traces. Keep these commands bound to the selected active trace; when inspecting an older trace, disable them and offer an explicit return to the active trace. A bounds change keeps the old trace readable but requires Next before Fork/configuration. A user-requested temporal search follows its new result; ordinary background appends still respect Follow latest. Retain preferences independently across tools and Draft/Reference. Show captured trace bounds beside retained views, keep raw output, and preserve source/Output geometry through actions, settings, errors and downloads.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

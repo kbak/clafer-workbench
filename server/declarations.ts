@@ -2,16 +2,17 @@ import path from "node:path";
 import { readFile, stat } from "node:fs/promises";
 import type { Declaration, DeclarationMetadata } from "../src/sessions/contract.ts";
 import type { ToolchainInstallation } from "./toolchain.ts";
+import type { Backend } from "../src/toolchain/contract.ts";
 import type { ProcessOptions } from "./process.ts";
 import { runProcess } from "./process.ts";
 import { ResultSchema } from "../src/results/schema.ts";
 
 // [impl->req~session-declarations~1]
-export async function declarations(installation: ToolchainInstallation, entry: string, options: ProcessOptions): Promise<DeclarationMetadata> {
+export async function declarations(installation: ToolchainInstallation, entry: string, options: ProcessOptions, backend: Backend): Promise<DeclarationMetadata> {
   const output = path.join(options.cwd, ".workbench-declarations.json");
-  const result = await runProcess(installation.java ?? "java", ["-cp",
-    [path.resolve(import.meta.dirname, "../dist/native"), installation.compilerJar].join(path.delimiter),
-    "org.clafer.frontend.WorkbenchDeclarations", entry, options.cwd, output], options);
+  const result = await runProcess(installation.java ?? "java", ["--enable-native-access=ALL-UNNAMED", "-cp",
+    [path.resolve(import.meta.dirname, "../dist/native"), installation.compilerJar, installation.solverJar].join(path.delimiter),
+    "org.clafer.frontend.WorkbenchDeclarations", entry, options.cwd, output, backend], options);
   if (result.end !== "exited" || result.code !== 0) return { declarations: [], error: result.error ?? (result.stderr || `Declaration metadata ${result.end}`) };
   try {
     if ((await stat(output)).size > 16 * 1024 * 1024) throw new Error("Declaration metadata exceeds its limit");
@@ -26,6 +27,10 @@ export async function declarations(installation: ToolchainInstallation, entry: s
     for (const uid of attributes) schema.declaration(uid as string);
     const temporal = await readFile(output + ".temporal", "utf8");
     if (temporal !== "true" && temporal !== "false") throw new Error("Invalid temporal metadata");
-    return { temporal: temporal === "true", declarations: schema.declarations, qualityAttributes: Object.freeze([...new Set(attributes as string[])]), error: null };
+    const traceLength: unknown = JSON.parse(await readFile(output + ".trace-length", "utf8"));
+    if (temporal === "true" ? !Number.isSafeInteger(traceLength) || (traceLength as number) < 1 : traceLength !== null) throw new Error("Invalid native trace bound");
+    const alloyTemporal: unknown = JSON.parse(await readFile(output + ".alloy-temporal", "utf8"));
+    if (alloyTemporal !== null && typeof alloyTemporal !== "boolean") throw new Error("Invalid Alloy temporal metadata");
+    return { alloyTemporal: alloyTemporal as boolean | null, temporal: temporal === "true", traceLength: traceLength as number | null, declarations: schema.declarations, qualityAttributes: Object.freeze([...new Set(attributes as string[])]), error: null };
   } catch (error) { return { declarations: [], error: error instanceof Error ? error.message : String(error) }; }
 }

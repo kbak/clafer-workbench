@@ -204,7 +204,7 @@ export class ClaferToolchain {
         await cleanup();
         return { identity: captured.identity, requested, imports: imports.process, session: null };
       }
-      const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput });
+      const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, requested.backend);
       const classes = path.resolve(import.meta.dirname, "../dist/native");
       const session = new NativeSession(this.installation.java ?? "java", ["--enable-native-access=ALL-UNNAMED", "-cp",
         [classes, this.installation.solverJar].join(path.delimiter), "org.clafer.workbench.WorkbenchRepl",
@@ -230,7 +230,7 @@ export class ClaferToolchain {
     const { process, closure, metadata } = await withWorkspace(captured.source, async (_entry, root) => {
       const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
       if (!imports.closure) return { process: imports.process, closure: null, metadata: null };
-      const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput });
+      const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, requested.backend);
       const process = await runProcess(this.installation.java ?? "java",
         ["--enable-native-access=ALL-UNNAMED", "-jar", this.installation.solverJar,
           ...solverArguments(imports.closure.entry, imports.directory, requested, undefined, metadata.temporal)],

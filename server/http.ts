@@ -177,6 +177,11 @@ export async function startService(options: ServiceOptions) {
     const running = [...jobs.values()];
     running.forEach(job => job.controller.abort());
     await Promise.allSettled([...running.map(job => job.done), ...(sessions ? [sessions.close()] : [])]);
-    await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); server.closeIdleConnections(); });
+    await new Promise<void>((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+      // Native jobs and sessions have settled. Also close browser preconnections,
+      // which have no HTTP request and are not covered by closeIdleConnections.
+      server.closeAllConnections();
+    });
   } };
 }

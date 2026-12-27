@@ -32,7 +32,7 @@ export class NativeSession {
     this.z3Domain = captured.z3Domain ?? null;
     this.identity = captured.identity; this.source = captured.source; this.requested = captured.requested;
     this.closure = Object.freeze({ ...captured.closure, files: Object.freeze(captured.closure.files.map(file => Object.freeze({ ...file }))) });
-    this.declarations = Object.freeze({ error: captured.declarations.error, ...(captured.declarations.temporal === undefined ? {} : { temporal: captured.declarations.temporal }), qualityAttributes: Object.freeze([...(captured.declarations.qualityAttributes ?? [])]), declarations: new ResultSchema(captured.declarations.declarations).declarations });
+    this.declarations = Object.freeze({ error: captured.declarations.error, ...(captured.declarations.alloyTemporal === undefined ? {} : { alloyTemporal: captured.declarations.alloyTemporal }), ...(captured.declarations.traceLength === undefined ? {} : { traceLength: captured.declarations.traceLength }), ...(captured.declarations.temporal === undefined ? {} : { temporal: captured.declarations.temporal }), qualityAttributes: Object.freeze([...(captured.declarations.qualityAttributes ?? [])]), declarations: new ResultSchema(captured.declarations.declarations).declarations });
     this.scopeFile = path.join(options.cwd, captured.closure.entry.replace(/\.cfr$/, ".cfr-scope"));
     this.process = new ReplProcess(command, args, options);
     this.closed = this.process.closed.then(async exit => {

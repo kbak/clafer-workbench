@@ -17,7 +17,7 @@ public final class WorkbenchDeclarations {
     // [impl->req~result-schema~1]
     // [impl->req~session-declarations~1]
     public static void main(String[] args) throws Exception {
-        if (args.length != 3) throw new IllegalArgumentException("Invalid declaration request");
+        if (args.length != 4) throw new IllegalArgumentException("Invalid declaration request");
         try {
             ModelFiles files = ModelFiles.read(args[0], List.of(), p -> Optional.empty(),
                     new ModelFiles.ImportOptions(List.of(args[1]), true, Optional.empty(), true));
@@ -27,6 +27,22 @@ public final class WorkbenchDeclarations {
             });
             if (!model.messages().isEmpty()) throw new IllegalArgumentException(String.join("\n", model.messages()));
             Files.writeString(Path.of(args[2] + ".temporal"), String.valueOf(model.model().options().traceLength().isPresent()));
+            Files.writeString(Path.of(args[2] + ".trace-length"), model.model().options().traceLength().isPresent() ? String.valueOf(model.model().options().traceLength().getAsInt()) : "null");
+            // [impl->req~temporal-controls~1]
+            // Native Alloy translation can eliminate all mutable relations even
+            // when the frontend classifies the source syntax as temporal.
+            String alloyTemporal = "null";
+            if (args[3].equals("alloy") || (args[3].equals("auto") && model.model().options().traceLength().isPresent())) {
+                try {
+                    var translation = org.clafer.alloy.AlloyGenerator.translate(model.model(),
+                            model.scopes().orElseThrow().clafers(), model.model().options().traceLength().orElse(10),
+                            org.clafer.alloy.AlloyGenerator.escapes(files.text()));
+                    var session = new org.clafer.alloy.solve.AlloySession();
+                    session.load(translation.code());
+                    alloyTemporal = String.valueOf(session.isDynamic());
+                } catch (Exception e) { /* Unsupported Alloy does not block another backend's metadata. */ }
+            }
+            Files.writeString(Path.of(args[2] + ".alloy-temporal"), alloyTemporal);
             var clafers = model.names().clafers();
             var infos = JsonGenerator.infos(clafers);
             Set<String> ids = clafers.stream().map(Symbols.ClaferSymbol::uid).collect(Collectors.toSet());

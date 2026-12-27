@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 import path from "node:path";
+import { connect } from "node:net";
+import { once } from "node:events";
 import { startService } from "../server/http.ts";
 import { ClaferToolchain, installationFromRoot } from "../server/toolchain.ts";
 import { ImportCache } from "../server/import-cache.ts";
@@ -173,4 +175,21 @@ test("retained solution rendering crosses HTTP without invoking search and prese
     const missing = await fetch(`${service.origin}/api/solution-views`, { method: "POST", headers, body: JSON.stringify({ requestId: crypto.randomUUID() }) });
     assert.match(await missing.text(), /Invalid captured solution/);
   } finally { await service.close(); }
+});
+
+// [utest->req~shell-transport~1]
+test("service shutdown finishes with an accepted browser preconnection that sent no request", async () => {
+  const unexpected = async (): Promise<never> => { throw new Error("No native operation was requested"); };
+  const service = await startService({ client: { compile: unexpected, solve: unexpected }, assets: path.resolve("dist") });
+  const socket = connect(Number(new URL(service.origin).port), "127.0.0.1");
+  const accepted = once(service.server, "connection");
+  await Promise.all([once(socket, "connect"), accepted]);
+  const closing = service.close();
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([closing, new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("Shutdown waited for a connection with no request")), 1000);
+    })]);
+    assert.equal(service.server.listening, false);
+  } finally { clearTimeout(timer); socket.destroy(); await closing; }
 });
