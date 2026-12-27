@@ -29,7 +29,13 @@ test('native bubble viewport zooms and pans raw axes while exact values, selecti
   await page.getByRole('button',{name:'Reset view',exact:true}).click();
   await page.mouse.move(rect.x+rect.width*.7,rect.y+rect.height*.7); await page.mouse.down(); await page.mouse.move(rect.x+rect.width*.7+50,rect.y+rect.height*.7+25,{steps:4}); await page.mouse.up();
   assert.ok(Number(await plot.getAttribute('data-pan-x'))>0); assert.ok(Number(await plot.getAttribute('data-pan-y'))<0); assert.match(await page.locator('.bubble-counts').innerText(),/1 selected/);
+  // Clicking the plot background focuses the SVG so keyboard pan/zoom works directly, and dragging off the plot does not swallow the next point click.
+  await page.mouse.click(rect.x + rect.width * .7, rect.y + rect.height * .7);
+  assert.equal(await plot.evaluate(el => el === document.activeElement), true, 'background click focuses the SVG plot');
+  await page.mouse.move(rect.x + rect.width * .7, rect.y + rect.height * .7); await page.mouse.down(); await page.mouse.move(rect.x + rect.width + 60, rect.y + rect.height * .7, { steps: 3 }); await page.mouse.up();
   await page.getByRole('button',{name:'Reset view',exact:true}).click();
+  await points.nth(1).click(); assert.match(await page.locator('.bubble-counts').innerText(),/2 selected/,'previous pan ending outside plot never swallows next point click');
+  await points.nth(1).click(); assert.match(await page.locator('.bubble-counts').innerText(),/1 selected/);
   const last=(await points.last().boundingBox())!; await page.keyboard.down('Shift'); await page.mouse.move(last.x+last.width/2,last.y+last.height/2); await page.mouse.down(); await page.mouse.move(last.x+last.width/2-40,last.y+last.height/2+30,{steps:4}); await page.mouse.up(); await page.keyboard.up('Shift');
   assert.match(await page.locator('.bubble-counts').innerText(),/1 selected/,'panning from a point never selects it');
   await page.getByRole('button',{name:'Zoom in',exact:true}).click(); await page.getByRole('button',{name:'Zoom in',exact:true}).click();
@@ -46,7 +52,11 @@ test('native bubble viewport zooms and pans raw axes while exact values, selecti
   const chooser = page.waitForEvent('filechooser'); await page.locator('#add-instances').click(); await (await chooser).setFiles({name:'more.data',mimeType:'text/plain',buffer:Buffer.from(record)}); await waitStatus(page,/Mixed analysis.*8 solver records.*1 imported/);
   assert.equal(await plot.getAttribute('data-scale'),'2'); assert.equal(await points.count(),4,'append preserves the objective filter and viewport');
   await open(page,'n -> int = 7\n<< max n >>\n','Reference.cfr',true); await page.locator('#backend').selectOption('z3'); await page.locator('#run').click(); await waitStatus(page,/Complete Pareto front/); await page.locator('[data-view="bubble"]').click();
-  assert.equal(await plot.getAttribute('data-scale'),'1'); await page.locator('[data-slot="draft"]').click(); assert.equal(await plot.getAttribute('data-scale'),'2');
+  assert.equal(await plot.getAttribute('data-scale'),'1');
+  assert.equal(await page.locator('.bubble-domain[data-axis="x"]').getAttribute('data-fraction'), '0.5');
+  await plot.focus(); await page.keyboard.press('ArrowLeft');
+  assert.ok(Math.abs(Number(await page.locator('.bubble-domain[data-axis="x"]').getAttribute('data-fraction')) - 0.6) < 1e-6, 'constant-domain tick moves with pan');
+  await page.locator('[data-slot="draft"]').click(); assert.equal(await plot.getAttribute('data-scale'),'2');
   assert.deepEqual(await boxes(page),before); await anchors(page);
   await page.setViewportSize({width:1024,height:720}); await anchors(page);
   const compact=await boxes(page), help=(await page.locator('.bubble-help').boundingBox())!, legend=(await page.locator('.bubble-legend').boundingBox())!;

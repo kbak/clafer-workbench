@@ -13,9 +13,11 @@ export class ChartViewport {
     this.set({ scale, x: x - (x - old.x) * ratio, y: y - (y - old.y) * ratio });
   }
   pan(x: number, y: number): void { this.set({ ...this.#value, x: this.#value.x + x, y: this.#value.y + y }); }
-  reveal(x: number, y: number): void {
+  reveal(x: number, y: number): boolean {
     const point = this.position(x, y);
-    this.pan(point.x < 0 || point.x > 1 ? .5 - point.x : 0, point.y < 0 || point.y > 1 ? .5 - point.y : 0);
+    const dx = point.x < 0 || point.x > 1 ? .5 - point.x : 0, dy = point.y < 0 || point.y > 1 ? .5 - point.y : 0;
+    if (!dx && !dy) return false;
+    this.pan(dx, dy); return true;
   }
   private set(value: ChartTransform): void {
     if (![value.scale, value.x, value.y].every(Number.isFinite)) throw new Error('Chart viewport is outside its finite display range');

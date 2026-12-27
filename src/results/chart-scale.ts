@@ -51,7 +51,7 @@ export function chartTick(min: ExactNumber, max: ExactNumber, position: number):
   while (n % 10n === 0n) { n /= 10n; e++; }
   const sign = n < 0n ? '-' : '', digits = (n < 0n ? -n : n).toString(), point = BigInt(digits.length) + e;
   if (e >= 0n && point <= 40n) return sign + digits + '0'.repeat(Number(e));
-  if (e < 0n && point > -6n && e >= -40n) {
+  if (e < 0n && point > -6n && point <= 40n && e >= -40n) {
     const p = Number(point); return sign + (p > 0 ? `${digits.slice(0, p)}.${digits.slice(p)}` : `0.${'0'.repeat(-p)}${digits}`);
   }
   return `${sign}${digits[0]}${digits.length > 1 ? `.${digits.slice(1)}` : ''}e${point - 1n}`;

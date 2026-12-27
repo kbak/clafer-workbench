@@ -31,6 +31,7 @@ export class BubblePanel {
   #bounds = { left: 0, right: 1, top: 0, bottom: 1, width: 1, height: 1 };
   #drag: { id: number; x: number; y: number; moved: boolean } | null = null;
   #suppressClick = false;
+  #restoringFocus = false;
   constructor(matrix: MatrixPanel, run: RunView, overlay: (title: string) => HTMLElement) {
     this.matrix = matrix; this.model = new BubbleModel(matrix.model); this.#run = run; this.#overlay = overlay;
     this.element.className = "bubble-panel"; this.element.setAttribute("aria-label", "Bubble objective analysis");
@@ -79,8 +80,10 @@ export class BubblePanel {
       this.zoom(Math.exp(-Math.max(-500, Math.min(500, event.deltaY)) * .002), Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y)));
     }, { passive: false });
     plot.onpointerdown = event => {
+      this.#suppressClick = false;
       if (event.button !== 0 || !this.#snapshot?.points.length || (!event.shiftKey && (event.target as Element).closest(".bubble-point"))) return;
-      event.preventDefault(); this.#suppressClick = false;
+      event.preventDefault();
+      if (!event.shiftKey) plot.querySelector<SVGSVGElement>("svg")?.focus({ preventScroll: true });
       this.#drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }; plot.setPointerCapture(event.pointerId);
     };
     plot.onpointermove = event => {
@@ -149,8 +152,9 @@ export class BubblePanel {
   // [impl->req~bubble-viewport~1]
   private zoom(factor: number, x = .5, y = .5): void { this.viewport.zoom(factor, x, y); this.paintViewport(); }
   private reveal(id: string): void {
+    if (this.#restoringFocus) return;
     const point = this.#snapshot?.points.find(p => p.variant.id === id);
-    if (point) { this.viewport.reveal(point.x, point.y); this.paintViewport(); }
+    if (point && this.viewport.reveal(point.x, point.y)) this.paintViewport();
   }
   private paintViewport(): void {
     const snapshot = this.#snapshot, image = this.element.querySelector<SVGSVGElement>(".bubble-plot svg");
@@ -171,14 +175,16 @@ export class BubblePanel {
     for (const slot of ["x", "y"] as const) {
       const domain = snapshot.domains[slot]; if (!domain) continue;
       const constant = compareExact(domain.min.exact, domain.max.exact) === 0;
-      const fractions = constant ? [.5] : slot === "x" && b.right - b.left < 400 || slot === "y" && b.bottom - b.top < 90 ? [0, 1] : [0, .5, 1];
+      const constantPos = constant ? this.viewport.position(.5, .5)[slot] : 0;
+      const fractions = constant ? (constantPos >= 0 && constantPos <= 1 ? [constantPos] : []) : slot === "x" && b.right - b.left < 400 || slot === "y" && b.bottom - b.top < 90 ? [0, 1] : [0, .5, 1];
       if (slot === "x") line(b.left, b.bottom, b.right, b.bottom); else line(b.left, b.top, b.left, b.bottom);
       for (const fraction of fractions) {
         let value: string;
         try { value = constant ? domain.min.text : chartTick(domain.min.exact, domain.max.exact, this.viewport.coordinate(fraction, slot)); }
         catch (error) { value = `Unavailable: ${error instanceof Error ? error.message : String(error)}`; }
         const x = slot === "x" ? b.left + fraction * (b.right - b.left) : b.left - 5, y = slot === "y" ? b.bottom - fraction * (b.bottom - b.top) : b.bottom + 14;
-        text(value, { x, y: slot === "y" ? y + 3 : y, "text-anchor": slot === "y" || fraction === 1 ? "end" : fraction === 0 ? "start" : "middle", "data-axis": slot, "data-fraction": fraction }, slot === "y" ? Math.floor((b.left - 8) / 6) : Math.max(8, Math.floor((b.right - b.left) / (fractions.length * 6))));
+        const anchor = slot === "y" ? "end" : fraction >= .95 ? "end" : fraction <= .05 ? "start" : "middle";
+        text(value, { x, y: slot === "y" ? y + 3 : y, "text-anchor": anchor, "data-axis": slot, "data-fraction": fraction }, slot === "y" ? Math.floor((b.left - 8) / 6) : Math.max(8, Math.floor((b.right - b.left) / (fractions.length * 6))));
       }
       axes.append(svg("text", slot === "x" ? { x: (b.left + b.right) / 2, y: b.height - 5, "text-anchor": "middle", class: "bubble-axis-label" } : { x: 7, y: 11, class: "bubble-axis-label" }, `${this.label(assignments[slot])}${constant ? " · constant" : ""}`));
     }
@@ -243,6 +249,10 @@ export class BubblePanel {
     }
     this.paintViewport();
     if (activeElement?.getAttribute("aria-label") === image.getAttribute("aria-label")) image.focus({ preventScroll: true });
-    if (focused) (this.element.querySelector<SVGGElement>(`.bubble-point[data-variant="${CSS.escape(focused)}"]`) ?? picker).focus({ preventScroll: true });
+    if (focused) {
+      this.#restoringFocus = true;
+      try { (this.element.querySelector<SVGGElement>(`.bubble-point[data-variant="${CSS.escape(focused)}"]`) ?? picker).focus({ preventScroll: true }); }
+      finally { this.#restoringFocus = false; }
+    }
   }
 }

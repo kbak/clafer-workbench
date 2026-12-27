@@ -33,5 +33,8 @@ test('axis labels interpolate exact large raw values, fractions, negatives and h
   assert.equal(chartTick(decimal('4'),decimal('4'),123),'4'); assert.equal(chartTick(decimal('0'),decimal('0'),-123),'0');
   assert.equal(chartTick(decimal('1e200000'),decimal('3e200000'),.5),'2e200000');
   assert.equal(chartTick(decimal('0'),decimal('0.001'),.25),'0.00025');
+  assert.equal(chartTick(decimal('1e45'),decimal('1e45'),.5),'1e45');
+  assert.match(chartTick(decimal('100000000000000000000000000000000000000000'),decimal('100000000000000000000000000000000000000001'),.5),/^1\.0+5e41$/);
   assert.throws(() => chartTick(decimal('1'),decimal('2e200000'),.5),/expansion/);
+  const view = new ChartViewport(); assert.equal(view.reveal(.5, .5), false); view.pan(2, 0); assert.equal(view.reveal(.5, .5), true);
 });
