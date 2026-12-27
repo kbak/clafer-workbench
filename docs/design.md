@@ -1,6 +1,6 @@
 # Design mapping
 
-Proposed production modules below do not exist yet. This mapping records responsibility and behavior; the GitHub Project owns delivery sequencing.
+The native toolchain adapter is implemented under `src/toolchain` and `server`. Other module locations remain proposed. The GitHub Project owns delivery sequencing.
 
 ### Review Compact Dock parity before production
 `dsn~review~1`
@@ -17,6 +17,7 @@ Document/session records with stable IDs and immutable run snapshots; mode hando
 
 Covers:
 - `req~documents~1`
+- `req~native-source-identity~1`
 
 ### Keep source and raw output visible
 `dsn~layout~1`
@@ -29,10 +30,11 @@ Covers:
 ### Respect toolchain capabilities and defaults
 `dsn~capabilities~1`
 
-Versioned capability and command adapters; requested settings separate from recorded effective settings. Planned modules: src/toolchain, server/adapters.
+`src/toolchain/commands.ts` defines supported commands and defaults; `server/toolchain.ts` stages source bundles and invokes the pinned Java tools. `src/toolchain/protocol.ts` preserves record text and interprets native completion conservatively. Auto remains native; requested settings and observed backend remain separate.
 
 Covers:
 - `req~capabilities~1`
+- `req~native-commands~1`
 
 ### Preserve solver lifecycle and outcome meaning
 `dsn~lifecycle~1`
@@ -41,6 +43,8 @@ Typed lifecycle events and outcomes; cancellation keyed by run identity. Planned
 
 Covers:
 - `req~lifecycle~1`
+- `req~native-process~1`
+- `req~native-outcomes~1`
 
 ### Preserve instance and temporal analysis
 `dsn~ide~1`
@@ -57,6 +61,7 @@ Lossless record store plus exact numeric comparator; structured identities are n
 
 Covers:
 - `req~data~1`
+- `req~native-results~1`
 
 ### Preserve configuration exploration
 `dsn~configure~1`
@@ -85,7 +90,7 @@ Covers:
 ### Maintain intent-to-code links
 `dsn~traceability~1`
 
-External pinned IntentBond and OFT with requirement/design links. The first production slice adds its real test runner, proposed scope and CI; subsequent checks use the accepted target baseline. Semantic review remains separate from automation. Planned modules: docs, .intentbond, .github/workflows.
+External pinned IntentBond and OFT with requirement/design/code/test links. Native Node tests exercise the adapter and real compiler/solver processes. The initial scope runs those checks and is proposed for adoption with the first implementation PR; subsequent checks use the accepted target baseline. Semantic review remains separate from automation.
 
 Covers:
 - `req~traceability~1`

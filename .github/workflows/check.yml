@@ -1,0 +1,60 @@
+name: Workbench checks
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    name: Native adapter and IntentBond
+    runs-on: ubuntu-24.04
+    env:
+      CLAFER_TOOLCHAIN_ROOT: ${{ runner.temp }}/clafer-toolchain
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the pinned external compiler and solver
+        run: npm run toolchain:prepare
+      - name: Install external IntentBond
+        run: |
+          python -m pip install -r requirements-dev.txt
+          ib install-oft
+      - name: Check requirements and native behavior
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          CANDIDATE: ${{ github.sha }}
+        run: |
+          status=0
+          if git cat-file -e "$BASE:.intentbond/scope.json" 2>/dev/null; then
+            ib check --base "$BASE" --candidate "$CANDIDATE" --out "$RUNNER_TEMP/workbench-check" || status=$?
+          elif [ "$BASE" = "28dd00b30f8f8504cb4fa7631ee62075cf9d887f" ]; then
+            echo 'Initial validation policy is proposed for review; this run does not adopt it.' >> "$GITHUB_STEP_SUMMARY"
+            cp .intentbond/scope.json "$RUNNER_TEMP/proposed-scope.json"
+            ib check --base "$BASE" --candidate "$CANDIDATE" --scope "$RUNNER_TEMP/proposed-scope.json" --out "$RUNNER_TEMP/workbench-check" || status=$?
+          else
+            echo 'The target branch has no accepted IntentBond scope.' >&2
+            exit 1
+          fi
+          case "$status" in
+            0) echo 'Automated checks passed.' >> "$GITHUB_STEP_SUMMARY" ;;
+            4) echo 'Automated checks passed; semantic review remains pending.' >> "$GITHUB_STEP_SUMMARY" ;;
+            *) exit "$status" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workbench-validation
+          path: ${{ runner.temp }}/workbench-check
+          if-no-files-found: ignore

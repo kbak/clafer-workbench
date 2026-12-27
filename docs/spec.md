@@ -1,6 +1,6 @@
 # Behavioral requirements
 
-These are product obligations. Their current Needs links require design coverage because production implementation has not begun. Design coverage is not implementation coverage. Production slices must add implementation and test obligations before claiming completion.
+The product obligations below retain design coverage while their full UI and service behavior is being implemented. The native adapter requirements have implementation and test obligations. Completing an adapter requirement does not establish the broader workflow or UI parity.
 
 ### Review Compact Dock parity before production
 `req~review~1`
@@ -133,3 +133,67 @@ Covers:
 - `intent~traceable-delivery~1`
 
 Needs: dsn
+
+## Native toolchain adapter
+
+These requirements refine the document, capability, lifecycle and data obligations for the first production slice. The adapter invokes trusted, pinned Java tools; it is not a public execution sandbox. Deployment isolation and admission controls remain part of release packaging. Persistent REPL commands, assertion outcome presentation and structured compiler diagnostics belong to their respective implementation slices.
+
+### Preserve supported native commands
+`req~native-commands~1`
+
+Compile `.cfr` source directly with the Java compiler and solve it with clafersg from the pinned 0.6.2 build. Validate the installed source revision, unchanged source checkout and reported compiler/solver versions before operations; the build must have produced the jars from that checkout. Installations are immutable for the lifetime of an adapter instance. Pass argv without a shell. Preserve the IDE/Configurator scope default of 1, optimizer scope default of 25, Configurator batch default of 10, Choco max integer 127 and Alloy max integer 31. Z3 has no UI integer-bound control. Keep requested settings separate from the backend observed in native diagnostics.
+
+Auto selection belongs to the native tool, including numeric fallback; do not infer capabilities by scanning source text. Until its backend is resolved, Auto has no guessed max-integer default. Reject Alloy optimization, Choco trace bounds, unsupported solver-specific timeouts and invalid numeric settings before launching. Configurator requests length-1 temporal configurations; this does not imply full temporal exploration. Finite command requests always name an instance limit; the optimizer UI's complete-front operation will use its persistent-session adapter.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Bind native operations to a source snapshot
+`req~native-source-identity~1`
+
+Snapshot the document ID, source revision, entry file, companion file contents and import base before asynchronous work. Each operation receives a distinct run ID and a digest of that supplied bundle. Every output event and result carries that identity. Later document edits cannot change a running operation. Stage relative `.cfr` paths in a fresh workspace, reject missing entries and path traversal, and remove the workspace after the process closes. Pass the workspace import root and public-URL import restriction to the native importer. Preserve compiler failures and their raw diagnostics instead of returning an artifact as successful.
+
+The bundle digest covers supplied files, not remote imports fetched by the native tool. URL imports retain their base identity but cannot be cached as an immutable complete source closure until the connected import loader captures them. Native escape blocks are executable tool input; workspace path validation is not a sandbox for them.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Retain exact native result records
+`req~native-results~1`
+
+Keep instance and trace JSON records as their original text, together with raw stdout and stderr. Envelope detection may parse JSON but must never round or reserialize result values. Preserve repeated instance identities, exact large integers, decimals, rational payloads, trace states and loop fields. Unknown or malformed record envelopes prevent a successful complete-result claim. Schema association, arbitrary imported-data validation and typed matrix decoding remain obligations of the result-store slice.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Control native process lifetime
+`req~native-process~1`
+
+Invoke processes without shell expansion, decode UTF-8 across chunk boundaries and emit each observed stdout/stderr chunk with its stream and receive-order sequence. Preserve accumulated output on failure or interruption. A pre-aborted invocation must not start its process. Cancellation sends termination and escalates to forced termination after a grace interval; the Linux service also terminates its process group. Wait for process closure before reporting completion or removing its workspace.
+
+Distinguish normal exit, spawn failure, cancellation, process deadline, explicit output-budget exhaustion and output-subscriber failure. A process deadline is separate from a solver's own timeout. Output limits may end a run only with an explicit incomplete outcome; no silent truncation or success claim. Cross-stream ordering reflects receipt by the host, not a claim about the solver's internal write order.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Interpret completion conservatively
+`req~native-outcomes~1`
+
+For finite batch commands, a successful exit and a recognized native completion summary must agree with the number of complete result records. Reaching the requested limit means limited search, even if the final record happened to be the last possible solution. Fewer records than the limit plus a valid completion summary establish exhaustion within the effective bounds; zero records establish infeasibility within those bounds. Do not turn missing output, a malformed record, an unfamiliar summary, a compile error, signal termination or a nonzero exit into UNSAT or completion.
+
+Recognize native Z3 inconclusive diagnostics and keep encoding versus solver-search interruption distinguishable. Retain any complete records received before failure or cancellation; their presence does not establish a complete Pareto front. Diagnostic-looking text inside a model's JSON value must not control outcome or backend classification. Interactive session closure, assertion pass/fail/undefined/vacuous outcomes and reconnect state will be specified and checked with the session/assertion implementations rather than inferred from this batch adapter.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+Sources: [0.6.2 CLI and backend selection](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Main.java), [finite Choco enumeration](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Normal.java), [Z3 completion](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Z3Cli.java), [native result JSON](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/frontend/src/main/java/org/clafer/ig/JsonGenerator.java). Legacy UI defaults and workflow citations remain in the parity document.

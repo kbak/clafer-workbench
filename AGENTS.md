@@ -4,10 +4,10 @@ Use the external IntentBond installation pinned in `requirements-dev.txt`. Read 
 
 Read `docs/intent.md`, the affected requirements in `docs/spec.md`, `docs/design.md` and the relevant rows in `docs/parity/current-review.md`. The GitHub Project and its issues are the sole implementation plan. Requirements own behavior; do not add duplicate plans or planning exports.
 
-Production implementation has not begun. Follow issue prerequisites, including the parity and traceability decisions in #1 and #2. Preserve existing workflows, chart meaning, exact data and explicit source/run identities. Keep source and output visible.
+The parity and traceability conventions in #1 and #2 are accepted. Follow the GitHub issue prerequisites for implementation. Preserve existing workflows, chart meaning, exact data and explicit source/run identities. Keep source and output visible.
 
 For implementation changes, identify affected intent and requirement IDs, add coverage tags beside actual behavior and meaningful assertions, and update the relevant parity findings. Plans and stubs do not count as implementation coverage. Add implementation and test obligations before closing production tickets.
 
-The first production slice (#3) must add a real native test runner, IntentBond scope and CI together. Until then there is no executable validation policy. After adoption, capture the target baseline before edits, use its scope, run native checks and IntentBond, and review the full diff. Record semantic review separately from automation; keep detailed evidence outside the checkout.
+The native adapter has a real test runner and an initial scope proposed for adoption in #3. Review that policy explicitly with its implementation PR. After adoption, capture the target baseline before edits, use its scope, run native checks and IntentBond, and review the full diff. Record semantic review separately from automation; keep detailed evidence outside the checkout.
 
 Public issues, PR descriptions and handoffs should focus on changes, semantic decisions, consequences and actionable remaining work. Do not publish local/temporary paths, evidence locations, raw validation commands, exit codes or test-count inventories. Preserve semantic assumptions and source citations.
