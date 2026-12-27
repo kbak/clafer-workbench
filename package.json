@@ -16,7 +16,7 @@
     "build:native": "node scripts/build-native.ts",
     "start": "node server/main.ts",
     "browser:install": "playwright install chromium",
-    "test:browser": "node --test --test-concurrency=2 tests/browser.test.ts tests/assertions-browser.test.ts"
+    "test:browser": "node --test --test-concurrency=2 tests/browser*.test.ts tests/assertions-browser.test.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
