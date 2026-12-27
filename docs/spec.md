@@ -827,3 +827,22 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+
+### Navigate the bubble viewport
+`req~bubble-viewport~1`
+
+Bubble supports wheel zoom anchored at the pointer, background dragging to pan, and explicit Zoom in, Zoom out and Reset view controls. Shift-drag also pans from a point. With the plot focused, plus/minus zoom, arrows pan and Home restores the full-domain view. Point arrow navigation remains independent; navigating to an offscreen point or choosing it in the matching picker brings it into view. Pointer drags cannot accidentally toggle point selection.
+
+Zoom/pan changes only point positions and raw X/Y axes. It never changes working membership, filters, selection, exact values, color or radius. The viewport is local to the captured run, survives polling, filtering, data append and tab/target switches, and resizes with its pane. Changing X/Y assignment resets it to show the new dimensions; color/size changes preserve it. Reset view leaves every analysis setting intact. Unsupported/no-objective views retain their explicit unavailable state.
+
+Use exact raw-domain interpolation for axis labels before any display abbreviation, preserving large adjacent integer distinctions. Abbreviated labels retain full values in their titles. Offscreen records remain available for exact inspection and keyboard navigation. Pointer zoom is bounded to 0.000001–1,000,000 times the full-domain scale for a finite screen transform, with the current factor exposed and controls disabled at the limits. Source and Output stay visible and stationary, including during drags and reset.
+
+Source: [legacy graph viewport](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/visualizers/graph_visualizer.js). This completes O22; screen-space zoom does not change the legacy raw chart encodings.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
