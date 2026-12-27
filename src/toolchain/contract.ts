@@ -57,6 +57,13 @@ export interface ProcessResult {
   readonly error?: string;
 }
 
+export interface CompileResult {
+  readonly identity: RunIdentity;
+  readonly format: CompilerFormat;
+  readonly process: ProcessResult;
+  readonly artifact: string | null;
+}
+
 /** Raw JSON is authoritative: parsing into JS numbers would round large integers. */
 export interface SolutionRecord {
   readonly kind: "instance" | "trace";

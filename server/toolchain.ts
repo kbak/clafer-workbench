@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
-import type { CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../src/toolchain/contract.ts";
+import type { CompileResult, CompilerFormat, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument } from "../src/toolchain/contract.ts";
 import { compilerArguments, solverArguments } from "../src/toolchain/commands.ts";
 import { observedBackend, readSolutions, solveOutcome } from "../src/toolchain/protocol.ts";
 import { runProcess } from "./process.ts";
@@ -95,7 +95,7 @@ export class ClaferToolchain {
   }
 
   // [impl->req~native-source-identity~1]
-  async compile(source: SourceDocument, format: CompilerFormat = "json", options: RunOptions = {}) {
+  async compile(source: SourceDocument, format: CompilerFormat = "json", options: RunOptions = {}): Promise<CompileResult> {
     const captured = snapshot(source);
     await this.verifyInstallation();
     const process = await withWorkspace(captured.source, (entry, root) => runProcess(this.installation.java ?? "java",

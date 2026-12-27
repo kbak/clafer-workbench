@@ -1,6 +1,6 @@
 # Design mapping
 
-The native toolchain adapter is implemented under `src/toolchain` and `server`. Other module locations remain proposed. The GitHub Project owns delivery sequencing.
+The native toolchain adapter is implemented under `src/toolchain` and `server`. The document/session foundation lives in `src/workspace`; other module locations remain proposed. The GitHub Project owns delivery sequencing.
 
 ### Review Compact Dock parity before production
 `dsn~review~1`
@@ -13,10 +13,13 @@ Covers:
 ### Bind operations to explicit documents
 `dsn~documents~1`
 
-Document/session records with stable IDs and immutable run snapshots; mode handoff creates an explicit copy. Planned module: src/workspace.
+`src/workspace/workspace.ts` owns independent document histories, immutable operation captures, correlated output and replacement proposals. `src/workspace/operations.ts` connects those captures to the native adapter through a narrow client interface. Source edits retain older runs with their original revision; a fresh action in the same lane supersedes only that lane. Hash routes select an existing tool/document without loading or running it. Browser events and editor widgets are connected by the shell.
 
 Covers:
 - `req~documents~1`
+- `req~workspace-state~1`
+- `req~workspace-operations~1`
+- `req~workspace-handoff~1`
 - `req~native-source-identity~1`
 
 ### Keep source and raw output visible

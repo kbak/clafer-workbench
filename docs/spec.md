@@ -1,6 +1,6 @@
 # Behavioral requirements
 
-The product obligations below retain design coverage while their full UI and service behavior is being implemented. The native adapter requirements have implementation and test obligations. Completing an adapter requirement does not establish the broader workflow or UI parity.
+The product obligations below retain design coverage while their full UI and service behavior is being implemented. The native adapter and workspace foundation requirements have implementation and test obligations. Completing an adapter requirement does not establish the broader workflow or UI parity.
 
 ### Review Compact Dock parity before production
 `req~review~1`
@@ -197,3 +197,38 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [0.6.2 CLI and backend selection](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Main.java), [finite Choco enumeration](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Normal.java), [Z3 completion](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Z3Cli.java), [native result JSON](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/frontend/src/main/java/org/clafer/ig/JsonGenerator.java). Legacy UI defaults and workflow citations remain in the parity document.
+
+## Document and session foundation
+
+These requirements refine `req~documents~1` for the application state and native-operation boundary. Browser editor wiring, unload prompts and URL events are implemented with the shell; persistent solver sessions and assertion commands remain separate slices.
+
+### Keep tool and document state independent
+`req~workspace-state~1`
+
+Each workbench instance has a fresh session identity. IDE, Configure and Optimize each retain a Draft and an optional Reference with distinct document identities, edit/undo/redo histories, editor view positions, settings, output and run records. Selecting a tool or source does not copy, replace or run it. Edits, undo and redo advance a monotonically increasing revision; restoring equal text never reuses an earlier revision. Settings changes affect subsequent requests. Saving captures the active source and marks only that captured content as saved, so later edits remain unsaved. Reloading creates a new session; no shared browser storage may transfer a running session to another tab.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Route asynchronous work to its captured source
+`req~workspace-operations~1`
+
+Capture the session, tool, Draft/Reference slot, document identity, source revision, source bundle and settings before starting compile or solve. Output and completion must match that operation and its native run identity. A newer operation supersedes the previous operation in the same lane; compile and solve have separate lanes so failed compilation cannot erase the last solver results. Reject duplicate/out-of-order output, wrong identities and responses to superseded or replaced documents. A running operation may finish after its source is edited: retain it against its captured revision and expose that it differs from the current source, never relabel it as a current-source result. Keep completed results and raw output when another operation fails or is cancelled. Switching tools does not cancel background work. Cancellation targets the captured operation, not whichever tool is now selected.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Make source replacement and handoff explicit
+`req~workspace-handoff~1`
+
+Loading a Reference preserves the Draft. Opening a source or copying it into another tool stages a proposal naming its exact destination. Replacing a nonempty source, unsaved history, results or active work requires explicit confirmation. Confirmation applies only to the destination state inspected by the proposal; edits, changed settings or a newly started/completed operation invalidate an older proposal. A handoff copies source and import provenance, never editor history or analysis results. Replacing a confirmed destination cancels its active operations, gives the replacement a fresh document identity and retains that destination's solver settings. Streaming output alone does not invalidate a confirmation that already warns about active work. Cancelling a proposal changes nothing. Tool/source routes restore existing local workspaces without replacing source or starting work; a missing Reference or unknown route is reported without silently selecting another document. Browser refresh does not imply restoration of native processes.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
