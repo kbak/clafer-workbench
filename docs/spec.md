@@ -367,3 +367,44 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [native REPL startup and input loop](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/frontend/src/main/java/org/clafer/ig/Repl.java), [Choco scope/reload commands](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/REPL.java), [Alloy scope and integer behavior](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/alloy/src/main/java/org/clafer/alloy/solve/AlloyBackend.java), [Z3 runtime scope overrides](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/ScopedRepl.java).
+
+### Control sessions through native acknowledgements
+`req~session-controls~1`
+
+Expose typed enumeration, default/named scope Set/Inc, effective-bound refresh, backend-specific maximum integer, Stop, Quit and Kill actions. Validate action fields, exact loaded UIDs and native integer arithmetic before sending commands; reject unknown fields, line injection and overflowing increments. Delegate backend selection and command behavior to the native implementation. Read actual default/named scopes and reported integer settings after startup and changes. Requested settings, unknown metadata and effective values remain distinct; Choco's unreported lower integer endpoint must not be guessed. Native readback failures keep raw output and require refresh before another scope mutation.
+
+Enumeration preserves exact native records and identifies exhaustion or infeasibility only from recognized native diagnostics in the current bounds revision. A setting change starts a new bounds revision; earlier records retain their original revision and bounds. Native errors, malformed records and Z3 inconclusive search do not become exhaustion. Stop retains the live solver after the current search and skips remaining batch requests. Quit during work waits for that command then sends native Quit; Kill interrupts immediately. Completed records survive interruption.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Recover a session without repeating its commands
+`req~session-recovery~1`
+
+The local service owns persistent solver sessions independently of HTTP connections. Tab/session ownership and immutable source identity apply to every action and poll. A repeated request ID with identical content returns the existing request; reuse with changed content fails without running it. Reject ordinary commands during another command or after closure, while retaining explicit Stop/Quit/Kill controls during work. A dropped response or disconnected poll must not cancel or repeat a solver command. Reconnect resumes ordered, paged events from an explicit cursor; completed output and records remain available within the service's stated retention period.
+
+Bound active sessions, retained history and disconnected leases explicitly. Expiry stops the native process and reports closure; evicted or unknown sessions fail explicitly and must never start a replacement automatically. Shutdown closes every owned process before returning. Connection state is separate from solving state. These guarantees apply to the trusted loopback service; public execution isolation remains part of deployment.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Keep persistent solver work visible in Compact Dock
+`req~session-dock~1`
+
+IDE Run and Configure Generate batch load a captured source and retain their solver for Next/Get instances. Show Stop, Quit and Kill separately, with unavailable actions disabled according to the owned session state. Keep Compile cancellation separate from solver controls. Editing or switching Draft/Reference or tool does not redirect a command or relabel existing results. Result records retain their bounds revision, and run details retain the captured source/imports. Closing a session retains output and results. Source replacement relinquishes the exact previous process.
+
+Display the resolved backend and effective scopes/integer settings separately from requested startup settings and pending changes. Expose default scope Set/Inc and named scope Set/Inc through a searchable flat, paginated native-UID list; long and deeply nested names must wrap without excessive indentation. The backend selector is locked while its session lives. Reconnect recovers retained events after a transport failure without creating a new solver or advancing twice. A restarted/expired service requires an explicit new Run. Source and raw output remain visible; append output without replacing a user's selection.
+
+This increment does not complete automatic reload after successful Compile, temporal commands, structured configuration views or optimization fronts; those retain their existing acceptance obligations.
+
+Covers:
+- `intent~human-workspace~1`
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

@@ -18,6 +18,7 @@ export interface ClientOptions {
 
 // [impl->req~workspace-operations~1]
 export async function executeOperation(workspace: Workspace, client: AnalysisClient, operation: Operation): Promise<boolean> {
+  if (operation.kind === "session") throw new Error("Use the persistent solver client for session operations");
   if (!workspace.claimOperation(operation)) return false;
   const options: ClientOptions = { signal: operation.signal,
     onOutput: event => { workspace.appendOutput(operation.ticket, event); }, ...(operation.imports ? { imports: operation.imports } : {}) };

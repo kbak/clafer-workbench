@@ -14,7 +14,7 @@ Run `npm ci` and `npm test`. Tests include actual compiler and Choco/Alloy/Z3 in
 
 Install `requirements-dev.txt` into a Python environment outside the checkout, then run `ib install-oft`. Use the matching packaged workflow. Reuse your existing agent-level discovery installation; keep tool code and skills external.
 
-The first implementation PR proposes `.intentbond/scope.json` with the real native test command. Its CI compares against the accepted requirements baseline using that explicitly proposed policy; a passing run does not adopt the policy. Review adoption with the PR. After adoption, capture the target baseline before edits and run `ib check` against it, keeping `CLAFER_TOOLCHAIN_ROOT` set. The baseline owns checking scope; candidate policy changes cannot approve themselves.
+The initial `.intentbond/scope.json` and real native test command were adopted through [merged PR #18](https://github.com/kbak/clafer-workbench/pull/18), recorded in #3. Capture the target baseline before edits and run `ib check` against it, keeping `CLAFER_TOOLCHAIN_ROOT` set. The baseline owns checking scope; candidate policy changes cannot approve themselves.
 
 IntentBond runs the native suite in a clean source snapshot. Keep detailed results outside the checkout and review semantic changes separately from automation. A pending semantic review is not approval.
 

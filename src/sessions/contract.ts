@@ -1,0 +1,90 @@
+import type { Backend, RawOutput, RunIdentity, SolutionRecord, SolverSettings, SourceClosure, SourceDocument } from "../toolchain/contract.ts";
+
+export type ResolvedBackend = Exclude<Backend, "auto">;
+export interface EffectiveBounds {
+  readonly defaultScope: number;
+  readonly named: Readonly<Record<string, number>>;
+  /** Choco reports its upper bound; an unreported lower endpoint stays unknown. */
+  readonly integers: { readonly max: number; readonly min: number | null; readonly bitwidth: number | null } | null;
+}
+export type SessionAction =
+  | { readonly kind: "next"; readonly count: number }
+  | { readonly kind: "bounds" }
+  | { readonly kind: "default-scope"; readonly value: number }
+  | { readonly kind: "increment-global"; readonly delta: number }
+  | { readonly kind: "named-scope"; readonly uid: string; readonly value: number }
+  | { readonly kind: "increment-scope"; readonly uid: string; readonly delta: number }
+  | { readonly kind: "max-int"; readonly value: number }
+  | { readonly kind: "stop" | "quit" | "kill" };
+export type SessionSearchOutcome = "instances" | "exhausted" | "infeasible-within-bounds" | "inconclusive" |
+  "cancelled" | "timed-out" | "output-limit" | "tool-error" | "protocol-error" | "killed";
+export interface SessionGeneration {
+  readonly id: string;
+  readonly documentId: string;
+  readonly revision: number;
+  readonly entry: string;
+  readonly requested: SolverSettings;
+  readonly identity: RunIdentity | null;
+  readonly backend: ResolvedBackend | null;
+  readonly bounds: EffectiveBounds | null;
+  readonly boundsRevision: number;
+  readonly records: number;
+  readonly epochRecords: number;
+  readonly outcome: SessionSearchOutcome | null;
+}
+export interface SessionRequestState {
+  readonly requestId: string;
+  readonly action: SessionAction | { readonly kind: "start" };
+  readonly status: "running" | "finished" | "failed" | "stopped";
+  readonly message: string | null;
+}
+export interface SessionExit {
+  readonly end: string;
+  readonly code: number | null;
+  readonly signal: string | null;
+  readonly error?: string;
+  readonly cleanupError?: string;
+}
+export interface SessionSnapshot {
+  readonly sessionId: string;
+  readonly state: "starting" | "ready" | "busy" | "stopping" | "closing" | "closed";
+  readonly generation: SessionGeneration;
+  readonly exit: SessionExit | null;
+  readonly request: SessionRequestState;
+  readonly message: string | null;
+  readonly cursor: number;
+}
+export type SessionEventPayload =
+  | { readonly kind: "generation"; readonly generation: SessionGeneration; readonly source: SourceDocument }
+  | { readonly kind: "imports"; readonly generationId: string; readonly closure: SourceClosure }
+  | { readonly kind: "output"; readonly generationId: string; readonly identity: RunIdentity; readonly output: RawOutput }
+  | { readonly kind: "solutions"; readonly generationId: string; readonly identity: RunIdentity; readonly boundsRevision: number;
+      readonly bounds: EffectiveBounds | null; readonly records: readonly SolutionRecord[]; readonly outcome: SessionSearchOutcome }
+  | { readonly kind: "bounds"; readonly generationId: string; readonly boundsRevision: number; readonly requested: SessionAction | null;
+      readonly effective: EffectiveBounds | null; readonly message: string | null }
+  | { readonly kind: "request"; readonly request: SessionRequestState }
+  | { readonly kind: "closed"; readonly reason: string; readonly message: string | null; readonly exit: SessionExit | null };
+export type SessionEvent = SessionEventPayload & { readonly cursor: number };
+export interface SessionPoll {
+  readonly snapshot: SessionSnapshot;
+  readonly events: readonly SessionEvent[];
+  /** Last event in this page; continue from here when more is true. */
+  readonly cursor: number;
+  readonly more: boolean;
+}
+
+export type SessionConnection = "connecting" | "connected" | "disconnected" | "lost";
+export interface SessionRecord {
+  readonly record: SolutionRecord;
+  readonly boundsRevision: number;
+  readonly bounds: EffectiveBounds | null;
+}
+export interface SessionView {
+  readonly closure: SourceClosure | null;
+  readonly snapshot: SessionSnapshot | null;
+  readonly connection: SessionConnection;
+  readonly message: string | null;
+  readonly cursor: number;
+  readonly generationId: string | null;
+  readonly records: readonly SessionRecord[];
+}

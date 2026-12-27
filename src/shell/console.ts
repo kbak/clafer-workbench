@@ -51,7 +51,7 @@ export class OutputConsole {
         block = document.createElement("span");
         block.className = "output-run";
         const title = document.createElement("span"); title.className = "output-origin";
-        title.textContent = `${run.kind !== "solve" ? "Compile" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}\n`;
+        title.textContent = `${run.kind.startsWith("compile") ? "Compile" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}\n`;
         block.append(title); view.node.append(block); view.blocks.set(run.ticket.operationId, block);
       }
       for (const output of run.output.slice(count)) {

@@ -118,3 +118,22 @@ dialog p { line-height:1.7; }
 .bundle-actions { display:flex; gap:6px; margin:12px 0; }
 #captured-imports pre { padding:8px 0; }
 .field input { width:100%; }
+
+.scope-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.scope-toolbar input { min-width:0; max-width:220px; }
+.scope-table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:12px; }
+.scope-table th,.scope-table td { padding:6px 4px; text-align:left; border-bottom:1px solid #d6e1e8; vertical-align:top; }
+.scope-table th:first-child { width:40%; overflow-wrap:anywhere; font-weight:500; }
+.scope-table th:nth-child(2) { width:14%; }
+.scope-table th:nth-child(3) { width:20%; }
+.scope-table input { width:100%; min-width:0; }
+.scope-table button { margin:0 3px 3px 0; padding:3px 6px; }
+
+.main { grid-template-rows:auto minmax(0,1fr) 6px var(--output-height); }
+.main > .controls { display:flex; align-items:stretch; border-top:0; border-bottom:1px solid #cbd9e2; }
+.controls > .panelhead { flex-direction:column; align-items:flex-start; justify-content:center; border-bottom:0; border-right:1px solid #d6e1e8; }
+.controls > .panelhead .spacer { display:none; }
+.control-body { display:flex; flex:1; min-width:0; flex-wrap:wrap; gap:5px 12px; }
+.control-row { margin:0; }
+.control-body .run-state { flex:1 1 250px; }
+@media(max-width:760px) { .main > .controls { flex-direction:column; } .controls > .panelhead { flex-direction:row; } }

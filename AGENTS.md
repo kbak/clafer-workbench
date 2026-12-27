@@ -8,6 +8,6 @@ The parity and traceability conventions in #1 and #2 are accepted. Follow the Gi
 
 For implementation changes, identify affected intent and requirement IDs, add coverage tags beside actual behavior and meaningful assertions, and update the relevant parity findings. Plans and stubs do not count as implementation coverage. Add implementation and test obligations before closing production tickets.
 
-The native adapter has a real test runner and an initial scope proposed for adoption in #3. Review that policy explicitly with its implementation PR. After adoption, capture the target baseline before edits, use its scope, run native checks and IntentBond, and review the full diff. Record semantic review separately from automation; keep detailed evidence outside the checkout.
+The native adapter’s real test runner and initial IntentBond scope were adopted through merged #18 and recorded in #3. Capture the target baseline before edits, use its scope, run native checks and IntentBond, and review the full diff. Record semantic review separately from automation; keep detailed evidence outside the checkout.
 
 Public issues, PR descriptions and handoffs should focus on changes, semantic decisions, consequences and actionable remaining work. Do not publish local/temporary paths, evidence locations, raw validation commands, exit codes or test-count inventories. Preserve semantic assumptions and source citations.

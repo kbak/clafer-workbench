@@ -422,3 +422,37 @@ test("saved source bundles round-trip Unicode paths, companion contents, entry a
   const invalid = new File(["null"], MANIFEST); Object.defineProperty(invalid, "webkitRelativePath", { value: "Bundle/" + MANIFEST });
   await assert.rejects(readFolder([invalid]), /Invalid source bundle settings/);
 });
+
+// [utest->req~session-dock~1]
+// [utest->req~session-recovery~1]
+test("session replay is atomic, source-bound, ordered and independent of edited or selected documents", () => {
+  const w = new Workspace(source("A ?\n")), operation = w.begin("session");
+  const bounds = { defaultScope: 1, named: { A: 1 }, integers: null };
+  const generation = { id: "generation", documentId: operation.source.documentId, revision: 0, entry: "model.cfr", requested: operation.settings,
+    identity: identity(operation), backend: "choco" as const, bounds, boundsRevision: 0, records: 1, epochRecords: 1, outcome: "instances" as const };
+  const snapshot = { sessionId: operation.ticket.operationId, state: "ready" as const, generation, exit: null, message: null, cursor: 3,
+    request: { requestId: "start", action: { kind: "start" as const }, status: "finished" as const, message: null } };
+  const poll = { snapshot, cursor: 3, more: false, events: [
+    { cursor: 1, kind: "generation" as const, generation, source: operation.source },
+    { cursor: 2, kind: "output" as const, generationId: generation.id, identity: generation.identity, output: { sequence: 0, stream: "stdout" as const, text: "raw native output" } },
+    { cursor: 3, kind: "solutions" as const, generationId: generation.id, identity: generation.identity, boundsRevision: 0, bounds,
+      records: [{ kind: "instance" as const, json: '{"elements":[],"exact":9007199254740993}' }], outcome: "instances" as const },
+  ] };
+  w.editFile("model.cfr", "B ?\n"); w.selectTool("configure");
+  for (const damaged of [
+    { ...poll, cursor: 2 },
+    { ...poll, snapshot: { ...snapshot, generation: { ...generation, revision: 1 } } },
+    { ...poll, events: poll.events.map((e, i) => i === 2 ? { ...e, identity: { ...generation.identity, runId: "foreign" } } : e) },
+  ]) assert.equal(w.sessionEvents(operation.ticket, damaged), false);
+  assert.equal(w.document(operation.ticket)!.runs[0]!.output.length, 0, "invalid pages cannot partially append");
+  assert.equal(w.sessionEvents(operation.ticket, poll), true);
+  assert.equal(w.sessionEvents(operation.ticket, poll), false, "replayed pages cannot duplicate records");
+  assert.equal(w.document()!.runs.length, 0);
+  const run = w.document(operation.ticket)!.runs[0]!;
+  assert.equal(run.matchesCurrentSource, false); assert.equal(run.source.files["model.cfr"], "A ?\n");
+  assert.equal(run.session!.records[0]!.record.json, '{"elements":[],"exact":9007199254740993}');
+  assert.equal(run.session!.records[0]!.bounds!.named.A, 1);
+  const replacement = w.proposeOpen(source("Replacement\n"), operation.ticket);
+  assert.ok(replacement.reasons.includes("active-work")); w.open(replacement.id, true);
+  assert.equal(operation.signal.aborted, true); assert.equal(w.sessionEvents(operation.ticket, poll), false);
+});

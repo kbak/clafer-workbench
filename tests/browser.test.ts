@@ -149,17 +149,22 @@ test("selected console text survives appended native output and clear preserves 
   assert.equal(await page.locator("#results h3").count(), results);
   const raw = page.locator("#overlay-body details").filter({ has: page.locator("summary", { hasText: "Raw output for this run" }) }).first();
   await raw.locator("summary").click();
-  assert.match(await raw.locator("pre").innerText(), /Generated 256 instance/);
+  assert.match(await raw.locator("pre").innerText(), /No more instances found/);
 });
 
 // [utest->req~shell-editor~1]
 // [utest->req~shell-transport~1]
-test("tabs remain independent, cancellation retains output, and reload warns then starts fresh", async t => {
+test("tabs remain independent, Stop retains the session, Kill closes it, and reload starts fresh", async t => {
   const { page, context } = await pageFor(t), other = await context.newPage();
   await other.goto(service.origin); await other.locator(".ace_text-input").waitFor({ state: "attached" });
   await open(page, Array.from({ length: 24 }, (_, i) => `Choice${i} ?`).join("\n"));
   await page.locator("#limit").fill("100000"); await page.locator("#run").click();
-  await page.locator("#cancel").click(); await waitStatus(page, /Cancelled/);
+  await page.waitForFunction(() => !(document.querySelector("#stop") as HTMLButtonElement).disabled);
+  await page.locator("#stop").click(); await waitStatus(page, /Batch stopped/);
+  assert.equal(await page.locator("#next").isDisabled(), false);
+  await page.locator("#next").click();
+  await page.waitForFunction(() => !(document.querySelector("#kill") as HTMLButtonElement).disabled);
+  await page.locator("#kill").click(); await waitStatus(page, /Session closed/);
   assert.equal(await source(other), "Device\n  wireless ?\n"); assert.equal(await other.locator(".output-log").innerText(), "");
   await edit(page, "Unsaved\n");
   let warned = false;
@@ -308,6 +313,9 @@ test("folder authoring, independent companion edits and bundle downloads preserv
   await page.locator("#compile").click(); const request = await submitting;
   assert.equal(request.postDataJSON().source.files["parts/base.cfr"], invalid);
   await waitStatus(page, /Compilation failed/);
+  assert.equal(await page.locator("#next").isDisabled(), false);
+  const continuing = page.waitForResponse(response => response.url().endsWith("/api/session/action"));
+  await page.locator("#next").click(); assert.equal((await continuing).status(), 202);
   await page.locator("#problems").click(); await page.getByRole("button", { name: "parts/base.cfr:2:5", exact: true }).click();
   assert.equal(await page.locator("#source-file").inputValue(), "parts/base.cfr");
   assert.equal(await page.evaluate(() => (window as any).ace.edit("editor").getCursorPosition().row), 1);
@@ -345,4 +353,69 @@ test("late URL loads retain their chosen target and reject edits to that target 
   await page.keyboard.press("Escape"); await edit(page, "Keep this edit\n"); release();
   await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("destination changed"));
   assert.equal(await source(page), "Keep this edit\n"); assert.equal(await page.locator("#confirm").isVisible(), false); await anchors(page);
+});
+
+// [utest->req~session-dock~1]
+// [utest->req~session-controls~1]
+// [utest->req~session-recovery~1]
+test("Compact Dock retains bounds and source identity across scope edits, disconnection and Quit", async t => {
+  const { page } = await pageFor(t);
+  await open(page, "A ?\nB ?\n"); await page.locator("#backend").selectOption("alloy");
+  await page.locator("#run").click(); await waitStatus(page, /Batch complete/);
+  assert.equal(await page.locator("#backend").isDisabled(), true);
+  assert.equal(await page.locator("#results h3").count(), 1);
+  const before = await boxes(page);
+  await page.locator("#scope").fill(""); await page.locator("#set-scope").click();
+  await page.waitForFunction(() => document.querySelector("#notice")!.textContent!.includes("must be an integer"));
+  assert.match(await page.locator("#effective-bounds").innerText(), /scope 1.*bounds 0/);
+  await page.locator("#maxint").fill("8"); await page.locator("#set-maxint").click();
+  await page.waitForFunction(() => document.querySelector("#effective-bounds")!.textContent!.includes("integer -16…15"));
+  assert.match(await page.locator("#effective-bounds").innerText(), /requested max-int: 8/);
+  assert.match(await page.locator("#results h3").innerText(), /bounds 0/);
+  await page.locator("#bounds").click(); assert.deepEqual(await boxes(page), before);
+  await page.locator("#scope-search").fill("A");
+  await page.getByRole("spinbutton", { name: "Requested scope for A", exact: true }).fill("0");
+  await page.getByRole("button", { name: "Set scope for A", exact: true }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll("#scope-rows tr")].some(r => r.querySelector("th")?.textContent === "A" && r.querySelector("td")?.textContent === "0"));
+  await page.keyboard.press("Escape");
+  await edit(page, "Changed ?\n");
+  await page.locator("#next").click();
+  await page.waitForFunction(() => document.querySelectorAll("#results h3").length === 2);
+  assert.match(await page.locator("#session-state").innerText(), /editor has newer edits/);
+  assert.doesNotMatch(await page.locator("#results").innerText(), /Changed/);
+  let dropped = false;
+  await page.route("**/api/session/action", async route => {
+    const data = route.request().postDataJSON();
+    if (!dropped && data.action.kind === "next") { dropped = true; await route.fetch(); await route.abort("failed"); }
+    else await route.continue();
+  });
+  await page.locator("#next").click();
+  await page.locator("#reconnect").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#results h3").count(), 2);
+  await page.locator("#reconnect").click();
+  await page.waitForFunction(() => document.querySelectorAll("#results h3").length === 3);
+  await page.waitForFunction(() => !(document.querySelector("#next") as HTMLButtonElement).disabled);
+  assert.equal(await page.locator("#results h3").count(), 3);
+  await page.locator("#quit").click(); await waitStatus(page, /Session closed/);
+  assert.equal(await page.locator("#next").isDisabled(), true); assert.equal(await page.locator("#run").isDisabled(), false);
+  assert.equal(await page.locator("#results h3").count(), 3); await anchors(page);
+});
+
+// [utest->req~session-dock~1]
+test("scope editing stays bounded for hundreds of declarations and deep repeated names", async t => {
+  const { page } = await pageFor(t);
+  const model = Array.from({ length: 40 }, (_, branch) =>
+    `Root${branch}\n` + Array.from({ length: 12 }, (_, depth) => `${"  ".repeat(depth + 1)}longDeclarationAtDepth${depth}\n`).join("")).join("");
+  await open(page, model); await page.locator("#backend").selectOption("choco");
+  await page.locator("#run").click(); await waitStatus(page, /Batch complete/);
+  await page.locator("#bounds").click();
+  assert.equal(await page.locator("#scope-rows tr").count(), 50);
+  assert.match(await page.locator("#scope-page").innerText(), /1–50 of 52[01]/);
+  await page.locator("#scope-next").click(); assert.match(await page.locator("#scope-page").innerText(), /51–100/);
+  await page.locator("#scope-search").fill("longDeclarationAtDepth11");
+  assert.equal(await page.locator("#scope-rows tr").count(), 40);
+  assert.equal(await page.locator("#scope-next").isDisabled(), true);
+  assert.equal(await page.locator(".scope-table").evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
+  await anchors(page); await page.keyboard.press("Escape");
+  await page.locator("#quit").click(); await waitStatus(page, /Session closed/);
 });
