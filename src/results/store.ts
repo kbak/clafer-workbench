@@ -47,6 +47,10 @@ function valueOf(input: JsonValue | undefined, d: ResultDeclaration, schema: Res
       if (type === "int" && !/^-?(?:0|[1-9][0-9]*)$/u.test(input.text)) throw new Error("Invalid integer value");
       return Object.freeze({ kind: "number", type, text: input.text, exact: type === "double" ? binary64(input.text) : decimal(input.text) });
     }
+    if (type === "decimal" && typeof input === "string") {
+      // Choco writes BigDecimal as a JSON string token; accept only exact decimal grammar for captured decimal declarations.
+      return Object.freeze({ kind: "number", type, text: input, exact: decimal(input) });
+    }
     if (type === "double") {
       const data = object(input); fields(data, ["type", "value"]);
       if (data.type === "double" && (data.value === "NaN" || data.value === "Infinity" || data.value === "-Infinity")) {

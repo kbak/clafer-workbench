@@ -1,13 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ClaferToolchain, installationFromRoot } from "../server/toolchain.ts";
+import { renderSolution } from "../server/solution-view.ts";
 import { ResultDataset } from "../src/results/store.ts";
+import { MatrixModel } from "../src/results/matrix.ts";
+import { objectiveValue } from "../src/results/objectives.ts";
+import { savedData } from "../src/results/saved-data.ts";
 import { compareExact, decimal, rational } from "../src/results/exact.ts";
 import { readSolutions } from "../src/toolchain/protocol.ts";
 import type { SolveResult, SourceDocument } from "../src/toolchain/contract.ts";
 const root = process.env.CLAFER_TOOLCHAIN_ROOT;
 if (!root) throw new Error("Prepare the pinned native toolchain before integration tests");
-const toolchain = new ClaferToolchain(installationFromRoot(root));
+const installation = installationFromRoot(root);
+const toolchain = new ClaferToolchain(installation);
 const source = (text: string): SourceDocument => ({ documentId: "draft", revision: 1, entry: "model.cfr", files: { "model.cfr": text } });
 function dataset(result: SolveResult): ResultDataset {
   assert.equal(result.process.code, 0, result.process.stderr); assert.ok(result.records.length, result.process.stdout);
@@ -49,6 +54,58 @@ test("native Z3 exact integers, reals, decimals, doubles, strings and bitvectors
   assert.deepEqual(value("s"), { kind: "string", text: "text" });
   assert.deepEqual(value("bits"), { kind: "bitvector", width: 8, hex: "0xff", unsigned: "255" });
   assert.deepEqual(data.exportRecords("working"), result.records);
+});
+
+// [utest->req~result-values~1]
+// [utest->req~matrix-filters~1]
+// [utest->req~objective-values~1]
+test("native Choco quoted decimals and Z3 numeric decimals agree across store, matrix, import, objectives and solution views", async () => {
+  const model = source("abstract Weight -> decimal\nx : Weight\n[ x = -2.5 || x = 0.1 || x = 1.25 ]\ny -> decimal = 0.1\n<< min x >>\n<< max x >>\n");
+  const chocoResult = await toolchain.solve(model, { backend: "choco", tool: "optimize", limit: 10 });
+  const z3Result = await toolchain.solve(model, { backend: "z3", tool: "optimize", limit: 10 });
+  // Confirm the native wire divergence itself: Choco quotes decimals while Z3 writes JSON numbers.
+  assert.match(chocoResult.records[0]!.json, /"value":"-?[0-9]+(?:\.[0-9]+)?"/u);
+  assert.match(z3Result.records[0]!.json, /"value":-?[0-9]+(?:\.[0-9]+)?/u);
+  const choco = dataset(chocoResult), z3 = dataset(z3Result);
+  assert.equal(choco.records.length, 3); assert.equal(z3.records.length, 3);
+  const objective = chocoResult.declarations!.objectives![0]!;
+  const sortedValues = (data: ResultDataset) => {
+    const matrix = new MatrixModel(data, [objective]);
+    const row = matrix.snapshot().rows.find(r => r.declaration.path[0] === "x")!;
+    matrix.sort(row.key, "ascending");
+    const all = matrix.snapshot().matching.map(v => matrix.cell(row, v).text);
+    matrix.setFilter(row.key, { min: "0", max: "1" });
+    const filtered = matrix.snapshot().matching.map(v => matrix.cell(row, v).text);
+    const goals = data.records.map(v => {
+      const val = objectiveValue(data, v, objective);
+      assert.equal(val.kind, "number");
+      return val.kind === "number" ? val.text : "";
+    }).sort((a, b) => compareExact(decimal(a), decimal(b)));
+    return { all, filtered, goals };
+  };
+  const chocoView = sortedValues(choco), z3View = sortedValues(z3);
+  assert.deepEqual(chocoView.all, ["-2.5", "0.1", "1.25"]);
+  assert.deepEqual(chocoView, z3View);
+  assert.deepEqual(choco.exportRecords("retained"), chocoResult.records);
+  // Saved-data round trip preserves Choco's quoted records and atomically rejects malformed quoted decimals.
+  const exported = choco.exportRecords("retained").map(r => r.json).join("\n");
+  const reimported = new ResultDataset(choco.association, chocoResult.declarations!);
+  reimported.append(choco.association, savedData(exported));
+  assert.deepEqual(reimported.exportRecords("retained"), chocoResult.records);
+  const corrupt = chocoResult.records[0]!.json.replace(/"value":"([^"]+)"/u, '"value":"not-a-decimal"');
+  assert.throws(() => reimported.append(choco.association, savedData(corrupt)), /Invalid exact decimal/);
+  assert.equal(reimported.records.length, 3);
+  // Native SolutionView accepts Choco decimal records without error.
+  const rendered = await renderSolution(installation, {
+    association: choco.association,
+    declarations: chocoResult.declarations!,
+    backend: "choco",
+    ordinal: 1,
+    record: chocoResult.records[0]!,
+    previous: null,
+  });
+  assert.match(rendered.full.text, /y\$\d+ -> 0\.1/u);
+  assert.ok(rendered.full.svg);
 });
 
 // [utest->req~result-schema~1]

@@ -120,30 +120,52 @@ test("schema interpretation rejects missing shape, ambiguous IDs, cycles, unknow
 
 // [utest->req~result-values~1]
 test("all native typed value encodings survive inspection, including unavailable inherited references", () => {
-  const cases: [string, string, string][] = [
-    ["int", "9007199254740993", "number"], ["decimal", "1.0000000000000000001", "number"], ["double", "-0.0", "number"],
-    ["real", '{"type":"real","exact":"1/3"}', "number"], ["real", '{"type":"real","exact":"(root-obj (+ (^ x 2) (- 2)) 2)"}', "algebraic"],
+  const cases: [string, string, string, string?][] = [
+    ["int", "9007199254740993", "number"], ["decimal", "1.0000000000000000001", "number"],
+    ["decimal", '"0.1"', "number", "0.1"], ["decimal", '"-2.50"', "number", "-2.50"],
+    ["decimal", '"1.0000000000000000001"', "number", "1.0000000000000000001"],
+    ["double", "-0.0", "number"],
+    ["real", '{"type":"real","exact":"1/3"}', "number", "1/3"], ["real", '{"type":"real","exact":"(root-obj (+ (^ x 2) (- 2)) 2)"}', "algebraic"],
     ["string", '"<b>\\n😀;a"', "string"], ["double", '{"type":"double","value":"NaN"}', "double-special"],
     ["double", '{"type":"double","value":"-Infinity"}', "double-special"], ["double", '{"type":"double","value":"Infinity"}', "double-special"],
     ["bv65", '{"type":"bv","width":65,"hex":"0x1ffffffffffffffff","unsigned":"36893488147419103231"}', "bitvector"],
   ];
-  for (const [type, raw, kind] of cases) {
+  for (const [type, raw, kind, expectedText] of cases) {
     const data = store([valued("value", type)]), input = numberRecord("value", type, raw);
     const node = data.append(association, [input])[0]!.states[0]!.nodes[0]!;
     assert.equal(node.value.kind, kind); assert.equal(data.exportRecords("retained")[0]!.json, input.json);
-    if (node.value.kind === "number") assert.equal(node.value.text, type === "real" ? "1/3" : raw);
+    if (node.value.kind === "number") assert.equal(node.value.text, expectedText ?? raw);
     if (node.value.kind === "bitvector") assert.equal(node.value.unsigned, "36893488147419103231");
+  }
+  const chocoAndZ3 = store([valued("value", "decimal")]);
+  const [quoted, numeric] = chocoAndZ3.append(association, [numberRecord("value", "decimal", '"0.1"'), numberRecord("value", "decimal", "0.1")]);
+  const qv = quoted!.states[0]!.nodes[0]!.value, nv = numeric!.states[0]!.nodes[0]!.value;
+  assert.equal(qv.kind, "number"); assert.equal(nv.kind, "number");
+  if (qv.kind === "number" && nv.kind === "number") {
+    assert.equal(compareExact(qv.exact, nv.exact), 0);
+    assert.equal(compareExact(qv.exact, rational("1/10")), 0);
   }
   const base = valued("Base", "int"), inherited = store([{ ...base, abstract: true }, declaration("Thing", ["Thing"], { super: "Base" })]);
   const inheritedNodes = inherited.append(association, [record([element("Thing$0", { super: "Base", value: 2 })]), record([element("Thing$0", { super: "Base" })])]);
   assert.equal(inheritedNodes[0]!.states[0]!.nodes[0]!.value.kind, "number");
   assert.deepEqual(inheritedNodes[1]!.states[0]!.nodes[0]!.value, { kind: "unavailable" });
+  const decBase = valued("Base", "decimal"), inheritedDec = store([{ ...decBase, abstract: true }, declaration("Thing", ["Thing"], { super: "Base" })]);
+  const decNode = inheritedDec.append(association, [record([element("Thing$0", { super: "Base", value: "-0.25" })])])[0]!.states[0]!.nodes[0]!;
+  assert.equal(decNode.value.kind, "number");
+  if (decNode.value.kind === "number") { assert.equal(decNode.value.text, "-0.25"); assert.equal(compareExact(decNode.value.exact, rational("-1/4")), 0); }
   for (const [type, raw] of [
-    ["real", '{"type":"real","exact":"1/0"}'], ["int", "1.1"], ["int", '"1"'], ["string", "1"],
+    ["real", '{"type":"real","exact":"1/0"}'], ["int", "1.1"], ["int", '"1"'], ["double", '"0.1"'], ["string", "1"],
+    ["decimal", '""'], ["decimal", '" 0.1"'], ["decimal", '"0.1 "'], ["decimal", '"+0.1"'], ["decimal", '"01"'],
+    ["decimal", '".5"'], ["decimal", '"1."'], ["decimal", '"NaN"'], ["decimal", '"Infinity"'], ["decimal", '"1/2"'],
+    ["decimal", "true"], ["decimal", '{"type":"decimal","value":"0.1"}'],
     ["double", '{"type":"double","value":"0.1"}'], ["real", '{"type":"real","exact":"(root-obj (x)"}'],
     ["bv8", '{"type":"bv","width":8,"hex":"0xff","unsigned":"256"}'],
     ["bv8", '{"type":"bv","width":9,"hex":"0x1ff","unsigned":"511"}'],
-  ]) assert.throws(() => store([valued("value", type!)]).append(association, [numberRecord("value", type!, raw!)]));
+  ]) {
+    const target = store([valued("value", type!)]);
+    assert.throws(() => target.append(association, [numberRecord("value", type!, raw!)]), /Invalid|Expected|denominator|Malformed/, `${type}:${raw}`);
+    assert.equal(target.records.length, 0);
+  }
 });
 
 // [utest->req~result-store~1]
