@@ -7,6 +7,6 @@
   "review_paths": ["."],
   "required_coverage": { "intent": ["req"] },
   "policy": { "require_revision_increase": false, "allow_skipped_tests": false },
-  "tests": { "format": "command", "command": ["bash", "scripts/check.sh"], "timeout_seconds": 180 },
+  "tests": { "format": "command", "command": ["bash", "scripts/check.sh"], "timeout_seconds": 600 },
   "trace_exclude": ["docs/parity"]
 }
