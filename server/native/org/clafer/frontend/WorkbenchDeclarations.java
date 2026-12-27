@@ -43,6 +43,25 @@ public final class WorkbenchDeclarations {
                 } catch (Exception e) { /* Unsupported Alloy does not block another backend's metadata. */ }
             }
             Files.writeString(Path.of(args[2] + ".alloy-temporal"), alloyTemporal);
+            Files.writeString(Path.of(args[2] + ".alloy-escapes"), String.valueOf(!org.clafer.alloy.AlloyGenerator.escapes(files.text()).isEmpty()));
+            // [impl->req~assertion-checks~1]
+            var sourceLines = org.clafer.alloy.solve.Constraints.text(files);
+            StringBuilder assertions = new StringBuilder("[");
+            for (int index = 0; index < model.model().assertions().size(); index++) {
+                var a = model.model().assertions().get(index);
+                var location = files.position(a.span().line());
+                var info = org.clafer.alloy.solve.Constraints.constraintInfoOf(files, sourceLines, a.span());
+                if (index > 0) assertions.append(',');
+                assertions.append("{\"index\":").append(index)
+                    .append(",\"file\":").append(quote(location.path()))
+                    .append(",\"line\":").append(location.line())
+                    .append(",\"column\":").append(a.span().column())
+                    .append(",\"endLine\":").append(location.line() + a.span().endLine() - a.span().line())
+                    .append(",\"modelLine\":").append(a.span().line())
+                    .append(",\"expression\":").append(quote(info.syntax()))
+                    .append(",\"nativeLabel\":").append(quote(info.toString())).append('}');
+            }
+            Files.writeString(Path.of(args[2] + ".assertions"), assertions.append(']').toString());
             var clafers = model.names().clafers();
             var infos = JsonGenerator.infos(clafers);
             Set<String> ids = clafers.stream().map(Symbols.ClaferSymbol::uid).collect(Collectors.toSet());

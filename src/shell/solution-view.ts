@@ -81,6 +81,7 @@ export class SolutionPanel {
     if (selected !== this.#selected) { this.#selected = selected; this.abort(); }
     this.render(); this.load();
   }
+  selectOrdinal(ordinal: number): void { this.select(ordinal - 1); }
   private select(index: number): void {
     this.#follow = false; this.#selected = Math.max(0, Math.min(index, this.records().length - 1)); this.abort(); this.get<HTMLInputElement>(".solution-index").value = String(this.#selected + 1); this.render(); this.load();
   }
@@ -167,7 +168,7 @@ export class SolutionPanel {
     this.get<HTMLButtonElement>(".solution-retry").hidden = !error;
     for (const type of ["text", "dot", "svg"] as const) this.get<HTMLButtonElement>(`.solution-${type}-download`).disabled = !artifact?.[type];
     const captured = this.#run.session?.records[this.#selected];
-    this.get(".solution-context").textContent = record ? `${record.kind === "trace" ? "Trace" : "Instance"} ${this.#selected + 1} · ${this.#diff ? "Diff" : "Full"}${captured ? ` · bounds ${captured.boundsRevision}${captured.bounds?.traceLength == null ? "" : ` · max trace length ${captured.bounds.traceLength}`}` : ""}${this.#pending ? " · Rendering…" : ""}` : "No solution yet";
+    this.get(".solution-context").textContent = record ? `${captured?.assertion ? "Assertion witness · " : ""}${record.kind === "trace" ? "Trace" : "Instance"} ${this.#selected + 1} · ${this.#diff ? "Diff" : "Full"}${captured ? ` · bounds ${captured.boundsRevision}${captured.bounds?.traceLength == null ? "" : ` · max trace length ${captured.bounds.traceLength}`}` : ""}${this.#pending ? " · Rendering…" : ""}` : "No solution yet";
     const key = `${this.#selected}:${this.#view}:${this.#diff}:${!!artifact}:${!!this.#pending}:${!!this.request()}:${error ?? ""}`;
     if (key === this.#key) return; this.#key = key;
     const content = this.get(".solution-content"); content.replaceChildren();
