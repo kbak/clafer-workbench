@@ -247,3 +247,19 @@ dialog p { line-height:1.7; }
 .objective-list details { font-size:12px; }
 .objective-list summary { cursor:pointer; color:#146e8a; }
 .objective-list details pre { margin-top:8px; }
+
+/* Shared selection uses retained IDs; colour is reinforced by checkboxes/status text. */
+.matrix-selection, .comparison-tools, .comparison-paging { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:5px 9px; flex-shrink:0; }
+.matrix-selection { border-bottom:1px solid #e1e8ed; }
+.matrix-selection[hidden] { display:none; }
+.variant-selection { vertical-align:middle; margin-inline-end:5px; }
+.matrix-table .analysis-selected { background:#eef6ff; }
+.matrix-table .analysis-hovered { outline:2px solid #466d9d; outline-offset:-2px; }
+.comparison-panel { display:flex; flex-direction:column; min-height:0; min-width:0; height:100%; overflow:hidden; }
+.comparison-counts, .comparison-help { flex-shrink:0; margin:3px 9px; font-size:12px; }
+.comparison-help { color:#526579; }
+.comparison-scroll { overflow:auto; flex:1; min-height:0; min-width:0; }
+.comparison-scroll .matrix-table th:first-child { min-width:220px; max-width:300px; overflow-wrap:anywhere; }
+.comparison-scroll thead th div { font-size:11px; font-weight:normal; }
+.comparison-paging { border-top:1px solid #e1e8ed; }
+.compare-page { width:54px; }

@@ -1,3 +1,4 @@
+import { AnalysisSelection } from "../results/selection.ts";
 import { analysisContext, analysisDataset, analysisRecords, importedOrigin } from "../results/analysis.ts";
 import type { RunView } from "../workspace/workspace.ts";
 import { ResultDataset } from "../results/store.ts";
@@ -37,12 +38,14 @@ export const matrixDataset = analysisDataset;
 export class MatrixPanel {
   readonly element = make("div");
   readonly model: MatrixModel;
+  readonly selection: AnalysisSelection | null;
   readonly #actions: MatrixActions;
   #run: RunView;
   #rendered = -1;
   #error = "";
   constructor(run: RunView, dataset: ResultDataset, actions: MatrixActions) {
     this.#run = run; this.#actions = actions; this.model = new MatrixModel(dataset);
+    this.selection = run.ticket.tool === "optimize" ? new AnalysisSelection(this.model) : null;
     this.element.className = "matrix-panel";
     this.element.innerHTML = `<div class="matrix-tools">
 <label class="matrix-search-label">Find <input class="matrix-search" type="search" placeholder="Feature or path" aria-label="Find matrix features" title="Names or paths; separate alternatives with spaces or commas"></label>
@@ -51,6 +54,7 @@ export class MatrixPanel {
 <label class="matrix-qualities"><input type="checkbox" checked>Nested qualities</label>
 <label class="matrix-state" hidden>State <select aria-label="Matrix trace state"></select></label>
 <button class="matrix-constraints" hidden>Constraints…</button><button class="matrix-undo" hidden>Undo removal</button><button class="matrix-save" title="Save every working variant, including filtered-out ones, as original native JSON records">Save working</button></div>
+<div class="matrix-selection" hidden><button class="matrix-select-matching">Select matching</button><button class="matrix-clear-selection">Clear selection</button><span class="matrix-selected-count" role="status"></span></div>
 <div class="matrix-meta"><span class="matrix-counts" role="status"></span><div class="matrix-filters" aria-label="Active matrix filters"></div></div>
 <div class="matrix-reload" hidden></div>
 <p class="matrix-warning" role="status" hidden></p>
@@ -81,6 +85,10 @@ export class MatrixPanel {
     };
     this.get<HTMLButtonElement>(".matrix-row-previous").onclick = () => { this.model.rowPage(Math.max(0, this.model.snapshot().rowPage - 1)); this.render(); };
     this.get<HTMLButtonElement>(".matrix-row-next").onclick = () => { this.model.rowPage(this.model.snapshot().rowPage + 1); this.render(); };
+    this.get(".matrix-selection").hidden = !this.selection;
+    this.get<HTMLButtonElement>(".matrix-select-matching").onclick = () => this.selection?.selectMatching();
+    this.get<HTMLButtonElement>(".matrix-clear-selection").onclick = () => this.selection?.clear();
+    this.selection?.subscribe(() => this.paintSelection());
     this.update(run);
   }
   // [impl->req~configuration-reset~1]
@@ -115,6 +123,25 @@ export class MatrixPanel {
     this.get(".matrix-warning").hidden = !this.#error; this.get(".matrix-warning").textContent = this.#error;
     this.render();
   }
+  refresh(): void { this.render(); }
+  private paintSelection(): void {
+    const selection = this.selection; if (!selection) return;
+    this.get(".matrix-selected-count").textContent = `${selection.selected().length} selected for Compare`;
+    this.get<HTMLButtonElement>(".matrix-clear-selection").disabled = !selection.selected().length;
+    for (const node of this.element.querySelectorAll<HTMLElement>("[data-variant]")) {
+      node.classList.toggle("analysis-selected", selection.has(node.dataset.variant!));
+      node.classList.toggle("analysis-hovered", selection.hovered === node.dataset.variant);
+      const checkbox = node.querySelector<HTMLInputElement>(".variant-selection");
+      if (checkbox) checkbox.checked = selection.has(node.dataset.variant!);
+    }
+  }
+  private linkHover(node: HTMLElement, id: string): void {
+    if (!this.selection) return;
+    node.onmouseenter = () => this.selection!.hover(id);
+    node.onmouseleave = () => this.selection!.hover(null);
+    node.addEventListener("focusin", () => this.selection!.hover(id));
+    node.addEventListener("focusout", event => { if (!node.contains(event.relatedTarget as Node)) this.selection!.hover(null); });
+  }
   private render(): void {
     if (this.#rendered === this.model.revision) return;
     const snapshot = this.model.snapshot(); this.#rendered = this.model.revision;
@@ -132,7 +159,7 @@ export class MatrixPanel {
       states.replaceChildren(); for (let i = 0; i < this.model.stateCount; i++) { const option = make("option", String(i)); option.value = String(i); states.append(option); }
     }
     states.value = String(this.model.state);
-    const undo = this.get<HTMLButtonElement>(".matrix-undo"); undo.hidden = this.#run.ticket.tool !== "configure"; undo.disabled = !this.model.dataset.canUndo;
+    const undo = this.get<HTMLButtonElement>(".matrix-undo"); undo.hidden = this.#run.ticket.tool !== "configure" && !this.selection; undo.disabled = !this.model.dataset.canUndo;
     this.get<HTMLButtonElement>(".matrix-save").disabled = !snapshot.working;
     const chips = this.get(".matrix-filters"); chips.replaceChildren();
     for (const { row, filter } of this.model.activeFilters()) {
@@ -146,7 +173,13 @@ export class MatrixPanel {
       const th = make("th"); th.scope = "col"; th.dataset.variant = variant.id;
       const title = `${variant.record.kind === "trace" ? "Trace" : "Variant"} ${variant.ordinal}`;
       const inspect = action(title, () => this.inspectVariant(variant), `variant:${variant.id}`); inspect.setAttribute("aria-label", `Inspect ${title.toLowerCase()}`); th.append(inspect);
-      if (this.#run.ticket.tool === "configure") {
+      if (this.selection) {
+        const select = make("input"); select.type = "checkbox"; select.className = "variant-selection";
+        select.setAttribute("aria-label", `Select variant ${variant.ordinal}`); select.dataset.matrixFocus = `select:${variant.id}`;
+        select.onchange = () => this.selection!.set(variant.id, select.checked); th.prepend(select);
+      }
+      this.linkHover(th, variant.id);
+      if (this.#run.ticket.tool === "configure" || this.selection) {
         const remove = action("×", () => { this.model.remove(variant.id); this.render(); }, `remove:${variant.id}`);
         remove.className = "matrix-remove"; remove.setAttribute("aria-label", `Remove variant ${variant.ordinal}`); remove.title = "Remove from the working set; Undo is available"; th.append(remove);
       }
@@ -181,7 +214,7 @@ export class MatrixPanel {
       }
       feature.append(controls); th.append(feature); tr.append(th);
       for (const variant of snapshot.variants) {
-        const cell = this.model.cell(row, variant), td = make("td"); td.dataset.variant = variant.id;
+        const cell = this.model.cell(row, variant), td = make("td"); td.dataset.variant = variant.id; this.linkHover(td, variant.id);
         const inspect = action(cell.text, () => this.inspectCell(row, variant), `cell:${row.key}:${variant.id}`);
         inspect.title = cell.text; inspect.setAttribute("aria-label", `Inspect ${row.names.join("/")}, variant ${variant.ordinal}: ${cell.text}`);
         td.append(inspect); tr.append(td);
@@ -199,6 +232,7 @@ export class MatrixPanel {
     this.get(".matrix-page-count").textContent = `/ ${page.max}`;
     this.get<HTMLButtonElement>(".matrix-previous").disabled = snapshot.page === 0;
     this.get<HTMLButtonElement>(".matrix-next").disabled = (snapshot.page + 1) * MATRIX_COLUMNS >= snapshot.matching.length;
+    this.paintSelection(); this.selection?.refresh();
     viewport.scrollTop = top; viewport.scrollLeft = left;
     if (focused) (this.element.querySelector<HTMLElement>(`[data-matrix-focus="${CSS.escape(focused)}"]`) ?? viewport).focus({ preventScroll: true });
   }
@@ -249,11 +283,11 @@ export class MatrixPanel {
     if (record) paragraph(host, "Captured bounds", `Revision ${record.boundsRevision} · scope ${record.bounds?.defaultScope ?? "unavailable"}`);
     if (variant.record.kind === "trace") paragraph(host, "Trace", `${variant.states.length} states · loop to state ${variant.loop}`);
   }
-  private inspectVariant(variant: ResultVariant): void {
+  inspectVariant(variant: ResultVariant): void {
     const host = this.#actions.overlay(`Variant ${variant.ordinal}`); this.context(host, variant);
     const pre = make("pre", variant.record.json); pre.setAttribute("aria-label", "Original result record"); host.append(pre);
   }
-  private inspectCell(row: MatrixRow, variant: ResultVariant): void {
+  inspectCell(row: MatrixRow, variant: ResultVariant): void {
     const host = this.#actions.overlay(`${row.names.join("/")} · variant ${variant.ordinal}`);
     this.context(host, variant); this.describeRow(host, row);
     const cell = this.model.cell(row, variant);

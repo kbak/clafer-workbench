@@ -753,3 +753,21 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [legacy opt-in cache and full-model lookup](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/ClaferMooVisualizer.js), [legacy cache invalidation cases](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/test/java-server.test.js).
+
+### Keep analysis selection and comparison independent of filtering and removal
+`req~analysis-selection~1`
+
+Optimize exposes selection from matrix headers and a direct Compare view. Selection uses retained run-local variant identities and has no size cap. Selecting all matching variants includes every matching page and adds to the existing selection; clearing or unselecting changes only selection. Hover and keyboard focus share the same identities across connected analysis views. Draft/Reference and different runs keep independent analysis state.
+
+Filters determine matching working variants. Removal changes only working membership and is undoable; neither removal nor filtering silently clears selection or alters retained records. Comparison includes all selected variants, explicitly marking filtered-out and removed ones. Save selected exports exactly those original native JSON records in original retained order, including selected records outside the current filter/page or removed from the working set. Save working retains its existing distinct meaning. Appending data preserves existing IDs, selection and filters without automatically selecting new records.
+
+Compare common, different and unresolved cells using complete projected containment paths, independent of the matrix's Find, collapse, quality visibility, Distinct, sort and pagination settings. Compare typed value multisets, preserving occurrence counts; numeric equality uses exact values rather than rounded display numbers. Reference targets retain their native identities, and algebraic values are compared only by exact symbolic representation; comparison does not claim graph isomorphism or algebraic equivalence. Unavailable values cannot establish a common value. Cell inspection retains concrete paths, exact values and original provenance. Paginate both rows and selected columns without truncating comparison membership or exports. Source and Output remain visible and stationary.
+
+Sources: [legacy comparison and selected export](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/Client/modules/md_variant_comparer.js), [legacy comparison data](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/commons/Client/model/data_table.js). This refines `req~optimize~1`; chart encodings and linked chart rendering remain separate work.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

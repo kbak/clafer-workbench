@@ -146,7 +146,9 @@ test('matrix exposes exact Z3 values and optimization quality controls with inde
   await page.locator('[data-tool="optimize"]').click();
   await open(page, 'abstract Item\n  cost -> int = 1\npart : Item\nprice -> int = 2\ntotal_cost -> int = 3\n<< min total_cost >>\n');
   await page.locator('#scope').fill('1'); await page.locator('#run').click(); await matrixReady(page, 1);
-  assert.equal(await page.locator('.matrix-remove').count(), 0); assert.equal(await page.locator('.matrix-qualities').isVisible(), true);
+  // [utest->req~analysis-selection~1]
+  assert.equal(await page.locator('.matrix-remove').count(), 1); assert.equal(await page.getByRole('checkbox', { name: 'Select variant 1', exact: true }).isVisible(), true);
+  assert.equal(await page.locator('.matrix-qualities').isVisible(), true);
   await page.locator('.matrix-qualities input').uncheck();
   assert.equal(await page.getByRole('combobox', { name: 'Choice for part/cost', exact: true }).count(), 0);
   assert.equal(await page.getByRole('combobox', { name: 'Choice for price', exact: true }).count(), 0);
