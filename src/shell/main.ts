@@ -228,7 +228,8 @@ function renderSessionControls(): void {
   const bounds = snapshot?.generation.bounds, ints = bounds?.integers;
   const requested = snapshot?.request.action;
   const detail = bounds ? `Effective: ${snapshot!.generation.backend} · scope ${bounds.defaultScope}${ints ? ` · integer ${ints.min === null ? `max ${ints.max}` : `${ints.min}…${ints.max}`}` : ""}${bounds.traceLength === undefined ? "" : ` · max trace length ${bounds.traceLength ?? "unavailable"}`} · bounds ${snapshot!.generation.boundsRevision}` : live ? "Effective bounds pending" : "";
-  const overrides = optimize ? `Requested: scope ${doc.settings.scope ?? "native/source"}${doc.settings.backend === "z3" ? "" : ` · integer ${doc.settings.maxInt ?? "native/source"}`} · ` : "";
+  const shown = optimize && run ? snapshot?.generation.requested ?? run.settings : doc.settings;
+  const overrides = optimize ? `Requested: scope ${shown.scope ?? "native/source"}${shown.backend === "z3" ? "" : ` · integer ${shown.maxInt ?? "native/source"}`} · ` : "";
   element("effective-bounds").textContent = overrides + detail + (requested && "value" in requested ? ` · requested ${requested.kind}: ${requested.value}` : "");
   element("effective-bounds").title = element("effective-bounds").textContent!;
   element("session-state").textContent = run ? `Loaded revision ${run.ticket.revision}${run.matchesCurrentSource ? "" : " · editor has newer edits"} · ${describeSession(run)}` : "No solver session loaded";
@@ -489,14 +490,23 @@ for (const key of ["scope", "limit", "maxint"]) input(key).onchange = () => safe
 for (const [id, key, field] of [["scope-override", "scope", "scope"], ["integer-override", "maxInt", "maxint"]] as const) input(id).onchange = () => safe(() => {
   const current = { ...workspace.document()!.settings };
   const documentId = workspace.document()!.source.documentId;
-  requestedBounds.set(documentId, { ...requestedBounds.get(documentId), [field]: input(field).value });
-  if (input(id).checked) current[key] = input(field).valueAsNumber; else delete current[key];
-  workspace.setSettings(current); render();
+  if (input(id).checked) {
+    const value = input(field).valueAsNumber, minimum = key === "scope" ? (current.backend === "z3" ? 0 : 1) : 0;
+    const fallback = defaults(workspace.active.tool, current.backend)[key]!;
+    const chosen = input(field).validity.valid && Number.isSafeInteger(value) && value >= minimum && value <= 2147483647 ? value : fallback;
+    current[key] = chosen;
+    requestedBounds.set(documentId, { ...requestedBounds.get(documentId), [field]: String(chosen) });
+  } else {
+    requestedBounds.set(documentId, { ...requestedBounds.get(documentId), [field]: input(field).value });
+    delete current[key];
+  }
+  workspace.setSettings(current); notify(""); render();
 });
 select("backend").onchange = () => safe(() => {
   const old = workspace.document()!.settings, backend = select("backend").value as Backend;
-  const settings = { ...defaults(workspace.active.tool, backend), limit: old.limit, ...(backend !== "choco" && old.traceLength !== undefined ? { traceLength: old.traceLength } : {}), ...(old.scopeStrategy ? { scopeStrategy: old.scopeStrategy } : {}) };
-  if (old.scope === undefined) delete settings.scope; else settings.scope = old.scope;
+  const base = defaults(workspace.active.tool, backend);
+  const settings = { ...base, limit: old.limit, ...(backend !== "choco" && old.traceLength !== undefined ? { traceLength: old.traceLength } : {}), ...(old.scopeStrategy ? { scopeStrategy: old.scopeStrategy } : {}) };
+  if (old.scope === undefined) delete settings.scope; else settings.scope = old.scope === 0 && backend !== "z3" ? base.scope! : old.scope;
   if (workspace.active.tool === "optimize" && old.backend !== "z3" && backend !== "z3") {
     if (old.maxInt === undefined) delete settings.maxInt; else settings.maxInt = old.maxInt;
   }

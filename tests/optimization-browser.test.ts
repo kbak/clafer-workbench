@@ -17,7 +17,8 @@ test('Optimize exposes full fronts, native objectives, optional overrides and st
   await page.locator('#scope').fill(''); await page.locator('#run').click();
   await page.waitForFunction(() => document.querySelector('#notice')?.textContent?.includes('must be an integer'));
   assert.equal(await page.locator('#session-state').innerText(), 'No solver session loaded');
-  await page.locator('#scope').fill('25');
+  await page.locator('#scope-override').uncheck(); assert.equal(await page.locator('#scope').isDisabled(), true);
+  await page.locator('#scope-override').check(); assert.equal(await page.locator('#scope').isDisabled(), false); assert.equal(await page.locator('#scope').inputValue(), '25');
   await page.locator('#scope-override').uncheck(); await page.locator('#integer-override').uncheck();
   assert.equal(await page.locator('#scope').isDisabled(), true); assert.equal(await page.locator('#maxint').isDisabled(), true);
   await page.locator('#backend').selectOption('choco');
@@ -29,6 +30,9 @@ test('Optimize exposes full fronts, native objectives, optional overrides and st
   // Exhaustion establishes the complete front before the native process has finished closing.
   await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#run')!.disabled);
   assert.equal(await page.locator('#run').isDisabled(), false); assert.equal(await page.locator('#next').isDisabled(), true);
+  await page.locator('#scope-override').check(); await page.locator('#scope').fill('7'); await page.locator('#scope').blur();
+  assert.match(await page.locator('#effective-bounds').innerText(), /Requested: scope native\/source · integer native\/source · Effective: choco/, 'next-run edits must not relabel a completed front');
+  await page.locator('#scope-override').uncheck();
   assert.match(await page.locator('.matrix-counts').innerText(), /6 matching \/ 6 working · 6 retained/);
   assert.equal(await page.locator('.matrix-state').isVisible(), false); assert.deepEqual(await boxes(page), before);
   await page.locator('[data-view="objectives"]').click(); assert.equal(await page.locator('.objective-list li').count(), 2);
@@ -37,6 +41,9 @@ test('Optimize exposes full fronts, native objectives, optional overrides and st
   assert.deepEqual(await boxes(page), before); await page.locator('#run-details').click(); assert.deepEqual(await boxes(page), before); await page.keyboard.press('Escape');
   if (process.env.WORKBENCH_SCREENSHOTS) { await mkdir(process.env.WORKBENCH_SCREENSHOTS, { recursive: true }); await page.screenshot({ path: path.join(process.env.WORKBENCH_SCREENSHOTS, 'optimization-objectives.png') }); }
   await page.locator('#backend').selectOption('z3'); assert.equal(await page.locator('#integer-override').isVisible(), false); assert.equal(await page.locator('#maxint').isVisible(), false);
+  await page.locator('#scope-override').check(); await page.locator('#scope').fill('0'); await page.locator('#scope').blur();
+  await page.locator('#backend').selectOption('choco'); assert.equal(await page.locator('#backend').inputValue(), 'choco'); assert.equal(await page.locator('#scope').inputValue(), '25');
+  await page.locator('#backend').selectOption('z3');
   await open(page, 'Feature ?\n'); await page.locator('#run').click(); await waitStatus(page, /Complete feasible-instance search within these bounds · 2 retained/);
   await page.locator('[data-view="objectives"]').click(); assert.match(await page.locator('#results').innerText(), /no objectives/);
   await anchors(page);

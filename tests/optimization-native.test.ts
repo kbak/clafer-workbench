@@ -67,6 +67,19 @@ test('Stop retains the in-flight certified point; Continue resumes the same fixe
   const complete = await r.settled(); assert.equal(complete.generation.records, 6); assert.equal(complete.generation.outcome, 'exhausted');
   assert.equal(r.action({ kind: 'optimize' }, requestId).generation.records, 6);
 });
+
+// [utest->req~optimization-session~1]
+test('Stop during startup still reads effective bounds before pausing and retains them through Continue', async t => {
+  let release!: () => void, opening = false; const gate = new Promise<void>(r => { release = r; }); t.after(async () => release());
+  const client: SessionToolchain = { async openSession(...args) { opening = true; await gate; return native.openSession(...args); } };
+  const r = run(t, 'choco', model, client); await until(() => opening, r.snapshot);
+  r.action({ kind: 'stop' }); release(); const stopped = await r.settled();
+  assert.equal(stopped.state, 'ready'); assert.equal(stopped.generation.records, 1);
+  assert.ok(stopped.generation.bounds, 'effective bounds must be read even when Stop arrived during startup');
+  r.action({ kind: 'optimize' }); const complete = await r.settled();
+  assert.equal(complete.generation.records, 6); assert.equal(complete.generation.outcome, 'exhausted');
+  assert.ok(complete.generation.bounds);
+});
 // [utest->req~optimization-session~1]
 test('temporal syntax and static Alloy reductions are rejected; no-objective and infeasible static models retain their actual classification', async t => {
   for (const text of ['initial A\nfinal B ?\n<< min #B >>\n', 'final A\n<< max #A >>\n']) {

@@ -123,7 +123,7 @@ class ManagedSession {
         if (outcome === "instances") await this.enumerate(this.startInput.settings.limit - 1);
         return;
       }
-      if (first.end === "ready" && (!this.stopRequested || this.replacement) && !this.quitRequested) {
+      if (first.end === "ready" && (!this.stopRequested || this.replacement || this.startInput.settings.tool === "optimize") && !this.quitRequested) {
         try { await this.readBounds(null); } catch (error) { this.notice = message(error); }
       }
       const outcome = this.solutions(first);
@@ -359,6 +359,9 @@ class ManagedSession {
   }
   // [impl->req~optimization-session~1]
   private async optimizeFront(outcome: SessionGeneration["outcome"] = "instances"): Promise<void> {
+    if (!this.generation.bounds && this.native?.ready && !this.quitRequested) {
+      try { await this.readBounds(null); } catch (error) { this.notice = message(error); }
+    }
     if (outcome === "instances") await this.enumerate(Infinity);
     // Only a deliberate Stop can resume. An unrecognized/failed point leaves a gap.
     if (this.generation.outcome !== "instances") this.quitRequested = true;
