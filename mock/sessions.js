@@ -175,6 +175,12 @@ app.addEventListener("drop", (e) => {
   const index = Number(e.dataTransfer.getData("text/plain"));
   if (!Number.isInteger(index) || !resultModel().goals[index]) return;
   st.bindings[t.dataset.dropAxis] = index;
+  if (
+    resultModel().goals.length === 1 &&
+    ["x", "y"].includes(t.dataset.dropAxis)
+  ) {
+    st.bindings[t.dataset.dropAxis === "x" ? "y" : "x"] = -1;
+  }
   drawCharts();
 });
 app.addEventListener("pointerdown", (e) => {

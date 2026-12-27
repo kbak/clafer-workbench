@@ -137,6 +137,20 @@ const assert = require("node:assert/strict"),
         await page.locator("#cd-scatter .cd-dot").count(),
         await run(() => workbenchReview.matchingRows().length),
       );
+      if (key === "mobilephone_1") {
+        const single = await page.evaluateHandle(() => new DataTransfer());
+        await single.evaluate((d) => d.setData("text/plain", "0"));
+        await page
+          .locator('[data-drop-axis="y"]')
+          .dispatchEvent("drop", { dataTransfer: single });
+        assert.deepEqual(
+          await run(() => [
+            workbenchReview.state.bindings.x,
+            workbenchReview.state.bindings.y,
+          ]),
+          [-1, 0],
+        );
+      }
     }
     const data = await page.evaluateHandle(() => new DataTransfer());
     await data.evaluate((d) => d.setData("text/plain", "2"));
