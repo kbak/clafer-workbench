@@ -56,3 +56,13 @@ test("interactive arguments retain backend settings without a finite process lim
   }
   assert.throws(() => replArguments("m.cfr", ".", defaults("optimize", "choco")), /complete-front/);
 });
+
+// [utest->req~native-commands~1]
+test("static Auto configuration omits inferred trace bounds while native temporal models retain length one", () => {
+  const settings = defaults("configure", "auto");
+  assert.ok(!solverArguments("m.cfr", ".", settings, undefined, false).includes("--tl"));
+  assert.ok(!replArguments("m.cfr", ".", settings, false).includes("--tl"));
+  for (const args of [solverArguments("m.cfr", ".", settings, undefined, true), replArguments("m.cfr", ".", settings, true)]) {
+    assert.equal(args[args.indexOf("--tl") + 1], "1"); assert.equal(args[1], "auto");
+  }
+});

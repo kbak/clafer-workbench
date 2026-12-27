@@ -144,3 +144,47 @@ dialog p { line-height:1.7; }
 
 /* Keep the lifecycle row stable when Stop batch becomes Cancel reload. */
 #stop { min-width:98px; }
+
+/* Shared matrix stays inside the analysis dock; controls never resize source/output. */
+.matrix-host { padding:0; overflow:hidden; display:flex; flex-direction:column; }
+.matrix-panel { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; font-size:11px; }
+.matrix-tools { display:flex; align-items:center; gap:5px; padding:4px 6px; flex-shrink:0; overflow-x:auto; min-height:34px; border-bottom:1px solid #d6e1e8; }
+.matrix-tools button,.matrix-tools select { font-size:11px; padding:2px 6px; min-height:25px; }
+.matrix-search-label { flex:1 0 155px; min-width:155px; }
+.matrix-search { min-width:0; width:125px; flex:1; min-height:25px; }
+.matrix-meta { display:flex; gap:10px; align-items:center; height:27px; min-height:27px; padding:3px 8px; overflow-x:auto; white-space:nowrap; background:#fbfcfd; border-bottom:1px solid #e1e8ed; }
+.matrix-counts { flex-shrink:0; color:#526b7b; }
+.matrix-filters { display:flex; gap:4px; }
+.matrix-filters button { max-width:260px; overflow:hidden; text-overflow:ellipsis; padding:1px 5px; min-height:20px; background:#e5f2f7; }
+.matrix-warning { padding:5px 8px; margin:0; color:#943a20; background:#fff4e8; }
+.matrix-scroll { flex:1; min-height:40px; min-width:0; overflow:auto; position:relative; }
+.matrix-table { border-collapse:separate; border-spacing:0; table-layout:fixed; width:max-content; min-width:100%; font-size:11px; }
+.matrix-table th,.matrix-table td { border-bottom:1px solid #e1e8ed; border-right:1px solid #e1e8ed; padding:3px 5px; width:124px; min-width:124px; max-width:124px; text-align:left; }
+.matrix-table thead th { position:sticky; top:0; background:#edf4f7; z-index:2; height:30px; white-space:nowrap; }
+.matrix-table th:first-child { position:sticky; left:0; width:265px; min-width:265px; max-width:265px; background:#f8fbfc; z-index:1; font-weight:400; }
+.matrix-table thead th:first-child { z-index:3; font-weight:600; background:#eaf2f6; }
+.matrix-table td button { display:block; width:100%; border:0; background:transparent; text-align:left; overflow:hidden; text-overflow:ellipsis; font:11px/1.5 ui-monospace,Consolas,monospace; padding:4px 2px; }
+.matrix-table button { font-size:11px; min-height:22px; padding:1px 5px; }
+.matrix-table .matrix-remove { float:right; padding:0 5px; }
+.matrix-feature { display:flex; align-items:center; gap:4px; }
+.matrix-row-label { display:flex; align-items:center; flex:1; min-width:0; height:24px; }
+.matrix-row-label button { border-color:transparent; background:transparent; }
+.matrix-tree { width:22px; flex:0 0 22px; }
+.matrix-name { text-align:left; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.matrix-row-controls { display:flex; align-items:center; gap:3px; flex-shrink:0; }
+.matrix-row-controls select { min-height:22px; width:76px; padding:0 3px; font-size:11px; }
+.matrix-uniform .matrix-name,.matrix-uniform td button { color:#596f7d; }
+.matrix-uniform td { background:#fafcfd; }
+.matrix-paging { display:flex; align-items:center; gap:5px; flex-shrink:0; min-height:31px; padding:3px 6px; border-top:1px solid #d6e1e8; overflow-x:auto; white-space:nowrap; background:#f2f5f7; }
+.matrix-paging button { min-height:23px; padding:1px 5px; font-size:11px; }
+.matrix-paging input { width:45px; min-height:23px; padding:1px 3px; }
+.matrix-filter-error.invalid { min-height:20px; color:#943a20!important; }
+.matrix-panel input[aria-invalid=true],.overlay input[aria-invalid=true] { border-color:#a33636; }
+@media(max-width:760px) { .matrix-host { height:480px; min-height:300px; max-height:600px; } }
+
+.analysis-viewbar { display:contents; }
+.analysis:has(.matrix-host) .analysis-viewbar { display:flex; flex-shrink:0; min-height:35px; border-bottom:1px solid #e1e8ed; }
+.analysis:has(.matrix-host) .analysis-toolbar { border-bottom:0; padding:3px 9px; }
+.analysis:has(.matrix-host) .result-origin { flex:1; min-width:0; justify-content:flex-end; background:white; }
+.analysis:has(.matrix-host) #result-origin { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.analysis:has(.matrix-host) .result-origin .spacer { display:none; }

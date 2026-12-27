@@ -143,7 +143,7 @@ These requirements refine the document, capability, lifecycle and data obligatio
 
 Compile `.cfr` source directly with the Java compiler and solve it with clafersg from the pinned 0.6.2 build. Validate the installed source revision, unchanged source checkout and reported compiler/solver versions before operations; the build must have produced the jars from that checkout. Installations are immutable for the lifetime of an adapter instance. Pass argv without a shell. Preserve the IDE/Configurator scope default of 1, optimizer scope default of 25, Configurator batch default of 10, Choco max integer 127 and Alloy max integer 31. Z3 has no UI integer-bound control. Keep requested settings separate from the backend observed in native diagnostics.
 
-Auto selection belongs to the native tool, including numeric fallback; do not infer capabilities by scanning source text. Until its backend is resolved, Auto has no guessed max-integer default. Reject Alloy optimization, Choco trace bounds, unsupported solver-specific timeouts and invalid numeric settings before launching. Configurator requests length-1 temporal configurations; this does not imply full temporal exploration. Finite command requests always name an instance limit; the optimizer UI's complete-front operation will use its persistent-session adapter.
+Auto selection belongs to the native tool, including numeric fallback; do not infer capabilities by scanning source text. Until its backend is resolved, Auto has no guessed max-integer default. Reject Alloy optimization, Choco trace bounds, unsupported solver-specific timeouts and invalid numeric settings before launching. Configurator requests length-1 temporal configurations, using native frontend temporal metadata to avoid injecting a trace limit into static Auto runs; this does not imply full temporal exploration. Finite command requests always name an instance limit; the optimizer UI's complete-front operation will use its persistent-session adapter.
 
 Covers:
 - `intent~trusted-analysis~1`
@@ -457,7 +457,7 @@ Needs: dsn, impl, utest
 
 ## Shared result foundation
 
-These requirements refine `req~data~1`. The matrix and its tool-specific controls remain acceptance work in #8; preserving a record alone does not establish UI parity.
+These requirements refine `req~data~1`. The shared matrix requirements below define its presentation and interaction obligations separately; preserving a record alone does not establish UI parity. Tool-specific generated constraints, temporal actions and coordinated chart selection remain in their respective requirements.
 
 ### Bind typed results to native declarations
 `req~result-schema~1`
@@ -485,6 +485,44 @@ Needs: dsn, impl, utest
 Append records with stable dataset-local IDs, preserving repeated concrete instances and the complete ordered states/loop of each trace. Concrete IDs are scoped to their instance/state; states are not separate variants. Reject foreign run/source/import associations atomically. Retain original records after working-set removal; Undo restores their original position and identity. Export explicitly chooses all retained or working records, preserving exact record text and order. Filtering or removal must not mutate declarations, source, bounds or raw records.
 
 Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+## Shared feature matrix
+
+### Navigate projected model rows
+`req~matrix-rows~1`
+
+Show concrete model rows and typed attributes against stable variant columns. Preserve direct-child-before-inherited-child ordering from the legacy matrix. Use structured projection paths, show full paths on inspection/search, and retain expansion across filtering and tool/document switches. Row search is case-insensitive OR across terms separated by whitespace/commas and searches names plus full paths independently of variant filters. Search exposes matching descendants without changing stored collapse state. Recursive projections stop automatic expansion at repeated declarations, include every observed concrete path, and allow explicit expansion one level at a time. Paginate rows without discarding declarations. The nested-quality toggle uses the native compiler's objective attribute UIDs, preserving the legacy exception for UIDs containing `total_`; it does not remove filters or variants.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+### Filter and sort generated variants exactly
+`req~matrix-filters~1`
+
+Provide Any/Require/Exclude decisions based on actual feature presence, independent of values. Apply case-sensitive regular expressions to complete cell text with semicolon-separated OR alternatives. Combine active feature/value/range filters conjunctively across rows; reject invalid regex or range edits while preserving the last valid filters. Inclusive numeric bounds are exact mathematical decimals/fractions or explicit infinities, with no invented aggregate for repeated values: ranges accept only single numeric cells. Sort single numeric cells exactly ascending/descending and restore original ordinal order. Missing, multi-valued, unavailable and unordered cells retain original order in the legacy unsorted group (before numbers ascending, after numbers descending). Distinct dims rows with identical full cell text across every matching variant, irrespective of either page; it never deduplicates or removes variants. Reset filters clears decisions/value/ranges while leaving row search, expansion, sort, membership and selected state independent. These operations do not invoke the solver or edit source/bounds.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Use the matrix without losing source or result context
+`req~matrix-dock~1`
+
+Make Matrix directly available in IDE, Configure and Optimize, defaulting to it for new Configure/Optimize batches. Keep source and raw output visible, with raw Results and compiler representations separately accessible. Show matching, working, retained and displayed/page counts; display 100 variant columns per page with navigation to every result. Bound the rendered row window, keep row headers visible during horizontal scrolling, and provide keyboard-operable row/column paging, choices and inspection. Inspection overlays expose exact values, repeated concrete IDs, projected/declaration paths and resolved reference targets without shifting panes. Matrix state belongs to the captured run and stays separate between tools and Draft/Reference; appending completed results preserves filters, expansion, focus and scroll. Show state selection only for traces, retain whole traces as variants, and explicitly distinguish a missing selected state from an absent feature. Full temporal actions remain in the IDE requirement.
+
+Removal/Undo is available in Configure, preserving the legacy intended tool policy; optimization selection and chart membership remain with their coordinated-view requirement. Export explicitly names the working set and preserves all its original native JSON records, in original order, as newline-separated `.data` records. This is the pinned native JSON data representation, not a reconstructed legacy text serialization; paired-source and legacy-data import/export remain in the saved-run requirement.
+
+Covers:
+- `intent~human-workspace~1`
 - `intent~workflow-parity~1`
 - `intent~trusted-analysis~1`
 

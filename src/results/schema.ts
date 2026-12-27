@@ -56,8 +56,8 @@ export class ResultSchema {
       this.#lineages.set(d.uid, Object.freeze(lineage));
     }
     for (const parent of [null, ...this.declarations.map(d => d.uid)]) {
-      const parents = new Set(parent === null ? [null] : this.lineage(parent).map(d => d.uid));
-      this.#children.set(parent, Object.freeze(this.declarations.filter(d => !d.abstract && parents.has(d.shape.parent))));
+      const parents = parent === null ? [null] : this.lineage(parent).map(d => d.uid);
+      this.#children.set(parent, Object.freeze(parents.flatMap(uid => this.declarations.filter(d => !d.abstract && d.shape.parent === uid))));
     }
     Object.freeze(this);
   }

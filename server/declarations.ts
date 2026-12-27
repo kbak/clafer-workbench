@@ -17,6 +17,15 @@ export async function declarations(installation: ToolchainInstallation, entry: s
     if ((await stat(output)).size > 16 * 1024 * 1024) throw new Error("Declaration metadata exceeds its limit");
     const data: unknown = JSON.parse(await readFile(output, "utf8"));
     if (!Array.isArray(data)) throw new Error("Invalid declaration metadata");
-    return { declarations: new ResultSchema(data as Declaration[]).declarations, error: null };
+    const schema = new ResultSchema(data as Declaration[]);
+    const modelFile = output + ".model";
+    if ((await stat(modelFile)).size > 16 * 1024 * 1024) throw new Error("Model metadata exceeds its limit");
+    const model = JSON.parse(await readFile(modelFile, "utf8"));
+    const attributes: unknown = model.objectives?._attributes ?? [];
+    if (!Array.isArray(attributes) || attributes.some(uid => typeof uid !== "string")) throw new Error("Invalid quality metadata");
+    for (const uid of attributes) schema.declaration(uid as string);
+    const temporal = await readFile(output + ".temporal", "utf8");
+    if (temporal !== "true" && temporal !== "false") throw new Error("Invalid temporal metadata");
+    return { temporal: temporal === "true", declarations: schema.declarations, qualityAttributes: Object.freeze([...new Set(attributes as string[])]), error: null };
   } catch (error) { return { declarations: [], error: error instanceof Error ? error.message : String(error) }; }
 }
