@@ -14,13 +14,14 @@ export function optimizationSummary(run: RunView): string {
   if (imported) return `Mixed analysis · ${run.session?.records.length ?? 0} solver records · ${imported} imported · combined set is not a certified front`;
   const session = run.session!, s = session.snapshot;
   if (!s) return "Preparing optimization…";
-  const outcome = s.generation.outcome;
+  const outcome = s.generation.outcome, cache = s.generation.cache;
   const objectives = s.generation.declarations?.objectives;
   const noun = objectives?.length ? "Pareto front" : objectives ? "feasible-instance search" : "search";
   let status: string;
-  if (outcome === "exhausted") status = `Complete ${noun} within these bounds`;
+  if (s.state === "closed" && session.records.length < s.generation.records) status = "Receiving retained results…";
+  else if (outcome === "exhausted") status = `Complete ${noun} within these bounds`;
   else if (outcome === "infeasible-within-bounds") status = "No feasible instance within these bounds";
-  else if (s.state === "starting") status = "Preparing model and searching for the first point…";
+  else if (s.state === "starting") status = cache?.status === "checking" ? "Checking captured model and cache…" : "Preparing model and searching for the first point…";
   else if (s.state === "busy") status = `Searching ${noun} · incomplete`;
   else if (s.state === "stopping") status = "Stopping after the current search · incomplete";
   else if (s.state === "closing") status = "Closing optimizer · incomplete";
@@ -28,7 +29,8 @@ export function optimizationSummary(run: RunView): string {
   else status = `Incomplete ${noun}`;
   const causes: Record<string, string> = { "timed-out": "Time limit reached", "output-limit": "Output limit reached", "tool-error": "Solver failed", "protocol-error": "Unrecognized solver result", inconclusive: "Inconclusive search", killed: "Killed", cancelled: "Cancelled" };
   const cause = interruptionSummary(s.generation.interruption) ?? causes[outcome ?? ""] ?? causes[s.exit?.end ?? ""];
-  return `${status} · ${session.records.length} retained${cause ? ` · ${cause}` : ""}${s.message || session.message ? ` · ${s.message ?? session.message}` : ""}`;
+  const cacheLabel = cache?.status === "hit" ? "Cached result · " : cache?.status === "miss" ? "Fresh result · cache miss · " : cache?.status === "unavailable" ? "Cache unavailable · " : "";
+  return `${cacheLabel}${status} · ${session.records.length} retained${cause ? ` · ${cause}` : ""}${s.message || session.message ? ` · ${s.message ?? session.message}` : ""}`;
 }
 
 const objectiveViews = new WeakMap<HTMLElement, { key: string; summary: HTMLElement }>();

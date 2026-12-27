@@ -113,7 +113,14 @@ export interface SearchInterruption {
   readonly stage: "imports" | "startup" | "search" | "shutdown";
   readonly diagnostic?: string;
 }
+export interface OptimizationCacheStatus {
+  readonly status: "checking" | "miss" | "hit" | "unavailable";
+  readonly stored?: boolean;
+  readonly message?: string;
+  readonly origin?: { readonly identity: RunIdentity; readonly completedAt: number };
+}
 export interface SessionGeneration {
+  readonly cache?: OptimizationCacheStatus;
   readonly interruption?: SearchInterruption | null;
   /** Loaded backend capability; native static reduction can differ from source classification. */
   readonly temporal?: boolean;

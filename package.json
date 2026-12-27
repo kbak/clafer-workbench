@@ -8,15 +8,15 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --test tests/commands.test.ts tests/process.test.ts tests/repl-process.test.ts tests/protocol.test.ts tests/workspace.test.ts tests/session-protocol.test.ts tests/session-controller.test.ts tests/scope-transfer.test.ts tests/results.test.ts tests/matrix.test.ts tests/assertions.test.ts tests/model-report.test.ts tests/constraints.test.ts tests/optimization.test.ts tests/model-data.test.ts tests/search-limits.test.ts",
-    "test:integration": "npm run build:native && node --test --test-concurrency=4 tests/toolchain.test.ts tests/workspace-native.test.ts tests/http.test.ts tests/compiler.test.ts tests/imports.test.ts tests/repl-native.test.ts tests/session-service.test.ts tests/session-transfer-native.test.ts tests/session-reload.test.ts tests/results-native.test.ts tests/solution-views-native.test.ts tests/session-temporal.test.ts tests/assertions-native.test.ts tests/model-report-native.test.ts tests/configure-native.test.ts tests/constraints-native.test.ts tests/configure-reload.test.ts tests/optimization-native.test.ts tests/model-data-native.test.ts tests/search-limits-native.test.ts",
+    "test:unit": "node --test tests/commands.test.ts tests/process.test.ts tests/repl-process.test.ts tests/protocol.test.ts tests/workspace.test.ts tests/session-protocol.test.ts tests/session-controller.test.ts tests/scope-transfer.test.ts tests/results.test.ts tests/matrix.test.ts tests/assertions.test.ts tests/model-report.test.ts tests/constraints.test.ts tests/optimization.test.ts tests/model-data.test.ts tests/search-limits.test.ts tests/optimization-cache.test.ts",
+    "test:integration": "npm run build:native && node --test --test-concurrency=4 tests/toolchain.test.ts tests/workspace-native.test.ts tests/http.test.ts tests/compiler.test.ts tests/imports.test.ts tests/repl-native.test.ts tests/session-service.test.ts tests/session-transfer-native.test.ts tests/session-reload.test.ts tests/results-native.test.ts tests/solution-views-native.test.ts tests/session-temporal.test.ts tests/assertions-native.test.ts tests/model-report-native.test.ts tests/configure-native.test.ts tests/constraints-native.test.ts tests/configure-reload.test.ts tests/optimization-native.test.ts tests/model-data-native.test.ts tests/search-limits-native.test.ts tests/optimization-cache-native.test.ts",
     "test": "npm run typecheck && npm run build && node --test --test-concurrency=4 tests/*.test.ts",
     "toolchain:prepare": "node scripts/prepare-toolchain.ts",
     "build": "npm run build:native && node scripts/build.ts",
     "build:native": "node scripts/build-native.ts",
     "start": "node server/main.ts",
     "browser:install": "playwright install chromium",
-    "test:browser": "node --test --test-concurrency=2 tests/browser*.test.ts tests/assertions-browser.test.ts tests/model-report-browser.test.ts tests/constraints-browser.test.ts tests/configure-reload-browser.test.ts tests/optimization-browser.test.ts tests/model-data-browser.test.ts tests/search-limits-browser.test.ts"
+    "test:browser": "node --test --test-concurrency=2 tests/browser*.test.ts tests/assertions-browser.test.ts tests/model-report-browser.test.ts tests/constraints-browser.test.ts tests/configure-reload-browser.test.ts tests/optimization-browser.test.ts tests/model-data-browser.test.ts tests/search-limits-browser.test.ts tests/optimization-cache-browser.test.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

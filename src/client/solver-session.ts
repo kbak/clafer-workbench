@@ -54,9 +54,9 @@ export class SolverSessionClient {
     if (!this.workspace.claimOperation(this.operation)) return;
     this.operation.signal.addEventListener("abort", this.abort, { once: true });
     if (this.operation.signal.aborted) { await this.dispose(); return; }
-    const { source, settings, imports, ticket, reloadFrom } = this.operation;
+    const { source, settings, imports, ticket, reloadFrom, useCache } = this.operation;
     const requestId = crypto.randomUUID();
-    this.pending.set(requestId, { route: "start", body: { sessionId: ticket.operationId, requestId, source, settings,
+    this.pending.set(requestId, { route: "start", body: { sessionId: ticket.operationId, requestId, source, settings, ...(useCache === undefined ? {} : { useCache }),
       ...(reloadFrom ? { reloadFrom } : {}), ...(imports ? { imports: { inputDigest: imports.inputDigest, digest: imports.digest } } : {}) } });
     await this.reconnect();
   }

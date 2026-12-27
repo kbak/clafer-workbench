@@ -733,3 +733,23 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [native timeout options](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Main.java), [native solver-check timeout diagnostics](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/z3/src/main/java/org/clafer/z3/SolverSession.java), [cooperative encoding budget](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/z3/src/main/java/org/clafer/z3/EncodingBudget.java).
+
+### Reuse complete optimization results with explicit provenance
+`req~optimization-cache~1`
+
+Optimize offers Use cached results, off by default and disabled for model-only loading or an active solver. Capture this choice with the operation before asynchronous work; a retry has the same choice and cannot solve or replay twice. A failed or cancelled lookup reports unavailable and does not silently launch a solver or substitute stale data. With caching off, always execute the native solver. With it on, establish the complete native static source/import capture before lookup. A miss starts a fresh optimization using exactly that capture, without refetching imports between lookup and solve. An explicit matching Compile/Load model capture stays frozen under the existing import contract; otherwise a changed remote import invalidates reuse even if editable source is identical.
+
+Key entries by the complete editable bundle, entry/import base, complete captured import contents/identities, native declaration/objective metadata, all requested solver settings and the pinned compiler/solver versions. Requested Auto/Choco/Z3 policies remain distinct. UI document IDs, revisions and request IDs do not change computational meaning; a hit binds to the newly captured target identity and separately retains the original solver run identity and completion time, actual backend and effective bounds. Reusing identical source in Draft/Reference never redirects either workspace.
+
+Only native, schema-valid complete static searches with known effective bounds and clean shutdown enter this cache. Preserve original exact records, tied configurations, bounded-infeasible outcomes and raw solver output. Interrupted, malformed, unknown, deliberately stopped or imported/mixed results cannot populate it. A hit starts no solver and cannot Continue; output and inspection explicitly identify the cached origin, rather than implying a new solver proof. During paged delivery, show Receiving retained results until all records are present. Appending imported data changes only that analysis; it cannot change the cached verified front.
+
+The cache is owned by the current browser session and lives in the service, with at most 16 entries, 128 MiB overall, 64 MiB per entry and a 30-minute lifetime. Eviction, expiry and service restart produce a miss, never stale substitution. Oversized or failed cache storage leaves the fresh result intact and reports why it was not stored. Cache availability is separate from durable saved analysis. Source and Output stay visible, and original provenance, current target and hit/miss/bypass remain distinguishable.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+Sources: [legacy opt-in cache and full-model lookup](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/ClaferMooVisualizer.js), [legacy cache invalidation cases](https://github.com/gsdlab/ClaferMooVisualizer/blob/696f75a9e5fcd9c919b787c3cac6cf287f5ed329/Server/test/java-server.test.js).

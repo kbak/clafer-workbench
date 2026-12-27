@@ -100,18 +100,20 @@ export async function startService(options: ServiceOptions) {
       const source = sourceFrom(body.source), settings = body.settings as SolverSettings;
       if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new RequestError(400, "Solver settings are required");
       const reloadFrom = body.reloadFrom === undefined ? undefined : identifier(body.reloadFrom);
+      if (body.useCache !== undefined && typeof body.useCache !== "boolean") throw new RequestError(400, "Invalid cache preference");
+      const cachePreference = body.useCache === undefined ? {} : { useCache: body.useCache as boolean };
       let imports: SourceClosure | undefined;
       if (body.imports !== undefined) {
         const ref = body.imports as Pick<SourceClosure, "inputDigest" | "digest"> | null;
         if (!ref || typeof ref.inputDigest !== "string" || !/^[a-f0-9]{64}$/.test(ref.inputDigest) ||
           typeof ref.digest !== "string" || !/^[a-f0-9]{64}$/.test(ref.digest)) throw new RequestError(400, "Invalid import capture reference");
-        const accepted = sessions.retryStart(owner, { sessionId: solver, requestId, source, settings,
+        const accepted = sessions.retryStart(owner, { sessionId: solver, requestId, source, settings, ...cachePreference,
           imports: ref, ...(reloadFrom === undefined ? {} : { reloadFrom }) });
         if (accepted) { respond(202, accepted); return; }
         imports = captures.get(owner, ref) ?? (reloadFrom ? sessions.capturedImports(owner, reloadFrom, source, ref) ?? undefined : undefined);
         if (!imports) throw new RequestError(409, "Captured imports are unavailable; Compile this source again before starting a solver");
       }
-      try { respond(202, sessions.start(owner, { sessionId: solver, requestId, source, settings, ...(imports ? { imports } : {}), ...(reloadFrom === undefined ? {} : { reloadFrom }) })); }
+      try { respond(202, sessions.start(owner, { sessionId: solver, requestId, source, settings, ...cachePreference, ...(imports ? { imports } : {}), ...(reloadFrom === undefined ? {} : { reloadFrom }) })); }
       catch (error) { if (error instanceof SessionError) throw error; throw new RequestError(400, error instanceof Error ? error.message : "Invalid solver session"); }
       return;
     }

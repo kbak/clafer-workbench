@@ -38,7 +38,7 @@ root.innerHTML = `
 <div class="source-tabs" role="group" aria-label="Source document"><button data-slot="draft" aria-pressed="true">Draft</button><button data-slot="reference" aria-pressed="false" disabled>Reference</button><span class="spacer"></span><button id="undo" aria-label="Undo source edit">Undo</button><button id="redo" aria-label="Redo source edit">Redo</button></div>
 <label id="source-file-row" class="source-file-row" hidden>File <select id="source-file"></select><span id="entry-file-label" class="muted"></span></label><div id="editor" class="editor"></div><div class="source-foot"><span id="source-state"></span><button id="source-help" class="text-button">Source help</button></div></section>
 <section class="controls" aria-label="Compiler and solver"><div class="panelhead"><strong>Compiler &amp; solver</strong><span class="spacer"></span><button id="settings">Settings…</button></div>
-<div class="control-body"><div class="control-row"><label>Backend <select id="backend"><option value="auto">Auto</option><option value="choco">Choco</option><option value="alloy">Alloy</option><option value="z3">Z3</option></select></label><button id="compile">Compile</button><label id="run-optimization-label" hidden><input id="run-optimization" type="checkbox" checked>Run optimization</label><button id="run" class="primary">Run</button><button id="cancel" title="Cancel compilation or model loading" disabled>Cancel</button></div>
+<div class="control-body"><div class="control-row"><label>Backend <select id="backend"><option value="auto">Auto</option><option value="choco">Choco</option><option value="alloy">Alloy</option><option value="z3">Z3</option></select></label><button id="compile">Compile</button><label id="run-optimization-label" hidden><input id="run-optimization" type="checkbox" checked>Run optimization</label><label id="use-cache-label" hidden><input id="use-cache" type="checkbox">Use cached results</label><button id="run" class="primary">Run</button><button id="cancel" title="Cancel compilation or model loading" disabled>Cancel</button></div>
 <div class="control-row"><label id="scope-override-label" hidden><input id="scope-override" type="checkbox">Override scope</label><label>Scope <input id="scope" type="number" min="1" value="1"></label><button id="set-scope">Set</button><label id="scope-step-label">Step <input id="scope-step" type="number" value="1"></label><button id="inc-scope" title="Increment global scope by Step">Inc</button><label id="limit-label">Batch limit <input id="limit" type="number" min="1" value="1"></label><label id="integer-override-label" hidden><input id="integer-override" type="checkbox">Override integer</label><label id="integer-label" hidden>Max integer <input id="maxint" type="number"></label><button id="set-maxint">Set integer</button><button id="bounds">Scopes…</button></div>
 <div class="control-row" id="session-actions"><button id="add-instances" hidden>Add instances…</button><input id="saved-data" type="file" accept=".data,.json" hidden><button id="next">Next</button><button id="reload-model" title="Reload the loaded source and retained solver settings; clear configurations and feature choices">Reload</button><button id="check-all">Check all</button><label id="check-line-label">Line <input id="check-line" type="number" aria-label="Native assertion line" placeholder="all"></label><button id="check-line-run">Check line</button><button id="clafer-model">Clafer Model</button><button id="stop">Stop batch</button><button id="quit">Quit</button><button id="kill">Kill</button><button id="reconnect" hidden>Reconnect</button></div>
 <div id="effective-bounds" class="run-state"></div><div id="session-state" class="run-state" role="status"></div>
@@ -66,6 +66,7 @@ const button = (id: string) => element<HTMLButtonElement>(id);
 const workspace = new Workspace({ title: "Device.cfr", entry: "Device.cfr", files: { "Device.cfr": "Device\n  wireless ?\n" } });
 let scheduled = false, analysisView = "text", lastResultsKey = "", focusedBeforeOverlay: HTMLElement | null = null;
 const optimizeEnabled = new Map<"draft" | "reference", boolean>();
+const cacheEnabled = new Map<"draft" | "reference", boolean>();
 let dataTarget: OperationTicket | null = null;
 const viewByDocument = new Map<string, string>();
 const solutionViewByDocument = new Map<string, string>();
@@ -200,6 +201,10 @@ function renderSessionControls(): void {
   const ready = live && connected && snapshot?.state === "ready" && !pending;
   const modelOnly = optimize && optimizeEnabled.get(workspace.active.slot) === false;
   element("run-optimization-label").hidden = !optimize;
+  element("use-cache-label").hidden = !optimize;
+  input("use-cache").checked = cacheEnabled.get(workspace.active.slot) ?? false;
+  input("use-cache").disabled = live || modelOnly;
+  input("use-cache").title = "Reuse complete fronts in this browser session. Source/import contents, settings and toolchain must match. The cache expires and is cleared when the service restarts.";
   input("run-optimization").checked = !modelOnly; input("run-optimization").disabled = live;
   button("add-instances").hidden = !optimize; button("add-instances").disabled = !canAppendData(analysisRun());
   button("add-instances").title = "Append native JSON instances to the captured model. Finish or Quit a live optimization first.";
@@ -546,7 +551,8 @@ async function run(kind: "compile" | "solve"): Promise<void> {
     } else workspace.setSettings({ ...current, scope: input("scope").valueAsNumber, limit: input("limit").valueAsNumber,
       ...(["choco", "alloy"].includes(current.backend) ? { maxInt: input("maxint").valueAsNumber } : {}) });
   }
-  const operation = workspace.begin(kind === "compile" ? "compile-all" : modelOnly ? "load-model" : "session", select("format").value as CompilerFormat);
+  const operation = workspace.begin(kind === "compile" ? "compile-all" : modelOnly ? "load-model" : "session", select("format").value as CompilerFormat,
+    kind === "solve" && !modelOnly && workspace.active.tool === "optimize" ? { useCache: cacheEnabled.get(workspace.active.slot) ?? false } : {});
   if (kind === "compile") analysisView = operation.reloadTarget ? viewByDocument.get(operation.source.documentId) ?? (operation.ticket.tool === "ide" ? "text" : "matrix") : "compiler";
   else analysisView = operation.ticket.tool === "ide" ? solutionViewByDocument.get(operation.source.documentId) ?? "text" : "matrix";
   viewByDocument.set(operation.source.documentId, analysisView);
@@ -563,6 +569,8 @@ async function run(kind: "compile" | "solve"): Promise<void> {
   if (completed?.error || (completed?.result?.kind === "compile-all" && completed.result.value.status !== "complete")) notify(`${labels[operation.ticket.tool]} ${operation.ticket.slot}: ${describe(completed)}`);
   render();
 }
+// [impl->req~optimization-cache~1]
+input("use-cache").onchange = () => { cacheEnabled.set(workspace.active.slot, input("use-cache").checked); render(); };
 // [impl->req~model-data~1]
 input("run-optimization").onchange = () => { optimizeEnabled.set(workspace.active.slot, input("run-optimization").checked); render(); };
 button("add-instances").onclick = () => {
@@ -830,6 +838,10 @@ button("run-details").onclick = () => {
     detail.textContent = describe(run); pre.textContent = run.kind === "load-model" ? `Source: ${run.source.entry}\nModel-only analysis; no solver run\nToolchain: ${TOOLCHAIN.version}` : run.kind.startsWith("compile") ? `Source: ${run.source.entry}\nRepresentation: ${run.result?.kind === "compile-all" ? "All representations" : run.result?.kind === "compile" ? run.result.value.artifacts[0]?.label ?? run.result.value.format : "pending"}\nRequested scope inference: ${run.settings.scopeStrategy ?? "native / source default"}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}` : `Source: ${run.source.entry}\nRequested backend: ${run.settings.backend}\nScope: ${run.settings.scope ?? "native/source"}\n${run.ticket.tool === "optimize" ? "Search: full front at fixed bounds" : `Batch limit: ${run.settings.limit}`}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`;
     const generation = run.session?.snapshot?.generation, reload = run.session?.snapshot?.reload;
     if (run.kind === "session" && run.settings.backend === "z3") pre.textContent += `\nRequested time per solver check: ${run.settings.solverTimeoutMs === undefined ? "native/source default" : `${run.settings.solverTimeoutMs} ms`}\nRequested encoding time limit: ${run.settings.encodingTimeoutMs === undefined ? "native/source default" : `${run.settings.encodingTimeoutMs} ms`}`;
+    if (generation?.cache) {
+      pre.textContent += `\nCache: ${generation.cache.status}${generation.cache.message ? ` · ${generation.cache.message}` : ""}`;
+      if (generation.cache.origin) pre.textContent += `\nOriginal optimization: ${new Date(generation.cache.origin.completedAt).toLocaleString()} · revision ${generation.cache.origin.identity.revision} · ${generation.backend}\nNo solver was started for this cache hit; source/import contents and settings match the original run.`;
+    }
     if (generation?.interruption) pre.textContent += `\n${interruptionSummary(generation.interruption)}${generation.interruption.diagnostic ? `\nNative diagnostic: ${generation.interruption.diagnostic}` : ""}`;
     if (run.reloadFrom) {
       const previous = runs.find(item => item.ticket.operationId === run.reloadFrom);
