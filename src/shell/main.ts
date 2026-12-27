@@ -463,7 +463,7 @@ function renderResults(runs: readonly RunView[]): void {
     renderCompiler(host, compiled, artifact => {
       button("download-artifact").onclick = () => download(artifact.text, artifact.name, artifact.mediaType);
     });
-  } else if (analysisView === "matrix" || analysisView === "compare") {
+  } else if (analysisView === "matrix" || analysisView === "compare" || analysisView === "bubble") {
     const pending = document.createElement("p"); pending.className = "result-summary";
     pending.textContent = "Waiting for the captured model metadata. Raw Results and Output remain available."; host.append(pending);
   } else if (run.result?.kind === "solve" || run.result?.kind === "load-model" || run.session) {

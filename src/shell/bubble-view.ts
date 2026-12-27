@@ -20,6 +20,7 @@ export class BubblePanel {
   readonly #resize: ResizeObserver;
   #run: RunView;
   #rendered = "";
+  #dataKey = "";
   #active: string | null = null;
   #snapshot: BubbleSnapshot | null = null;
   #error = "";
@@ -50,7 +51,7 @@ export class BubblePanel {
       };
       this.get(".bubble-assignments").append(label);
     }
-    this.get<HTMLSelectElement>(".bubble-variant").onchange = event => { this.#active = (event.target as HTMLSelectElement).value; matrix.selection!.hover(this.#active); this.paintState(); };
+    this.get<HTMLSelectElement>(".bubble-variant").onchange = event => { const prev = matrix.selection!.hovered; this.#active = (event.target as HTMLSelectElement).value; matrix.selection!.hover(this.#active); if (prev === this.#active) this.paintState(); };
     this.get<HTMLButtonElement>(".bubble-toggle").onclick = () => { if (this.#active) matrix.selection!.set(this.#active, !matrix.selection!.has(this.#active)); };
     this.get<HTMLButtonElement>(".bubble-inspect").onclick = () => { const v = this.#active ? matrix.model.dataset.variant(this.#active) : null; if (v) this.inspect(v); };
     this.get<HTMLButtonElement>(".bubble-help").onclick = () => {
@@ -87,7 +88,7 @@ export class BubblePanel {
   private paintState(): void {
     const selection = this.matrix.selection!, snapshot = this.#snapshot;
     if (!snapshot) return;
-    const selected = selection.selected().length;
+    const selected = selection.size;
     this.get(".bubble-counts").textContent = `${snapshot.points.length} plotted · ${snapshot.matching.length} matching / ${snapshot.working} working · ${selected} selected`;
     const message = this.#error || (!this.matrix.model.objectives.goals.length ? "This model has no objectives; no front axes are inferred." : snapshot.unavailable.length ? `${snapshot.unavailable.length} matching variants cannot be plotted with these assignments. Choose a variant and Inspect for the exact values and reason.` : !snapshot.matching.length ? "No matching variants. Check filters, working removals and the retained run outcome." : "");
     const notice = this.get(".bubble-message"); notice.hidden = !message; notice.textContent = message;
@@ -111,8 +112,10 @@ export class BubblePanel {
   private render(): void {
     const viewport = this.get(".bubble-plot"), width = viewport.clientWidth, height = viewport.clientHeight;
     if (!this.element.isConnected || width <= 0 || height <= 0) return;
-    const key = `${this.matrix.model.revision}:${this.model.revision}:${width}:${height}`;
-    if (key === this.#rendered) { this.paintState(); return; } this.#rendered = key;
+    const dataKey = `${this.matrix.model.revision}:${this.model.revision}`, key = `${dataKey}:${width}:${height}`;
+    if (key === this.#rendered) { this.paintState(); return; }
+    if (dataKey !== this.#dataKey) { this.#dataKey = dataKey; this.#error = ""; }
+    this.#rendered = key;
     const activeElement = document.activeElement, focused = activeElement instanceof SVGElement ? activeElement.dataset.variant : undefined;
     const snapshot = this.model.snapshot(); this.#snapshot = snapshot;
     if (!snapshot.matching.some(v => v.id === this.#active)) this.#active = snapshot.matching[0]?.id ?? null;
@@ -143,7 +146,7 @@ export class BubblePanel {
       if (!this.matrix.model.objectives.goals.length) break;
       const id = point.variant.id, node = svg("g", { class: "bubble-point", transform: `translate(${left + point.x * (right - left)},${bottom - point.y * (bottom - top)})`, role: "button", "aria-label": `Variant ${point.variant.ordinal}`, "data-variant": id });
       node.append(svg("circle", { r: point.radius, fill: point.color }), svg("text", { "text-anchor": "middle", y: 3, "aria-hidden": "true" }, String(point.variant.ordinal)), svg("title", {}, `Variant ${point.variant.ordinal} · click or Enter/Space to select; Inspect shows exact values`));
-      const activate = () => { this.#active = id; this.matrix.selection!.hover(id); this.paintState(); };
+      const activate = () => { const prev = this.matrix.selection!.hovered; this.#active = id; this.matrix.selection!.hover(id); if (prev === id) this.paintState(); };
       node.onmouseenter = activate; node.onmouseleave = () => this.matrix.selection!.hover(null); node.onfocus = activate; node.onblur = () => this.matrix.selection!.hover(null);
       node.onclick = () => { activate(); this.matrix.selection!.set(id, !this.matrix.selection!.has(id)); };
       node.ondblclick = () => this.inspect(point.variant);
@@ -155,7 +158,7 @@ export class BubblePanel {
       image.append(node);
     }
     viewport.replaceChildren(image);
-    const legend = this.get(".bubble-legend"); legend.replaceChildren();
+    const legend = this.get(".bubble-legend"); legend.replaceChildren(); legend.hidden = !this.matrix.model.objectives.goals.length;
     for (const slot of ["color", "size"] as const) {
       const domain = snapshot.domains[slot], constant = domain && compareExact(domain.min.exact, domain.max.exact) === 0;
       const text = assignments[slot] === null ? `${slot}: uniform` : domain ? `${slot}: ${domain.min.text}${constant ? " · constant" : ` → ${domain.max.text}`}` : `${slot}: unavailable`;
