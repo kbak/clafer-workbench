@@ -1,0 +1,88 @@
+import type { Declaration, DeclarationShape } from "../sessions/contract.ts";
+
+export interface ResultDeclaration extends Declaration { readonly shape: DeclarationShape }
+const primitive = (value: unknown): value is string => typeof value === "string" &&
+  (/^(?:int|integer|decimal|double|real|string)$/u.test(value) || (/^bv[1-9][0-9]*$/u.test(value) && Number(value.slice(2)) <= 65536));
+function interval(value: unknown): value is DeclarationShape["cardinality"] {
+  if (!value || typeof value !== "object" || !("min" in value) || !("max" in value)) return false;
+  return Number.isSafeInteger(value.min) && Number.isSafeInteger(value.max) && Number(value.min) >= 0 &&
+    (value.max === -1 || Number(value.max) >= Number(value.min));
+}
+function nullableId(value: unknown): value is string | null { return value === null || (typeof value === "string" && value.length > 0); }
+
+// [impl->req~result-schema~1]
+/** Declaration, containment and inheritance identities stay separate from concrete IDs. */
+export class ResultSchema {
+  readonly declarations: readonly ResultDeclaration[];
+  readonly #byUid = new Map<string, ResultDeclaration>();
+  readonly #children = new Map<string | null, readonly ResultDeclaration[]>();
+  readonly #lineages = new Map<string, readonly ResultDeclaration[]>();
+  constructor(input: readonly Declaration[]) {
+    if (!Array.isArray(input)) throw new Error("Invalid declaration metadata");
+    for (const item of input) {
+      const s = item?.shape;
+      if (!item || typeof item.uid !== "string" || !item.uid || /[\s$\0]/u.test(item.uid) || this.#byUid.has(item.uid) ||
+        typeof item.abstract !== "boolean" || !Array.isArray(item.path) || !item.path.length ||
+        item.path.some((part: unknown) => typeof part !== "string" || !part) || !s || !nullableId(s.parent) || !nullableId(s.super) ||
+        !interval(s.cardinality) || !interval(s.groupCardinality) || typeof s.groupCardinality.keyword !== "boolean" || !nullableId(s.wireReference) ||
+        (s.reference !== null && (!s.reference || typeof s.reference.set !== "boolean" || !Array.isArray(s.reference.targets) ||
+          s.reference.targets.some((target: unknown) => typeof target !== "string" || !target) || new Set(s.reference.targets).size !== s.reference.targets.length ||
+          !(s.reference.primitive === null || primitive(s.reference.primitive))))) throw new Error("Invalid result declaration shape");
+      const copy = Object.freeze({ ...item, path: Object.freeze([...item.path]), shape: Object.freeze({ ...s,
+        cardinality: Object.freeze({ ...s.cardinality }), groupCardinality: Object.freeze({ ...s.groupCardinality }),
+        reference: s.reference === null ? null : Object.freeze({ ...s.reference, targets: Object.freeze([...s.reference.targets]) }) }) });
+      this.#byUid.set(copy.uid, copy);
+    }
+    this.declarations = Object.freeze([...this.#byUid.values()]);
+    for (const d of this.declarations) {
+      for (const id of [d.shape.parent, d.shape.super, ...(d.shape.reference?.targets ?? [])]) if (id !== null) this.declaration(id);
+      const wire = d.shape.wireReference;
+      if (wire !== null && !primitive(wire)) this.declaration(wire);
+      const ref = d.shape.reference;
+      const normalized = (type: string | null) => type === "integer" ? "int" : type;
+      if ((ref && ref.primitive !== null && ref.targets.length > 0) || (wire !== null && (!ref ||
+        (primitive(wire) ? normalized(wire) !== normalized(ref.primitive) : !ref.targets.includes(wire))))) {
+        throw new Error("Inconsistent declaration reference metadata");
+      }
+      const path: string[] = [], seen = new Set<string>();
+      for (let at: ResultDeclaration | null = d; at; at = at.shape.parent === null ? null : this.declaration(at.shape.parent)) {
+        if (seen.has(at.uid)) throw new Error("Cyclic declaration containment"); seen.add(at.uid); path.unshift(at.path.at(-1)!);
+      }
+      if (JSON.stringify(path) !== JSON.stringify(d.path)) throw new Error("Declaration path disagrees with containment");
+      const lineage: ResultDeclaration[] = []; seen.clear();
+      for (let at: ResultDeclaration | null = d; at; at = at.shape.super === null ? null : this.declaration(at.shape.super)) {
+        if (seen.has(at.uid)) throw new Error("Cyclic declaration inheritance"); seen.add(at.uid); lineage.push(at);
+      }
+      this.#lineages.set(d.uid, Object.freeze(lineage));
+    }
+    for (const parent of [null, ...this.declarations.map(d => d.uid)]) {
+      const parents = new Set(parent === null ? [null] : this.lineage(parent).map(d => d.uid));
+      this.#children.set(parent, Object.freeze(this.declarations.filter(d => !d.abstract && parents.has(d.shape.parent))));
+    }
+    Object.freeze(this);
+  }
+  declaration(uid: string): ResultDeclaration {
+    const result = this.#byUid.get(uid); if (!result) throw new Error(`Unknown declaration: ${uid}`); return result;
+  }
+  lineage(uid: string): readonly ResultDeclaration[] { this.declaration(uid); return this.#lineages.get(uid)!; }
+  reference(uid: string): DeclarationShape["reference"] { return this.lineage(uid).find(d => d.shape.reference !== null)?.shape.reference ?? null; }
+  children(uid: string | null): readonly ResultDeclaration[] {
+    if (uid !== null) this.declaration(uid); return this.#children.get(uid)!;
+  }
+  project(path: readonly string[]): readonly ResultDeclaration[] {
+    if (!path.length) throw new Error("An empty path is not a declaration projection");
+    let parent: string | null = null; const result: ResultDeclaration[] = [];
+    for (const uid of path) {
+      const d = this.children(parent).find(d => d.uid === uid);
+      if (!d) throw new Error(`Unknown declaration path: ${JSON.stringify(path)}`);
+      result.push(d); parent = uid;
+    }
+    return Object.freeze(result);
+  }
+  concrete(id: string): ResultDeclaration {
+    // This is the pinned native useuids protocol, not a display-name heuristic.
+    const match = /^([^$]+)(?:\$[0-9]+)?$/u.exec(id);
+    if (!match) throw new Error(`Invalid native concrete identity: ${id}`);
+    return this.declaration(match[1]!);
+  }
+}

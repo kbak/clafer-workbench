@@ -1,3 +1,4 @@
+import { ResultDataset } from "../src/results/store.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, chmod } from "node:fs/promises";
@@ -203,13 +204,19 @@ const result=spawnSync('java',process.argv.slice(2),{stdio:'inherit'});process.e
 });
 
 // [utest->req~session-declarations~1]
+// [utest->req~result-schema~1]
 test("native semantic paths include relocated abstract declarations rather than guessed lexical indentation", async t => {
   const session = (await client.openSession(source("abstract A\n  abstract B\n    c\nabstract D : A.B\nE : A\n  f : D\n"), { backend: "choco", tool: "ide", limit: 1 })).session!;
   t.after(() => session.terminate());
-  assert.equal((await session.started).end, "ready");
+  const startup = await session.started; assert.equal(startup.end, "ready");
   assert.equal(session.declarations.error, null);
-  assert.deepEqual(session.declarations.declarations.find(d => d.uid === "D"), { uid: "D", path: ["A", "D"], abstract: true });
+  assert.deepEqual(session.declarations.declarations.find(d => d.uid === "D"), { uid: "D", path: ["A", "D"], abstract: true,
+    shape: { parent: "A", super: "B", cardinality: { min: 0, max: -1 }, groupCardinality: { min: 0, max: -1, keyword: false }, reference: null, wireReference: null } });
   assert.deepEqual(session.declarations.declarations.find(d => d.uid === "c")!.path, ["A", "B", "c"]);
+  const association = { identity: session.identity, closureDigest: session.closure.digest };
+  const data = new ResultDataset(association, session.declarations);
+  const records = data.append(association, sessionSolutions(startup, 0).records);
+  assert.equal(records[0]!.states[0]!.occurrences(["E", "f", "c"]).length, 1);
 });
 
 // [utest->req~session-scope-transfer~1]

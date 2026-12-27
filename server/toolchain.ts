@@ -220,17 +220,18 @@ export class ClaferToolchain {
     await this.verifyInstallation();
     let sequence = 0;
     const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
-    const { process, closure } = await withWorkspace(captured.source, async (_entry, root) => {
+    const { process, closure, metadata } = await withWorkspace(captured.source, async (_entry, root) => {
       const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
-      if (!imports.closure) return { process: imports.process, closure: null };
+      if (!imports.closure) return { process: imports.process, closure: null, metadata: null };
+      const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput });
       const process = await runProcess(this.installation.java ?? "java",
         ["--enable-native-access=ALL-UNNAMED", "-jar", this.installation.solverJar,
           ...solverArguments(imports.closure.entry, imports.directory, requested)],
         { ...options, cwd: imports.directory, onOutput });
-      return { process, closure: imports.closure };
+      return { process, closure: imports.closure, metadata };
     });
     const { records, malformed } = readSolutions(process.stdout);
-    return { identity: captured.identity, requested, process, records, ...(closure ? { closure } : {}),
+    return { identity: captured.identity, requested, process, records, ...(closure ? { closure } : {}), ...(metadata ? { declarations: metadata } : {}),
       observedBackend: observedBackend(requested.backend, process.stdout, process.stderr),
       outcome: solveOutcome(process, records.length, requested.limit, malformed) };
   }

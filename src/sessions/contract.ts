@@ -2,11 +2,23 @@ import type { ScopeTransfer } from "./scope-transfer.ts";
 import type { Backend, RawOutput, RunIdentity, SolutionRecord, SolverSettings, SourceClosure, SourceDocument } from "../toolchain/contract.ts";
 
 export type ResolvedBackend = Exclude<Backend, "auto">;
+export interface DeclarationShape {
+  readonly parent: string | null;
+  readonly super: string | null;
+  readonly cardinality: { readonly min: number; readonly max: number };
+  readonly groupCardinality: { readonly min: number; readonly max: number; readonly keyword: boolean };
+  /** Own reference, before inheritance. Targets are native declaration UIDs. */
+  readonly reference: { readonly primitive: string | null; readonly targets: readonly string[]; readonly set: boolean } | null;
+  /** Annotation emitted by the pinned native JSON generator, which may omit inherited/union references. */
+  readonly wireReference: string | null;
+}
 export interface Declaration {
   readonly uid: string;
   /** Native semantic containment, preserving individual name segments. */
   readonly path: readonly string[];
   readonly abstract: boolean;
+  /** Scope-only clients can omit shape; result interpretation requires it. */
+  readonly shape?: DeclarationShape;
 }
 export interface DeclarationMetadata {
   readonly declarations: readonly Declaration[];

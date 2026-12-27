@@ -1,3 +1,5 @@
+import type { DeclarationMetadata } from "../sessions/contract.ts";
+
 export const TOOLCHAIN = Object.freeze({
   version: "0.6.2",
   repository: "https://github.com/gsdlab/chocosolver.git",
@@ -132,6 +134,8 @@ export type SolveOutcome =
   | { readonly kind: "cancelled" | "timed-out" | "output-limit" | "tool-error" | "protocol-error" };
 
 export interface SolveResult {
+  /** Captured from the same import closure as these records. */
+  readonly declarations?: DeclarationMetadata;
   readonly closure?: SourceClosure;
   readonly identity: RunIdentity;
   readonly requested: Readonly<SolverSettings>;
