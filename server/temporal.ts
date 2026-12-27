@@ -12,9 +12,9 @@ export function initialTraceLength(session: NativeSession, backend: ResolvedBack
   // Alloy can lower final-only temporal syntax to a static relation model.
   // Its actual result/exhaustion protocol takes precedence over frontend classification.
   const parsed = readSolutions(startup.stdout);
-  if (backend === "alloy" && !parsed.malformed && ((parsed.records.length > 0 && parsed.records.every(record => record.kind === "instance")) || /^No more instances found[.!]/m.test(startup.stdout + "\n" + startup.stderr))) return undefined;
-  if (session.declarations.temporal !== true && !(backend === "alloy" && session.declarations.alloyTemporal === true) && !(backend === "z3" && session.requested.traceLength !== undefined)) return undefined;
-  return session.requested.tool === "configure" ? 1 : session.requested.traceLength ?? session.declarations.traceLength ?? null;
+  if (!parsed.malformed && ((parsed.records.length > 0 && parsed.records.every(record => record.kind === "instance")) || (backend === "alloy" && /^No more instances found[.!]/m.test(startup.stdout + "\n" + startup.stderr)))) return undefined;
+  if (session.declarations.temporal !== true && !(backend === "alloy" && session.declarations.alloyTemporal === true) && !(backend === "z3" && session.requested.tool !== "configure" && session.requested.traceLength !== undefined)) return undefined;
+  return session.requested.tool === "configure" ? (session.declarations.temporal === true ? 1 : null) : session.requested.traceLength ?? session.declarations.traceLength ?? null;
 }
 export async function changeTraceLength(session: NativeSession, backend: ResolvedBackend, value: number): Promise<NativeSessionReply> {
   const reply = await session.command(`tl ${value}`);

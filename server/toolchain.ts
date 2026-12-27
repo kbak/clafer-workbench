@@ -17,7 +17,9 @@ import type { DeclarationMetadata } from "../src/sessions/contract.ts";
 
 // [impl->req~configuration-batches~1]
 function effectiveTemporal(metadata: DeclarationMetadata, backend: SolverSettings["backend"]): boolean | undefined {
-  return backend === "alloy" || backend === "auto" ? metadata.alloyTemporal ?? metadata.temporal : metadata.temporal;
+  if (metadata.error) return false;
+  if (metadata.temporal !== true) return metadata.temporal;
+  return (backend === "alloy" || backend === "auto") && metadata.alloyTemporal === false ? false : true;
 }
 
 export interface ToolchainInstallation {

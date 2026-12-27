@@ -87,3 +87,29 @@ test("temporal configuration overrides imported trace options with length one an
   assert.equal(longer.outcome.kind, "limited", JSON.stringify(longer)); assert.ok(JSON.parse(longer.records[0]!.json).states.length > 1);
   assert.equal(impossible.poll().snapshot.generation.records, 0, "a separate longer trace never becomes a length-one configuration");
 });
+
+// [utest->req~configuration-batches~1]
+test("Configure avoids spurious --tl on dynamic Alloy escapes, static Z3 traceLength, broken Auto models and unsat Alloy escapes", async t => {
+  const sessions = new SolverSessions({ client: native }); t.after(() => sessions.close());
+  const escapeDynamic = source("Feature ?\n[alloy| var sig S {} |]\n");
+  const dynRun = start(sessions, "alloy", escapeDynamic, 2), dyn = await dynRun.ready();
+  assert.equal(dyn.snapshot.generation.backend, "alloy"); assert.equal(dyn.snapshot.generation.declarations!.temporal, false);
+  assert.equal(dyn.snapshot.generation.declarations!.alloyTemporal, true); assert.equal(dyn.snapshot.generation.bounds!.traceLength, null);
+  const unsatEscape = source("Feature ?\n[alloy| fact { no univ } |]\n");
+  const unsatRun = start(sessions, "alloy", unsatEscape, 5), unsat = await unsatRun.ready();
+  assert.equal(unsat.snapshot.generation.outcome, "infeasible-within-bounds"); assert.equal(records(unsat).length, 0);
+  const z3Input: SessionStart = { sessionId: crypto.randomUUID(), requestId: crypto.randomUUID(), source: source("Feature ?\n"),
+    settings: { backend: "z3", tool: "configure", scope: 1, scopeStrategy: "none", limit: 2, traceLength: 1 } };
+  sessions.start("owner", z3Input);
+  const deadline = Date.now() + 30_000;
+  let z3Poll = sessions.poll("owner", z3Input.sessionId, 0);
+  while (z3Poll.snapshot.state !== "ready" && Date.now() < deadline) {
+    assert.notEqual(z3Poll.snapshot.state, "closed", JSON.stringify(z3Poll)); await delay(10);
+    z3Poll = sessions.poll("owner", z3Input.sessionId, 0);
+  }
+  assert.equal(z3Poll.snapshot.state, "ready"); assert.equal(z3Poll.snapshot.generation.temporal, false);
+  assert.equal(z3Poll.snapshot.generation.bounds!.traceLength, undefined); assert.ok(records(z3Poll).every(r => r.kind === "instance"));
+  const broken = await native.solve(source("Device\n  [ unknownVar ]\n"), { backend: "auto", tool: "configure", scope: 1, limit: 10 });
+  assert.equal(broken.outcome.kind, "tool-error"); assert.doesNotMatch(broken.process.stderr, /--tl requires/);
+  assert.match(broken.process.stderr + broken.process.stdout, /unknownVar/i);
+});
