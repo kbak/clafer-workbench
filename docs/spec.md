@@ -281,7 +281,7 @@ Needs: dsn, impl, utest
 
 ## Compiler representations and diagnostics
 
-These requirements refine the compiler portion of `req~ide~1`, `req~capabilities~1` and `req~documents~1`. Import-bundle authoring and a captured URL import closure remain in #6; this slice does not claim an immutable remote-source closure or persistent solver reload.
+These requirements refine the compiler portion of `req~ide~1`, `req~capabilities~1` and `req~documents~1`. The current per-format actions are an intermediate implementation. Issue #6 still owns one Compile populating the full representation set, diagnostic HTML on failure, import-bundle authoring and a captured URL import closure. This slice does not establish full compiler-workflow parity or persistent solver reload.
 
 ### Preserve native compiler artifacts and options
 `req~compiler-artifacts~1`
