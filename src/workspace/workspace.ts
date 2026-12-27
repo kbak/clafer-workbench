@@ -362,7 +362,7 @@ export class Workspace {
       run.operation.source.revision === doc.revision && run.result.value.closure && run.result.value.outputs.some(output => output.format === "json" && output.artifact !== null));
     const imports = (kind === "solve" || kind === "session") && compiled?.result?.kind === "compile-all" ? compiled.result.value.closure : null;
     const activeSession = doc.lanes.session ? doc.runs.get(doc.lanes.session) : undefined;
-    const reloadTarget = kind === "compile-all" && activeSession && isActive(activeSession) ? doc.lanes.session : undefined;
+    const reloadTarget = kind === "compile-all" && target.tool !== "optimize" && activeSession && isActive(activeSession) ? doc.lanes.session : undefined;
     const operation = Object.freeze({ ...(reloadTarget ? { reloadTarget } : {}), ...(imports ? { imports } : {}), ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
     doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null, result: null, error: null, session: kind === "session" ? { closure: null, snapshot: null, connection: "connecting", message: null, cursor: 0, generationId: null, records: [] } : null });
     doc.lanes[lane] = ticket.operationId;

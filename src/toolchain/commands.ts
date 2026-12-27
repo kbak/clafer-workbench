@@ -10,7 +10,7 @@ export const BACKENDS = Object.freeze({
 export function defaults(tool: Tool, backend: Backend): Readonly<SolverSettings> {
   return Object.freeze({ tool, backend, scope: tool === "optimize" ? 25 : 1,
     limit: tool === "configure" ? 10 : 1,
-    ...(backend === "choco" || backend === "alloy" ? { maxInt: BACKENDS[backend].maxInt } : {}),
+    ...(backend === "choco" || backend === "alloy" ? { maxInt: BACKENDS[backend].maxInt } : tool === "optimize" && backend === "auto" ? { maxInt: 127 } : {}),
   });
 }
 
@@ -47,6 +47,7 @@ export function solverArguments(entry: string, root: string, settings: SolverSet
   if (settings.backend === "z3" && (settings.maxInt !== undefined || settings.minInt !== undefined)) {
     throw new TypeError("The Z3 workspace has no integer-bound controls");
   }
+  if (settings.tool === "optimize" && settings.traceLength !== undefined) throw new TypeError("The optimization workspace supports static models only");
   if (settings.backend === "choco" && settings.traceLength !== undefined) throw new TypeError("Choco does not produce traces");
   if (settings.tool === "configure" && settings.traceLength !== undefined && settings.traceLength !== 1) {
     throw new TypeError("Temporal configuration uses trace length 1");
@@ -81,7 +82,6 @@ export function solverArguments(entry: string, root: string, settings: SolverSet
 
 // [impl->req~session-source~1]
 export function replArguments(entry: string, root: string, settings: SolverSettings, temporal?: boolean): string[] {
-  if (settings.tool === "optimize") throw new TypeError("Interactive optimization requires its complete-front controller");
   const args = solverArguments(entry, root, settings, undefined, temporal);
   // The UI batch size remains a request setting; the REPL enumerates one command at a time.
   const limit = args.indexOf("-n");

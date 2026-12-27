@@ -97,10 +97,11 @@ Covers:
 ### Preserve optimization and chart semantics
 `dsn~optimize~1`
 
-Separate result membership, filtering, comparison selection and chart encodings. Direct pointer operations retain keyboard alternatives. Planned module: src/tools/optimization.
+The retained session service enumerates static objective-aware native results to exhaustion and preserves deliberately stopped fronts for Continue. Optimization fixes bounds for each run and does not use Compile reload. Native frontend metadata carries every objective with its source and direction. Coordinated charts will separate result membership, filtering, comparison selection and chart encodings; direct pointer operations retain keyboard alternatives.
 
 Covers:
 - `req~optimize~1`
+- `req~optimization-session~1`
 
 ### Preserve entry points and authoring choices
 `dsn~compatibility~1`

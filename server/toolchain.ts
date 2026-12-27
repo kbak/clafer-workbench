@@ -22,6 +22,17 @@ function effectiveTemporal(metadata: DeclarationMetadata, backend: SolverSetting
   return (backend === "alloy" || backend === "auto") && metadata.alloyTemporal === false ? false : true;
 }
 
+// [impl->req~optimization-session~1]
+function originalMetadata(metadata: DeclarationMetadata, closure: SourceClosure): DeclarationMetadata {
+  const map = new Map(closure.files.map(file => [file.path, file.id]));
+  const resolve = (file: string) => map.get(file) ?? file;
+  return Object.freeze({
+    ...metadata,
+    ...(metadata.assertions ? { assertions: Object.freeze(metadata.assertions.map(a => Object.freeze({ ...a, file: resolve(a.file) }))) } : {}),
+    ...(metadata.objectives ? { objectives: Object.freeze(metadata.objectives.map(o => Object.freeze({ ...o, file: resolve(o.file) }))) } : {}),
+  });
+}
+
 export interface ToolchainInstallation {
   readonly sourceRoot: string;
   readonly compilerJar: string;
@@ -212,7 +223,11 @@ export class ClaferToolchain {
         await cleanup();
         return { identity: captured.identity, requested, imports: imports.process, session: null };
       }
-      const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, requested.backend);
+      const metadata = originalMetadata(await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, requested.backend), imports.closure);
+      // [impl->req~optimization-session~1]
+      if (requested.tool === "optimize" && (metadata.error || metadata.temporal !== false || !metadata.objectives)) {
+        throw new Error(metadata.error ?? "Optimization supports static models only; use IDE for temporal exploration");
+      }
       const classes = path.resolve(import.meta.dirname, "../dist/native");
       const session = new NativeSession(this.installation.java ?? "java", ["--enable-native-access=ALL-UNNAMED", "-cp",
         [classes, this.installation.solverJar].join(path.delimiter), "org.clafer.workbench.WorkbenchRepl",
@@ -238,7 +253,7 @@ export class ClaferToolchain {
     const { process, closure, metadata } = await withWorkspace(captured.source, async (_entry, root) => {
       const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
       if (!imports.closure) return { process: imports.process, closure: null, metadata: null };
-      const metadata = await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, requested.backend);
+      const metadata = originalMetadata(await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, requested.backend), imports.closure);
       const process = await runProcess(this.installation.java ?? "java",
         ["--enable-native-access=ALL-UNNAMED", "-jar", this.installation.solverJar,
           ...solverArguments(imports.closure.entry, imports.directory, requested, undefined, effectiveTemporal(metadata, requested.backend))],

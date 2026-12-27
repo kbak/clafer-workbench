@@ -31,7 +31,16 @@ export interface AssertionDeclaration {
   /** Exact native Choco/Alloy diagnostic label, including multiline syntax. */
   readonly nativeLabel: string;
 }
+export interface ObjectiveDeclaration {
+  readonly index: number;
+  readonly direction: "min" | "max";
+  readonly source: string;
+  readonly expression: string;
+  readonly file: string;
+  readonly line: number;
+}
 export interface DeclarationMetadata {
+  readonly objectives?: readonly ObjectiveDeclaration[];
   /** Undefined means unavailable; an empty catalogue means no native assertions. */
   readonly assertions?: readonly AssertionDeclaration[];
   /** Escaped Alloy commands may restrict enumeration independently of assertion feasibility. */
@@ -62,6 +71,7 @@ export interface TraceTarget {
   readonly loop: number;
 }
 export type SessionAction =
+  | { readonly kind: "optimize" }
   | { readonly kind: "clafer-model" }
   | { readonly kind: "check"; readonly line: number | null }
   | { readonly kind: "fork"; readonly state: number; readonly ordinal: number; readonly boundsRevision: number }

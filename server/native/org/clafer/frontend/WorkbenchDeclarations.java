@@ -46,6 +46,21 @@ public final class WorkbenchDeclarations {
             Files.writeString(Path.of(args[2] + ".alloy-escapes"), String.valueOf(!org.clafer.alloy.AlloyGenerator.escapes(files.text()).isEmpty()));
             // [impl->req~assertion-checks~1]
             var sourceLines = org.clafer.alloy.solve.Constraints.text(files);
+            // [impl->req~optimization-session~1]
+            StringBuilder objectives = new StringBuilder("[");
+            for (int index = 0; index < model.model().objectives().size(); index++) {
+                var o = model.model().objectives().get(index);
+                var location = files.position(o.span().line());
+                var info = org.clafer.alloy.solve.Constraints.constraintInfoOf(files, sourceLines, o.span());
+                if (index > 0) objectives.append(',');
+                objectives.append("{\"index\":").append(index)
+                    .append(",\"direction\":").append(quote(o.maximize() ? "max" : "min"))
+                    .append(",\"source\":").append(quote(info.syntax()))
+                    .append(",\"expression\":").append(quote(ExplicitPrinter.print(o.exp())))
+                    .append(",\"file\":").append(quote(location.path()))
+                    .append(",\"line\":").append(location.line()).append('}');
+            }
+            Files.writeString(Path.of(args[2] + ".objectives"), objectives.append(']').toString());
             StringBuilder assertions = new StringBuilder("[");
             for (int index = 0; index < model.model().assertions().size(); index++) {
                 var a = model.model().assertions().get(index);

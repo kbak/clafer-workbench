@@ -143,7 +143,7 @@ These requirements refine the document, capability, lifecycle and data obligatio
 
 Compile `.cfr` source directly with the Java compiler and solve it with clafersg from the pinned 0.6.2 build. Validate the installed source revision, unchanged source checkout and reported compiler/solver versions before operations; the build must have produced the jars from that checkout. Installations are immutable for the lifetime of an adapter instance. Pass argv without a shell. Preserve the IDE/Configurator scope default of 1, optimizer scope default of 25, Configurator batch default of 10, Choco max integer 127 and Alloy max integer 31. Z3 has no UI integer-bound control. Keep requested settings separate from the backend observed in native diagnostics.
 
-Auto selection belongs to the native tool, including numeric fallback; do not infer capabilities by scanning source text. Until its backend is resolved, Auto has no guessed max-integer default. Reject Alloy optimization, Choco trace bounds, unsupported solver-specific timeouts and invalid numeric settings before launching. Configurator requests length-1 temporal configurations, using native frontend and Alloy translated-model capability to omit injected trace limits for static models and static reductions; this does not imply full temporal exploration. Finite command requests always name an instance limit; the optimizer UI's complete-front operation will use its persistent-session adapter.
+Auto selection belongs to the native tool, including numeric fallback; do not infer capabilities by scanning source text. Until its backend is resolved, IDE/Configure Auto has no guessed max-integer default. Optimize preserves the legacy enabled Auto/Choco maximum-integer override of 127. Reject Alloy optimization, Choco trace bounds, unsupported solver-specific timeouts and invalid numeric settings before launching. Configurator requests length-1 temporal configurations, using native frontend and Alloy translated-model capability to omit injected trace limits for static models and static reductions; this does not imply full temporal exploration. Finite command requests always name an instance limit; the optimizer UI's complete-front operation uses its persistent-session adapter.
 
 Covers:
 - `intent~trusted-analysis~1`
@@ -235,7 +235,7 @@ Needs: dsn, impl, utest
 
 ## Compact Dock browser shell
 
-The shell connects the current finite native adapter. Persistent REPL commands, assertion handling, typed analysis views, catalogues and chart workflows retain their own implementation tickets; a bounded optimization batch is never presented as a complete Pareto front.
+The shell connects native compilation and retained solver sessions. IDE and Configure generate explicit batches; Optimize searches a static front to exhaustion or interruption. Catalogues and chart workflows retain their own implementation tickets; a finite adapter batch is never presented as a complete Pareto front.
 
 ### Preserve stable visible workspace anchors
 `req~shell-layout~1`
@@ -676,3 +676,21 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [legacy reload/reset and Compile callback](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/client.js), [legacy generation reset](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/utils/worker.js), [legacy feature/value filtering](https://github.com/gsdlab/ClaferConfigurator/blob/d69c3b03994aa61583a0093e8cd17c6ea0f46072/Server/Client/controllers/filtering_controller.js). The old controller applied retained value filters before clearing its internal value map; the workbench keeps compatible values explicitly and reports omissions.
+
+### Enumerate and retain static optimization fronts
+`req~optimization-session~1`
+
+Optimize uses the pinned objective-aware Choco/Z3 session, with Auto delegated to the native tool. Enumerate until native exhaustion, interruption or an explicit failure; do not apply the finite adapter's batch limit or an implicit Z3 enumeration cap. Preserve every emitted original instance, including distinct configurations with tied objective vectors. Mark a front complete only on recognized exhaustion in the captured bounds; report an empty infeasible search separately. Without objectives, describe feasible-instance enumeration rather than inventing a Pareto objective. Scope and integer override checkboxes are visible beside Optimize: enabled defaults are 25 and 127 for Auto/Choco; Z3 omits the integer control. Unchecking an override omits its launch argument and labels it native/source; report the native effective bounds separately. Scope/integer settings stay fixed within a front; runtime mutations and Compile-triggered replacement cannot mix bounds or edited sources into it.
+
+Stop finishes the current native search, retains its completed record and leaves Continue available. Continue resumes the same search. Quit and Kill retain completed records with an explicit incomplete outcome unless exhaustion was already established. Completed searches retire their native process and permit a new optimization. Lost acknowledgement/reconnect cannot start or advance twice; source edits and Draft/Reference/tool switches retain captured targeting. A bounded native timeout, interrupted encoding, unknown response or malformed output must not establish a complete front. Such failures retire the search; Continue is reserved for deliberate Stop, so later exhaustion cannot hide a missing or invalid point. Keep native diagnostics and exact records available throughout.
+
+Capture every objective's actual native order, min/max direction, source location, source syntax and resolved expression from the same imported model as the results. Preserve long/multiline expressions and distinguish objective definitions from the broader quality-attribute catalogue. Reject temporal models using native frontend metadata, including source syntax that another backend can reduce to static; temporal optimization policies remain outside this UI's parity scope. Finite adapter requests remain explicitly capped and distinguish their limit from exhaustion.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+Sources: [legacy optimizer flags](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Backends/backends.json), [native Choco objective enumeration](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/REPL.java), [native Z3 certified points](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/z3/src/main/java/org/clafer/z3/ParetoSearch.java).
