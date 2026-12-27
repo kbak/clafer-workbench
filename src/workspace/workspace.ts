@@ -1,3 +1,4 @@
+import type { SessionConnection, SessionPoll, SessionView } from "../sessions/contract.ts";
 import { defaults, solverArguments } from "../toolchain/commands.ts";
 import { TOOLCHAIN } from "../toolchain/contract.ts";
 import type { CompileAllResult, SourceClosure, CompilerFormat, CompilerOptions, RawOutput, RunIdentity, SolverSettings, SolveResult, SourceDocument, Tool, CompileResult } from "../toolchain/contract.ts";
@@ -20,7 +21,7 @@ export type OperationResult =
   | { readonly kind: "compile-all"; readonly value: CompileAllResult }
   | { readonly kind: "compile"; readonly value: CompileResult }
   | { readonly kind: "solve"; readonly value: SolveResult };
-export type OperationKind = OperationResult["kind"];
+export type OperationKind = OperationResult["kind"] | "session";
 export interface OperationTicket extends Target {
   readonly sessionId: string;
   readonly operationId: string;
@@ -38,6 +39,7 @@ export interface Operation {
   readonly signal: AbortSignal;
 }
 export interface RunView {
+  readonly imports?: SourceClosure;
   readonly ticket: OperationTicket;
   readonly kind: OperationKind;
   readonly source: SourceDocument;
@@ -47,6 +49,7 @@ export interface RunView {
   readonly output: readonly RawOutput[];
   readonly identity: RunIdentity | null;
   readonly result: OperationResult | null;
+  readonly session: SessionView | null;
   readonly error: string | null;
 }
 export interface DocumentView {
@@ -81,6 +84,7 @@ interface RunState {
   output: RawOutput[];
   identity: RunIdentity | null;
   result: OperationResult | null;
+  session: SessionView | null;
   error: string | null;
 }
 interface DocumentState {
@@ -170,9 +174,9 @@ export class Workspace {
     return Object.freeze({ source: sourceOf(doc), title: contentOf(doc).title, dirty: !sameContent(doc.saved, contentOf(doc)),
       canUndo: doc.position > 0, canRedo: doc.position < doc.history.length - 1, settings: doc.settings,
       editorViews: Object.freeze({ ...doc.editorViews }), runs: Object.freeze([...doc.runs.values()].map(run => Object.freeze({
-        ticket: run.operation.ticket, kind: run.operation.kind, source: run.operation.source, settings: run.operation.settings,
+        ...((run.session?.closure ?? run.operation.imports) ? { imports: (run.session?.closure ?? run.operation.imports)! } : {}), ticket: run.operation.ticket, kind: run.operation.kind, source: run.operation.source, settings: run.operation.settings,
         status: run.status, matchesCurrentSource: run.operation.source.revision === doc.revision,
-        output: Object.freeze([...run.output]), identity: run.identity, result: run.result, error: run.error,
+        output: Object.freeze([...run.output]), identity: run.identity, result: run.result, session: run.session, error: run.error,
       }))) });
   }
 
@@ -333,7 +337,7 @@ export class Workspace {
 
   // [impl->req~workspace-operations~1]
   begin(kind: OperationKind, format: CompilerFormat = "json"): Operation {
-    if (kind !== "compile" && kind !== "compile-all" && kind !== "solve") throw new TypeError("Unsupported operation");
+    if (kind !== "compile" && kind !== "compile-all" && kind !== "solve" && kind !== "session") throw new TypeError("Unsupported operation");
     const target = this.active, doc = this.require(target);
     const lane = kind === "compile-all" ? "compile" : kind;
     const previous = doc.lanes[lane];
@@ -346,9 +350,9 @@ export class Workspace {
       documentId: doc.id, revision: doc.revision });
     const compiled = [...doc.runs.values()].findLast(run => run.result?.kind === "compile-all" &&
       run.operation.source.revision === doc.revision && run.result.value.closure && run.result.value.outputs.some(output => output.format === "json" && output.artifact !== null));
-    const imports = kind === "solve" && compiled?.result?.kind === "compile-all" ? compiled.result.value.closure : null;
+    const imports = (kind === "solve" || kind === "session") && compiled?.result?.kind === "compile-all" ? compiled.result.value.closure : null;
     const operation = Object.freeze({ ...(imports ? { imports } : {}), ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
-    doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null, result: null, error: null });
+    doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null, result: null, error: null, session: kind === "session" ? { closure: null, snapshot: null, connection: "connecting", message: null, cursor: 0, generationId: null, records: [] } : null });
     doc.lanes[lane] = ticket.operationId;
     doc.epoch++;
     return operation;
@@ -381,6 +385,57 @@ export class Workspace {
     pending.run.output.push(Object.freeze({ sequence: event.sequence, stream: event.stream, text: event.text }));
     return true;
   }
+  // [impl->req~session-recovery~1]
+  // [impl->req~session-dock~1]
+  sessionConnection(ticket: OperationTicket, connection: SessionConnection, message: string | null): boolean {
+    const pending = this.running(ticket);
+    if (!pending?.run.session) return false;
+    pending.run.session = Object.freeze({ ...pending.run.session, connection, message });
+    if (connection === "lost") { pending.run.status = "failed"; pending.run.error = message; }
+    return true;
+  }
+  sessionEvents(ticket: OperationTicket, poll: SessionPoll): boolean {
+    const pending = this.running(ticket);
+    if (!pending?.run.session) return false;
+    const run = pending.run, old = run.session!, generation = poll.snapshot.generation;
+    const source = run.operation.source;
+    if (poll.snapshot.sessionId !== ticket.operationId || generation.documentId !== source.documentId || generation.revision !== source.revision ||
+      generation.entry !== source.entry || (old.generationId !== null && old.generationId !== generation.id) ||
+      JSON.stringify(generation.requested) !== JSON.stringify(run.operation.settings) ||
+      (generation.identity && !this.identityMatches(run, generation.identity)) ||
+      poll.cursor !== old.cursor + poll.events.length || poll.snapshot.cursor < poll.cursor || poll.more !== (poll.cursor < poll.snapshot.cursor)) return false;
+    let sequence = run.output.at(-1)?.sequence ?? -1;
+    let identity = run.identity ?? generation.identity;
+    let closure = old.closure;
+    const records = [...old.records], output: RawOutput[] = [];
+    for (const [index, event] of poll.events.entries()) {
+      if (event.cursor !== old.cursor + index + 1 || ("generationId" in event && event.generationId !== generation.id)) return false;
+      if (event.kind === "generation" && (event.cursor !== 1 || event.generation.id !== generation.id || JSON.stringify(event.source) !== JSON.stringify(source))) return false;
+      if ("identity" in event) {
+        if (!this.identityMatches(run, event.identity) || (identity && JSON.stringify(identity) !== JSON.stringify(event.identity))) return false;
+        identity ??= event.identity;
+      }
+      if (event.kind === "imports") {
+        if (!identity || event.closure.inputDigest !== identity.sourceDigest ||
+          (run.operation.imports && event.closure.digest !== run.operation.imports.digest) ||
+          (closure && JSON.stringify(closure) !== JSON.stringify(event.closure))) return false;
+        closure = event.closure;
+      }
+      if (event.kind === "output") {
+        if (!Number.isSafeInteger(event.output.sequence) || event.output.sequence <= sequence || typeof event.output.text !== "string" || !["stdout", "stderr"].includes(event.output.stream)) return false;
+        sequence = event.output.sequence; output.push(event.output);
+      }
+      if (event.kind === "solutions") for (const record of event.records) records.push({ record, boundsRevision: event.boundsRevision, bounds: event.bounds });
+    }
+    if (!poll.more && records.length !== generation.records) return false;
+    run.identity = identity ? Object.freeze({ ...identity }) : null;
+    run.output.push(...freezeDeep(structuredClone(output)));
+    run.session = freezeDeep(structuredClone({ ...old, snapshot: poll.snapshot, cursor: poll.cursor,
+      generationId: generation.id, closure, records }));
+    if (!poll.more && poll.snapshot.state === "closed") run.status = "finished";
+    return true;
+  }
+
   complete(ticket: OperationTicket, result: OperationResult): boolean {
     const pending = this.running(ticket);
     if (!pending || result.kind !== pending.run.operation.kind || !this.identityMatches(pending.run, result.value.identity)) return false;

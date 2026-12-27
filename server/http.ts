@@ -4,10 +4,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { AnalysisClient } from "../src/workspace/operations.ts";
 import { ImportCache } from "./import-cache.ts";
+import { SolverSessions, SessionError } from "./sessions.ts";
+import type { SessionToolchain, SessionsOptions } from "./sessions.ts";
 import type { SourceClosure, CompilerFormat, CompilerOptions, SolverSettings, SourceDocument } from "../src/toolchain/contract.ts";
 
 interface Job { controller: AbortController; done: Promise<void> }
-export interface ServiceOptions { readonly client: AnalysisClient; readonly assets: string; readonly port?: number }
+export interface ServiceOptions { readonly client: AnalysisClient & Partial<SessionToolchain>; readonly assets: string; readonly port?: number; readonly sessions?: Omit<SessionsOptions, "client"> }
 class RequestError extends Error {
   readonly status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
@@ -51,8 +53,9 @@ function sendError(res: ServerResponse, status: number, message: string): void {
 // [impl->req~shell-transport~1]
 export async function startService(options: ServiceOptions) {
   const jobs = new Map<string, Job>(), captures = new ImportCache();
+  const sessions = options.client.openSession ? new SolverSessions({ ...options.sessions, client: options.client as AnalysisClient & SessionToolchain }) : null;
   const server = createServer((req, res) => { void handle(req, res).catch(error =>
-    sendError(res, error instanceof RequestError ? error.status : 500, error instanceof Error ? error.message : "Request failed")); });
+    sendError(res, error instanceof RequestError || error instanceof SessionError ? error.status : 500, error instanceof Error ? error.message : "Request failed")); });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(options.port ?? 0, "127.0.0.1", resolve); });
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("No loopback address was allocated");
@@ -75,6 +78,38 @@ export async function startService(options: ServiceOptions) {
       res.writeHead(200, { "Content-Type": `${asset[1]}; charset=utf-8`, "Cache-Control": "no-store" }); res.end(data); return;
     }
     if (req.method !== "POST") throw new RequestError(405, "Method not allowed");
+    if (route.startsWith("/api/session/")) {
+      if (!sessions) throw new RequestError(501, "Persistent solver sessions are unavailable");
+      const owner = identifier(req.headers["x-workbench-session"]), body = await readRequest(req);
+      const respond = (status: number, value: unknown) => {
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify(value));
+      };
+      if (route === "/api/session/hello") { respond(200, { serviceId: sessions.serviceId }); return; }
+      if (body.serviceId !== sessions.serviceId) throw new RequestError(409, "The solver service restarted; reconnect without repeating commands and start a new session explicitly");
+      const solver = identifier(body.sessionId);
+      if (route === "/api/session/poll") { respond(200, sessions.poll(owner, solver, body.after as number)); return; }
+      const requestId = identifier(body.requestId);
+      if (route === "/api/session/action") {
+        try { respond(202, sessions.action(owner, solver, requestId, body.action)); }
+        catch (error) { if (error instanceof SessionError) throw error; throw new RequestError(400, error instanceof Error ? error.message : "Invalid solver action"); }
+        return;
+      }
+      if (route !== "/api/session/start") throw new RequestError(404, "Not found");
+      const source = sourceFrom(body.source), settings = body.settings as SolverSettings;
+      if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new RequestError(400, "Solver settings are required");
+      let imports: SourceClosure | undefined;
+      if (body.imports !== undefined) {
+        const ref = body.imports as Pick<SourceClosure, "inputDigest" | "digest"> | null;
+        if (!ref || typeof ref.inputDigest !== "string" || !/^[a-f0-9]{64}$/.test(ref.inputDigest) ||
+          typeof ref.digest !== "string" || !/^[a-f0-9]{64}$/.test(ref.digest)) throw new RequestError(400, "Invalid import capture reference");
+        imports = captures.get(owner, ref);
+        if (!imports) throw new RequestError(409, "Captured imports are unavailable; Compile this source again before starting a solver");
+      }
+      try { respond(202, sessions.start(owner, { sessionId: solver, requestId, source, settings, ...(imports ? { imports } : {}) })); }
+      catch (error) { if (error instanceof SessionError) throw error; throw new RequestError(400, error instanceof Error ? error.message : "Invalid solver session"); }
+      return;
+    }
     if (!["/api/compile", "/api/compile-all", "/api/load-url", "/api/solve", "/api/cancel"].includes(route)) throw new RequestError(404, "Not found");
     const session = identifier(req.headers["x-workbench-session"]), body = await readRequest(req);
     const requestId = identifier(body.requestId), key = `${session}:${requestId}`;
@@ -133,7 +168,7 @@ export async function startService(options: ServiceOptions) {
   return { origin, server, async close() {
     const running = [...jobs.values()];
     running.forEach(job => job.controller.abort());
-    await Promise.allSettled(running.map(job => job.done));
+    await Promise.allSettled([...running.map(job => job.done), ...(sessions ? [sessions.close()] : [])]);
     await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); server.closeIdleConnections(); });
   } };
 }

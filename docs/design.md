@@ -97,7 +97,7 @@ Covers:
 ### Maintain intent-to-code links
 `dsn~traceability~1`
 
-External pinned IntentBond and OFT with requirement/design/code/test links. Native Node tests exercise the adapter and real compiler/solver processes. The initial scope runs those checks and is proposed for adoption with the first implementation PR; subsequent checks use the accepted target baseline. Semantic review remains separate from automation.
+External pinned IntentBond and OFT with requirement/design/code/test links. Native Node tests exercise the adapter and real compiler/solver processes. The initial scope and native CI were adopted through merged #18; subsequent checks use the target baseline’s scope. Semantic review remains separate from automation.
 
 Covers:
 - `req~traceability~1`
@@ -139,3 +139,20 @@ Covers:
 
 Covers:
 - `req~session-source~1`
+
+### Control and recover service-owned sessions
+`dsn~session-controls~1`
+
+`src/sessions/contract.ts` defines typed actions, actual bounds, immutable generation identity and replay events. `src/sessions/protocol.ts` validates actions, reads pinned native diagnostics and preserves exact solution records. `server/sessions.ts` serializes native work while keeping control requests and transport connections separate; request IDs prevent duplicate execution, and cursors page retained events. Native scopes are read using their backend's scope/options commands and saved scope metadata. `server/http.ts` exposes only typed actions under the loopback origin and tab identity; HTTP disconnection does not abort these service-owned sessions. The browser validates source/run identity and ordered event pages before accepting any output. Service epoch checks prevent retries against a restarted service.
+
+Covers:
+- `req~session-controls~1`
+- `req~session-recovery~1`
+
+### Bind session controls to the captured document
+`dsn~session-dock~1`
+
+`src/client/solver-session.ts` owns each browser session's service epoch, pending request identities and replay cursor. `Workspace` accepts ordered events only for the captured document/revision/run and retains exact records with their effective bounds. Compact Dock exposes lifecycle actions and native bounds without changing source/output placement. The bounds overlay uses a flat searchable native-UID table, so nesting does not consume horizontal space. A lost transport preserves the run and reconnect retries only the original request identities; a new service epoch requires a new explicit Run.
+
+Covers:
+- `req~session-dock~1`
