@@ -37,7 +37,7 @@ interface Request { fingerprint: string; state: SessionRequestState }
 function canonical(value: unknown): string {
   if (!value || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(",")}}`;
+  return `{${Object.keys(value).filter(key => (value as Record<string, unknown>)[key] !== undefined).sort().map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(",")}}`;
 }
 function fingerprint(value: unknown): string { return createHash("sha256").update(canonical(value)).digest("hex"); }
 function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }
@@ -101,13 +101,18 @@ class ManagedSession {
       // [impl->req~optimization-cache~1]
       if (this.startInput.useCache) {
         const loaded = await this.client.loadModel!(this.source, { ...(imports ? { imports } : {}), signal: this.abort.signal });
-        if (this.abort.signal.aborted) { this.generation = { ...this.generation, cache: { status: "unavailable", message: "Cache lookup cancelled" } }; return; }
+        if (this.abort.signal.aborted || this.quitRequested) {
+          this.generation = { ...this.generation, cache: { status: "unavailable", message: "Cache lookup cancelled" } };
+          this.forcedReason ??= this.quitRequested ? "quit" : "cancelled";
+          return;
+        }
         if (loaded.status !== "loaded" || !loaded.closure || !loaded.declarations) {
           this.identity(loaded.identity);
           this.notice = loaded.message ?? `Cache model preparation ${loaded.status}`;
-          this.generation = { ...this.generation, cache: { status: "unavailable", message: this.notice } };
+          this.generation = { ...this.generation, cache: { status: "unavailable", message: this.notice },
+            ...(!loaded.closure ? { interruption: searchInterruption(loaded.imports, null, "imports") } : {}) };
           this.output({ identity: loaded.identity, sequence: 0, stream: "stderr", text: this.notice + "\n" });
-          this.forcedReason ??= "tool-error"; return;
+          this.forcedReason ??= !loaded.closure && loaded.imports.end !== "exited" ? loaded.imports.end : "tool-error"; return;
         }
         this.cacheInput = { source: this.source, settings: launch, closure: loaded.closure, declarations: loaded.declarations };
         const cached = this.cache.get(this.owner, this.cacheInput);
@@ -115,6 +120,7 @@ class ManagedSession {
         this.generation = { ...this.generation, cache: { status: "miss", message: "No matching cached front; running a fresh optimization" } };
         imports = loaded.closure;
       }
+      if (this.abort.signal.aborted || this.quitRequested) { this.forcedReason ??= this.quitRequested ? "quit" : "cancelled"; return; }
       const opened = await this.client.openSession(this.source, launch, {
         ...(seed ? transferOptions(seed) : {}),
         ...(imports ? { imports } : {}), signal: this.abort.signal,
@@ -164,7 +170,10 @@ class ManagedSession {
     this.identity(identity);
     this.generation = { ...this.generation, backend: front.backend, bounds: front.bounds, declarations: front.declarations, temporal: false,
       cache: { status: "hit", origin: { identity: front.identity, completedAt: front.completedAt } } };
-    if (!this.emit({ kind: "imports", generationId: this.generation.id, closure })) return;
+    if (!this.emit({ kind: "imports", generationId: this.generation.id, closure })) {
+      this.generation = { ...this.generation, outcome: "output-limit", interruption: { kind: "output-limit", stage: "search" } };
+      return;
+    }
     let sequence = 0;
     this.output({ identity, sequence: sequence++, stream: "stdout", text: `Cache hit: replaying the completed ${front.backend} optimization from ${new Date(front.completedAt).toISOString()}. No solver was started.\nOriginal solver output follows.\n` });
     for (const output of front.output) {
@@ -176,7 +185,10 @@ class ManagedSession {
         bounds: front.bounds, records: [record], outcome: "instances" })) break;
       this.generation = { ...this.generation, records: this.generation.records + 1, epochRecords: this.generation.epochRecords + 1 };
     }
-    if (this.forcedReason) { this.generation = { ...this.generation, outcome: "output-limit" }; return; }
+    if (this.forcedReason) {
+      this.generation = { ...this.generation, outcome: "output-limit", interruption: { kind: "output-limit", stage: "search" } };
+      return;
+    }
     this.generation = { ...this.generation, outcome: front.outcome };
     this.forcedReason = "cache-hit";
     this.notice = "Cached complete result; original solver provenance retained";
@@ -486,7 +498,10 @@ class ManagedSession {
       if (action.kind === "kill") this.force("killed", "Solver killed; completed results retained");
       else {
         this.stopRequested = true;
-        if (action.kind === "quit") this.quitRequested = true;
+        if (action.kind === "quit") {
+          this.quitRequested = true;
+          if (!this.native) this.abort.abort();
+        }
         this.state = action.kind === "quit" ? "closing" : "stopping";
         if (!this.task) this.run(async () => {});
       }

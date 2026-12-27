@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 import { OptimizationCache, optimizationCacheKey } from "../server/optimization-cache.ts";
 import type { CacheInput, CachedFront } from "../server/optimization-cache.ts";
+import { SolverSessions } from "../server/sessions.ts";
 import { optimizationSummary } from "../src/shell/optimization-view.ts";
 import type { RunView } from "../src/workspace/workspace.ts";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
@@ -19,6 +21,7 @@ const front: CachedFront = { identity: { documentId: 'draft', revision: 1, runId
 test('cache identity includes complete source, imports, solver policy/limits and native metadata, independently of UI document IDs', () => {
   const key = optimizationCacheKey(input);
   assert.equal(optimizationCacheKey({ ...input, source: { ...input.source, documentId: 'reference', revision: 99, files: { 'part.cfr': 'Part ?\n', 'model.cfr': 'n -> int\n' } } }), key);
+  assert.equal(optimizationCacheKey({ ...input, settings: { ...input.settings, maxInt: undefined, solverTimeoutMs: undefined } as unknown as CacheInput['settings'] }), key);
   const alternatives: CacheInput[] = [
     { ...input, source: { ...input.source, importBase: 'https://example.org/model.cfr' } },
     { ...input, source: { ...input.source, entry: 'part.cfr' } },
@@ -49,4 +52,51 @@ test('cache expiration, LRU eviction and explicit byte rejection never substitut
 test('paged cached delivery is labelled as receiving until every retained record has arrived', () => {
   const run = { session: { records: [front.records[0]], message: null, snapshot: { state: 'closed', generation: { outcome: 'exhausted', records: 2, declarations: front.declarations, cache: { status: 'hit' } }, message: null, exit: null } } } as unknown as RunView;
   assert.match(optimizationSummary(run), /Cached result · Receiving retained results/); assert.doesNotMatch(optimizationSummary(run), /Complete/);
+});
+
+// [utest->req~optimization-cache~1]
+test('quitting during cache lookup cancels cleanly without starting a solver on a cache miss', async t => {
+  let opened = 0, aborted = false, release!: () => void, entered!: () => void;
+  const gate = new Promise<void>(r => { release = r; }), preparing = new Promise<void>(r => { entered = r; }); t.after(() => release());
+  const sessions = new SolverSessions({ client: {
+    async loadModel(_source, options) {
+      entered();
+      options?.signal?.addEventListener('abort', () => { aborted = true; });
+      await gate;
+      return { identity: { ...front.identity, runId: crypto.randomUUID() }, closure: input.closure, imports: { end: 'exited', code: 0, signal: null, stdout: '', stderr: '' }, declarations: input.declarations, status: 'loaded', message: null };
+    },
+    async openSession() { opened++; throw new Error('openSession should not run after quit during cache lookup'); }
+  } }); t.after(() => sessions.close());
+  const id = crypto.randomUUID();
+  sessions.start('owner', { sessionId: id, requestId: crypto.randomUUID(), source: input.source, settings: input.settings, useCache: true });
+  await preparing;
+  sessions.action('owner', id, crypto.randomUUID(), { kind: 'quit' });
+  release();
+  const until = Date.now() + 5000;
+  while (sessions.poll('owner', id, 0).snapshot.state !== 'closed' && Date.now() < until) await delay(5);
+  const final = sessions.poll('owner', id, 0).snapshot;
+  assert.equal(final.state, 'closed');
+  assert.equal(aborted, true);
+  assert.equal(opened, 0);
+  assert.equal(final.generation.cache?.status, 'unavailable');
+});
+
+// [utest->req~optimization-cache~1]
+test('cache replay hitting output-limit records both outcome and interruption metadata', async t => {
+  const sessions = new SolverSessions({ historyBytes: 1500, client: {
+    async loadModel() {
+      return { identity: { ...front.identity, runId: crypto.randomUUID() }, closure: input.closure, imports: { end: 'exited', code: 0, signal: null, stdout: '', stderr: '' }, declarations: input.declarations, status: 'loaded', message: null };
+    },
+    async openSession() { throw new Error('openSession should not run on cache hit'); }
+  } }); t.after(() => sessions.close());
+  const cache = (sessions as unknown as { cache: OptimizationCache }).cache;
+  cache.put('owner', input, { ...front, output: [{ sequence: 0, stream: 'stdout', text: 'x'.repeat(2000) }] });
+  const id = crypto.randomUUID();
+  sessions.start('owner', { sessionId: id, requestId: crypto.randomUUID(), source: input.source, settings: input.settings, useCache: true });
+  const until = Date.now() + 5000;
+  while (sessions.poll('owner', id, 0).snapshot.state !== 'closed' && Date.now() < until) await delay(5);
+  const final = sessions.poll('owner', id, 0).snapshot;
+  assert.equal(final.state, 'closed');
+  assert.equal(final.generation.outcome, 'output-limit');
+  assert.deepEqual(final.generation.interruption, { kind: 'output-limit', stage: 'search' });
 });

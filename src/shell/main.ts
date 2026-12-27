@@ -362,7 +362,7 @@ function renderResults(runs: readonly RunView[]): void {
   button("previous-results").disabled = page === 0;
   button("next-results").disabled = (page + 1) * 50 >= records.length;
   element("result-page-label").textContent = `${page * 50 + 1}–${Math.min((page + 1) * 50, records.length)} of ${records.length} results`;
-  const key = `${workspace.document()!.source.documentId}:${analysisView}:${format}:${run?.ticket.operationId}:${latestCompile?.ticket.operationId}:${page}:${records.length}:${run?.session?.snapshot?.state}:${run?.session?.snapshot?.generation.boundsRevision}:${run?.session?.snapshot?.generation.outcome}:${run?.session?.connection}`;
+  const key = `${workspace.document()!.source.documentId}:${analysisView}:${format}:${run?.ticket.operationId}:${latestCompile?.ticket.operationId}:${page}:${records.length}:${run?.session?.snapshot?.state}:${run?.session?.snapshot?.generation.boundsRevision}:${run?.session?.snapshot?.generation.outcome}:${run?.session?.snapshot?.generation.cache?.status}:${run?.session?.snapshot?.generation.interruption?.kind}:${run?.session?.connection}`;
   if (!nativeView && activeSolutionPanel) { activeSolutionPanel.deactivate(); activeSolutionPanel = null; }
   if (!nativeView && analysisView !== "matrix" && analysisView !== "assertions" && analysisView !== "runtime-model" && key === lastResultsKey) return;
   lastResultsKey = key;
@@ -840,14 +840,14 @@ button("run-details").onclick = () => {
     if (run.kind === "session" && run.settings.backend === "z3") pre.textContent += `\nRequested time per solver check: ${run.settings.solverTimeoutMs === undefined ? "native/source default" : `${run.settings.solverTimeoutMs} ms`}\nRequested encoding time limit: ${run.settings.encodingTimeoutMs === undefined ? "native/source default" : `${run.settings.encodingTimeoutMs} ms`}`;
     if (generation?.cache) {
       pre.textContent += `\nCache: ${generation.cache.status}${generation.cache.message ? ` · ${generation.cache.message}` : ""}`;
-      if (generation.cache.origin) pre.textContent += `\nOriginal optimization: ${new Date(generation.cache.origin.completedAt).toLocaleString()} · revision ${generation.cache.origin.identity.revision} · ${generation.backend}\nNo solver was started for this cache hit; source/import contents and settings match the original run.`;
+      if (generation.cache.origin) pre.textContent += `\nOriginal optimization: ${new Date(generation.cache.origin.completedAt).toLocaleString()} · run ${generation.cache.origin.identity.runId} · revision ${generation.cache.origin.identity.revision} · ${generation.backend}\nNo solver was started for this cache hit; source/import contents and settings match the original run.`;
     }
     if (generation?.interruption) pre.textContent += `\n${interruptionSummary(generation.interruption)}${generation.interruption.diagnostic ? `\nNative diagnostic: ${generation.interruption.diagnostic}` : ""}`;
+    if (generation?.bounds) pre.textContent += `\nEffective bounds: ${JSON.stringify(generation.bounds)}`;
     if (run.reloadFrom) {
       const previous = runs.find(item => item.ticket.operationId === run.reloadFrom);
       pre.textContent += `\nReplaces: revision ${previous?.ticket.revision ?? "unknown"}\nReload: ${reload?.status ?? run.session?.connection ?? "pending"}`;
       if (generation?.launch) pre.textContent += `\nActual launch: ${generation.launch.backend}, scope ${generation.launch.scope}, inference ${generation.launch.scopeStrategy ?? "native default"}`;
-      if (generation?.bounds) pre.textContent += `\nEffective bounds: ${JSON.stringify(generation.bounds)}`;
       if (reload?.message) pre.textContent += `\n${reload.message}`;
     }
     const raw = document.createElement("details"), rawLabel = document.createElement("summary"), rawText = document.createElement("pre");
