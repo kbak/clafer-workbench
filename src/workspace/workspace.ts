@@ -325,7 +325,7 @@ export class Workspace {
   appendOutput(ticket: OperationTicket, event: RawOutput & { readonly identity: RunIdentity }): boolean {
     const pending = this.running(ticket);
     if (!pending || !this.identityMatches(pending.run, event.identity) || !Number.isSafeInteger(event.sequence) ||
-      event.sequence <= (pending.run.output.at(-1)?.sequence ?? 0) || !["stdout", "stderr"].includes(event.stream) || typeof event.text !== "string") return false;
+      event.sequence <= (pending.run.output.at(-1)?.sequence ?? -1) || !["stdout", "stderr"].includes(event.stream) || typeof event.text !== "string") return false;
     pending.run.identity ??= Object.freeze({ ...event.identity });
     pending.run.output.push(Object.freeze({ sequence: event.sequence, stream: event.stream, text: event.text }));
     return true;

@@ -328,3 +328,13 @@ test("dispatch is single-use, session-bound and reports a mismatched response as
   assert.equal(w.document()!.runs[0]!.result, null);
   assert.equal(w.shouldWarnBeforeLeaving, false);
 });
+
+// [utest->req~workspace-operations~1]
+test("retain the first native chunk numbered zero, including a whole compiler error in one chunk", () => {
+  const w = new Workspace(source("A\n [ missing ]\n")), op = w.begin("compile");
+  const event = { identity: identity(op), stream: "stderr" as const, text: "Unknown name: missing\n" };
+  assert.equal(w.appendOutput(op.ticket, { ...event, sequence: -1 }), false);
+  assert.equal(w.appendOutput(op.ticket, { ...event, sequence: 0 }), true);
+  assert.equal(w.appendOutput(op.ticket, { ...event, sequence: 0 }), false);
+  assert.deepEqual(w.document()!.runs[0]!.output, [{ sequence: 0, stream: "stderr", text: event.text }]);
+});

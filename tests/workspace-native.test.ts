@@ -51,6 +51,10 @@ test("failed native recompilation preserves previously generated results and bot
   if (compile!.result?.kind === "compile") {
     assert.equal(compile!.result.value.artifact, null);
     assert.notEqual(compile!.result.value.process.code, 0);
+    for (const stream of ["stdout", "stderr"] as const) {
+      assert.equal(compile!.output.filter(event => event.stream === stream).map(event => event.text).join(""),
+        compile!.result.value.process[stream]);
+    }
   }
   assert.ok(solve!.output.length > 0);
   assert.match(compile!.output.map(event => event.text).join(""), /missing/);
