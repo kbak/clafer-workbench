@@ -272,3 +272,17 @@ dialog p { line-height:1.7; }
 .objective-values th:first-child { width:120px; min-width:120px; max-width:120px; }
 .objective-values-paging { display:flex; align-items:center; gap:6px; padding-top:6px; }
 .objective-page { width:54px; }
+
+.objective-values th:not(:first-child), .objective-values td { width:150px; min-width:150px; max-width:150px; }
+.objective-values thead th { height:auto; vertical-align:top; }
+.objective-values thead label { display:flex; gap:4px; align-items:center; margin-top:3px; font-weight:normal; }
+.objective-values thead input { min-width:0; width:118px; min-height:22px; font:11px ui-monospace,Consolas,monospace; padding:2px 3px; }
+.objective-values input[aria-invalid="true"] { border-color:#b32f35; }
+.objective-filter-status { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:11px; }
+.objective-range-error { min-height:16px; line-height:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#9d2430 !important; }
+.matrix-objective-filters { font-size:11px; color:#526579; }
+
+.objectives-host > .result-summary { padding:4px 8px; }
+.objective-filter-status .objective-filter-counts { margin-right:auto; }
+.objective-values-panel .objective-filter-counts { margin:3px 0; font-size:11px; }
+.objective-values-panel .objective-range-error { margin:2px 0; font-size:11px; }

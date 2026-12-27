@@ -1,3 +1,5 @@
+import { ObjectiveModel } from "./objective-model.ts";
+import type { ObjectiveDeclaration } from "../sessions/contract.ts";
 import { compareExact, decimal, rational } from "./exact.ts";
 import type { ExactNumber } from "./exact.ts";
 import type { ResultDeclaration } from "./schema.ts";
@@ -67,6 +69,8 @@ export function valueText(value: ResultValue): string {
 // [impl->req~matrix-filters~1]
 export class MatrixModel {
   readonly dataset: ResultDataset;
+  readonly objectives: ObjectiveModel;
+  #objectiveRevision = 0;
   readonly #rows = new Map<string, MatrixRow>();
   readonly #structural = new Set<string>();
   readonly #children = new Map<string | null, MatrixRow[]>();
@@ -81,8 +85,8 @@ export class MatrixModel {
   #sort: { key: string; direction: Exclude<SortDirection, "original"> } | null = null;
   #page = 0;
   #rowPage = 0;
-  constructor(dataset: ResultDataset) {
-    this.dataset = dataset;
+  constructor(dataset: ResultDataset, goals: readonly ObjectiveDeclaration[] = []) {
+    this.dataset = dataset; this.objectives = new ObjectiveModel(dataset, goals);
     const visit = (path: readonly string[]): void => {
       const row = this.#addRow(path);
       if (!row.recursive) for (const child of dataset.schema.children(row.declaration.uid)) visit([...path, child.uid]);
@@ -117,7 +121,7 @@ export class MatrixModel {
     for (const variant of this.dataset.records.slice(this.#seen)) for (const state of variant.states) for (const node of state.nodes) this.#addRow(node.projectionPath);
     this.#seen = this.dataset.records.length; this.#revision++; return true;
   }
-  get revision(): number { return this.#revision; }
+  get revision(): number { return this.#revision + this.objectives.revision; }
   get query(): string { return this.#query; }
   get qualities(): boolean { return this.#qualities; }
   get distinct(): boolean { return this.#distinct; }
@@ -201,13 +205,13 @@ export class MatrixModel {
     return { retained, omitted };
   }
   clearFilter(key: string): void { this.row(key); this.#filters.delete(key); this.#page = 0; this.#revision++; }
-  resetFilters(): void { this.#filters.clear(); this.#page = 0; this.#revision++; }
+  resetFilters(): void { this.objectives.reset(); this.#filters.clear(); this.#page = 0; this.#revision++; }
   sortDirection(key: string): SortDirection { return this.#sort?.key === key ? this.#sort.direction : "original"; }
   sort(key: string, direction: SortDirection): void {
     if (!this.row(key).numeric) throw new Error("This row is not numeric");
     this.#sort = direction === "original" ? null : { key, direction }; this.#page = 0; this.#revision++;
   }
-  page(value: number): void { if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid variant page"); this.#page = value; this.#revision++; }
+  page(value: number): void { if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid variant page"); this.#objectiveRevision = this.objectives.revision; this.#page = value; this.#revision++; }
   rowPage(value: number): void { if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid row page"); this.#rowPage = value; this.#revision++; }
   remove(id: string): void { if (this.dataset.remove(id)) this.#revision++; }
   undo(): void { if (this.dataset.undo() !== null) this.#revision++; }
@@ -222,8 +226,11 @@ export class MatrixModel {
   }
   snapshot(): MatrixSnapshot {
     this.sync();
+    if (this.#objectiveRevision !== this.objectives.revision) { this.#page = 0; this.#objectiveRevision = this.objectives.revision; }
     const working = this.dataset.working();
     const matching = working.filter(variant => {
+      // [impl->req~objective-ranges~1]
+      if (!this.objectives.matches(variant)) return false;
       for (const [key, f] of this.#filters) {
         const cell = this.cell(this.row(key), variant);
         if (!cell.stateAvailable) return false;
