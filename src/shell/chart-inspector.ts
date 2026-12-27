@@ -5,6 +5,7 @@ import type { MatrixPanel } from './matrix-view.ts';
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text: string): HTMLElementTagNameMap[K] => { const n=document.createElement(tag);n.textContent=text;return n; };
 // [impl->req~bubble-chart~1]
 // [impl->req~parallel-chart~1]
+// [impl->req~spider-chart~1]
 export function inspectChartVariant(matrix: MatrixPanel, run: RunView, variant: ResultVariant, overlay: (title:string)=>HTMLElement, reason?:string): void {
   const host=overlay(`Objective values · variant ${variant.ordinal}`),origin=importedOrigin(run,variant.ordinal);
   host.append(make('p',`${run.ticket.slot} · captured revision ${run.ticket.revision}${run.matchesCurrentSource?'':' · editor has newer changes'}`));
