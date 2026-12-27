@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BACKENDS, compilerArguments, defaults, solverArguments } from "../src/toolchain/commands.ts";
+import { BACKENDS, compilerArguments, defaults, solverArguments, replArguments } from "../src/toolchain/commands.ts";
 
 // [utest->req~native-commands~1]
 test("legacy workspace defaults and supported backend controls are explicit", () => {
@@ -41,4 +41,18 @@ test("reject unsupported and malformed settings before invoking a solver", () =>
   assert.throws(() => solverArguments("m.cfr", ".", { backend: "alloy", tool: "configure", limit: 10, traceLength: 2 }));
   const args = solverArguments("m.cfr", ".", { backend: "alloy", tool: "configure", limit: 10 });
   assert.equal(args[args.indexOf("--tl") + 1], "1");
+});
+
+// [utest->req~session-source~1]
+// [utest->req~native-commands~1]
+test("interactive arguments retain backend settings without a finite process limit", () => {
+  const configuration = replArguments("m.cfr", ".", defaults("configure", "alloy"));
+  assert.ok(configuration.includes("--repl")); assert.ok(!configuration.includes("-n"));
+  assert.equal(configuration[configuration.indexOf("--tl") + 1], "1");
+  const zero = replArguments("m.cfr", ".", { ...defaults("ide", "z3"), scope: 0 });
+  assert.equal(zero[zero.indexOf("--scope") + 1], "0");
+  for (const backend of ["auto", "choco", "alloy"] as const) {
+    assert.throws(() => replArguments("m.cfr", ".", { ...defaults("ide", backend), scope: 0 }));
+  }
+  assert.throws(() => replArguments("m.cfr", ".", defaults("optimize", "choco")), /complete-front/);
 });

@@ -123,3 +123,19 @@ The workspace captures the latest successful compilation closure only for a matc
 Covers:
 - `req~compiler-workflow~1`
 - `req~source-imports~1`
+
+### Frame the unchanged native interactive solver
+`dsn~session-process~1`
+
+`server/native/org/clafer/workbench/WorkbenchRepl.java` delegates to the pinned clafersg entry point and frames its raw output separately from actual stdin-read boundaries. It does not recognize completion by matching prompt text or implement solver commands. `server/repl-process.ts` owns the single process, serial input, output decoding and process-group termination. Ready replies have no invented exit status or solver outcome. This is the transport foundation for the service-owned session and browser lifecycle work in #7.
+
+Covers:
+- `req~session-process~1`
+
+### Own source staging for the native session lifetime
+`dsn~session-source~1`
+
+`ClaferToolchain.openSession` captures the source/settings, verifies the installation, reuses the native import capture and launches the framed REPL. `server/native-session.ts` keeps the captured identity on command replies and owns workspace cleanup after process closure. The finite-operation staging helper shares the same allocation/cleanup behavior. Batch size is captured for the future controller but is removed from the native REPL argv. The internal raw-command API is not an HTTP interface.
+
+Covers:
+- `req~session-source~1`
