@@ -431,3 +431,73 @@ test("scope editing stays bounded for hundreds of declarations and deep repeated
   await anchors(page); await page.keyboard.press("Escape");
   await page.locator("#quit").click(); await waitStatus(page, /Session closed/);
 });
+
+// [utest->req~session-reload~1]
+// [utest->req~shell-layout~1]
+test("Compile reloads its captured Reference in the background, preserves visible results during preparation, and survives optional export failure", async t => {
+  const native = new ClaferToolchain(installationFromRoot(process.env.CLAFER_TOOLCHAIN_ROOT!));
+  let release!: () => void, markEntered!: () => void;
+  const entered = new Promise<void>(resolve => { markEntered = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; }); t.after(() => release());
+  const local = await startService({ assets: path.resolve("dist"), client: {
+    compile: native.compile.bind(native), solve: native.solve.bind(native),
+    async compileAll(...args) {
+      const compiled = await native.compileAll(...args);
+      return { ...compiled, status: "partial" as const, outputs: compiled.outputs.map(output => output.format === "alloy" ?
+        { ...output, artifact: null, artifacts: [], process: { ...output.process, code: 1, stderr: "Optional Alloy export failed" } } : output) };
+    },
+    async openSession(...args) {
+      if (args[0].files[args[0].entry]!.includes("C ?")) { markEntered(); await held; }
+      return native.openSession(...args);
+    },
+  } }); t.after(() => local.close());
+  const { page } = await pageFor(t); await page.goto(local.origin);
+  const draft = await source(page); await open(page, "A ?\nB ?\n", "Reload.cfr", true);
+  await page.locator("#backend").selectOption("choco"); await page.locator("#run").click(); await waitStatus(page, /Batch complete/);
+  await page.locator("#scope").fill("3"); await page.locator("#set-scope").click();
+  await page.waitForFunction(() => document.querySelector("#effective-bounds")!.textContent!.includes("scope 3"));
+  await page.locator("#maxint").fill("8"); await page.locator("#set-maxint").click();
+  await page.waitForFunction(() => document.querySelector("#effective-bounds")!.textContent!.includes("max 8"));
+  const before = await boxes(page), oldResults = await page.locator("#results section").allTextContents();
+  await edit(page, "A ?\nB ?\nC ?\n"); await page.locator("#compile").click();
+  await page.waitForFunction(() => document.querySelector("#session-state")!.textContent!.includes("Reload revision"));
+  await entered; assert.deepEqual(await page.locator("#results section").allTextContents(), oldResults);
+  assert.equal(await page.locator("#compile").isDisabled(), true); assert.equal(await page.locator("#next").isDisabled(), true);
+  assert.equal(await page.locator("#stop").innerText(), "Cancel reload");
+  assert.deepEqual(await boxes(page), before, "preparation must not move source/output/results panes");
+  await edit(page, "A ?\nB ?\nC ?\nLaterEdit ?\n");
+  await page.locator('[data-slot="draft"]').click(); assert.equal(await source(page), draft);
+  await page.locator('[data-tool="configure"]').click(); assert.equal(await page.locator("#session-state").innerText(), "No solver session loaded");
+  release();
+  await page.locator('[data-tool="ide"]').click(); await page.locator('[data-slot="reference"]').click();
+  await page.waitForFunction(() => document.querySelector("#stop")!.textContent === "Stop batch" && !document.querySelector<HTMLButtonElement>("#next")!.disabled);
+  assert.match(await page.locator("#session-state").innerText(), /editor has newer edits/);
+  assert.match(await source(page), /LaterEdit/); assert.doesNotMatch(await page.locator("#results").innerText(), /LaterEdit/);
+  assert.match(await page.locator("#effective-bounds").innerText(), /scope 3.*max 8/);
+  assert.match(await page.locator(".output-log").innerText(), /Reload \(includes provisional startup output\)/);
+  await page.locator("#run-details").click(); const detailBox = await boxes(page); assert.deepEqual(detailBox, before);
+  const reload = page.locator("#overlay-body section").filter({ has: page.locator("h3", { hasText: "Reload · reference" }) });
+  assert.match(await reload.innerText(), /Reload: committed/); assert.match(await reload.innerText(), /Actual launch: choco, scope 3/);
+  await reload.getByText("Scope and integer transfer", { exact: true }).click(); assert.match(await reload.innerText(), /New scope: C/);
+  await anchors(page);
+});
+
+// [utest->req~session-reload~1]
+test("Cancel reload returns to the old usable session and never replaces its results", async t => {
+  const native = new ClaferToolchain(installationFromRoot(process.env.CLAFER_TOOLCHAIN_ROOT!));
+  let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; }); t.after(() => release());
+  const local = await startService({ assets: path.resolve("dist"), client: { compile: native.compile.bind(native), compileAll: native.compileAll.bind(native), solve: native.solve.bind(native),
+    async openSession(...args) { if (args[0].files[args[0].entry]!.includes("Replacement")) await held; return native.openSession(...args); },
+  } }); t.after(() => local.close());
+  const { page } = await pageFor(t); await page.goto(local.origin);
+  await edit(page, "A ?\nB ?\n"); await page.locator("#run").click(); await waitStatus(page, /Batch complete/);
+  const oldOrigin = await page.locator("#result-origin").innerText();
+  await edit(page, "A ?\nB ?\nReplacement ?\n"); await page.locator("#compile").click();
+  await page.waitForFunction(() => document.querySelector("#stop")!.textContent === "Cancel reload" && !document.querySelector<HTMLButtonElement>("#stop")!.disabled);
+  await page.locator("#stop").click(); release();
+  await page.waitForFunction(() => document.querySelector("#stop")!.textContent === "Stop batch" && !document.querySelector<HTMLButtonElement>("#next")!.disabled);
+  assert.ok((await page.locator("#result-origin").innerText()).startsWith(oldOrigin));
+  assert.doesNotMatch(await page.locator("#results").innerText(), /Replacement/);
+  await page.locator("#next").click(); await page.waitForFunction(() => document.querySelectorAll("#results section").length === 2);
+  assert.match(await page.locator("#session-state").innerText(), /editor has newer edits/); await anchors(page);
+});

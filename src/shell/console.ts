@@ -2,6 +2,7 @@ import type { DocumentView } from "../workspace/workspace.ts";
 interface ConsoleView { node: HTMLPreElement; counts: Map<string, number>; blocks: Map<string, HTMLElement>; follow: boolean; scroll: number }
 
 // [impl->req~shell-console~1]
+// [impl->req~session-reload~1]
 export class OutputConsole {
   private readonly views = new Map<string, ConsoleView>();
   private current: ConsoleView | undefined;
@@ -51,7 +52,7 @@ export class OutputConsole {
         block = document.createElement("span");
         block.className = "output-run";
         const title = document.createElement("span"); title.className = "output-origin";
-        title.textContent = `${run.kind.startsWith("compile") ? "Compile" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}\n`;
+        title.textContent = `${run.reloadFrom ? "Reload (includes provisional startup output)" : run.kind.startsWith("compile") ? "Compile" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}\n`;
         block.append(title); view.node.append(block); view.blocks.set(run.ticket.operationId, block);
       }
       for (const output of run.output.slice(count)) {

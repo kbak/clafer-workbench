@@ -29,6 +29,8 @@ export interface OperationTicket extends Target {
   readonly revision: number;
 }
 export interface Operation {
+  readonly reloadTarget?: string;
+  readonly reloadFrom?: string;
   readonly imports?: SourceClosure;
   readonly ticket: OperationTicket;
   readonly kind: OperationKind;
@@ -39,6 +41,7 @@ export interface Operation {
   readonly signal: AbortSignal;
 }
 export interface RunView {
+  readonly reloadFrom?: string;
   readonly imports?: SourceClosure;
   readonly ticket: OperationTicket;
   readonly kind: OperationKind;
@@ -53,6 +56,8 @@ export interface RunView {
   readonly error: string | null;
 }
 export interface DocumentView {
+  readonly activeSessionId: string | null;
+  readonly pendingReloadId: string | null;
   readonly source: SourceDocument;
   readonly title: string;
   readonly dirty: boolean;
@@ -78,6 +83,7 @@ export interface SaveCapture extends Target {
 }
 interface RunState {
   operation: Operation;
+  reloadAttempted?: boolean;
   controller: AbortController;
   dispatched: boolean;
   status: RunView["status"];
@@ -97,7 +103,7 @@ interface DocumentState {
   settings: SolverSettings;
   editorViews: Record<string, EditorView>;
   runs: Map<string, RunState>;
-  lanes: Partial<Record<OperationKind, string>>;
+  lanes: Partial<Record<OperationKind | "reload", string>>;
 }
 interface ToolState { slot: Slot; draft: DocumentState; reference: DocumentState | null }
 interface PendingOpen { proposal: OpenProposal; content: SourceContent; expected: string; unsaved: boolean }
@@ -172,8 +178,11 @@ export class Workspace {
     const doc = this.find(target);
     if (!doc) return null;
     return Object.freeze({ source: sourceOf(doc), title: contentOf(doc).title, dirty: !sameContent(doc.saved, contentOf(doc)),
+      activeSessionId: doc.lanes.session ?? null,
+      pendingReloadId: doc.lanes.reload && isActive(doc.runs.get(doc.lanes.reload)!) ? doc.lanes.reload : null,
       canUndo: doc.position > 0, canRedo: doc.position < doc.history.length - 1, settings: doc.settings,
       editorViews: Object.freeze({ ...doc.editorViews }), runs: Object.freeze([...doc.runs.values()].map(run => Object.freeze({
+        ...(run.operation.reloadFrom ? { reloadFrom: run.operation.reloadFrom } : {}),
         ...((run.session?.closure ?? run.operation.imports) ? { imports: (run.session?.closure ?? run.operation.imports)! } : {}), ticket: run.operation.ticket, kind: run.operation.kind, source: run.operation.source, settings: run.operation.settings,
         status: run.status, matchesCurrentSource: run.operation.source.revision === doc.revision,
         output: Object.freeze([...run.output]), identity: run.identity, result: run.result, session: run.session, error: run.error,
@@ -339,6 +348,7 @@ export class Workspace {
   begin(kind: OperationKind, format: CompilerFormat = "json"): Operation {
     if (kind !== "compile" && kind !== "compile-all" && kind !== "solve" && kind !== "session") throw new TypeError("Unsupported operation");
     const target = this.active, doc = this.require(target);
+    if (doc.lanes.reload && isActive(doc.runs.get(doc.lanes.reload)!) && ["compile", "compile-all", "session"].includes(kind)) throw new Error("Finish or cancel the pending reload before starting another Compile or Run");
     const lane = kind === "compile-all" ? "compile" : kind;
     const previous = doc.lanes[lane];
     if (previous) {
@@ -351,10 +361,34 @@ export class Workspace {
     const compiled = [...doc.runs.values()].findLast(run => run.result?.kind === "compile-all" &&
       run.operation.source.revision === doc.revision && run.result.value.closure && run.result.value.outputs.some(output => output.format === "json" && output.artifact !== null));
     const imports = (kind === "solve" || kind === "session") && compiled?.result?.kind === "compile-all" ? compiled.result.value.closure : null;
-    const operation = Object.freeze({ ...(imports ? { imports } : {}), ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
+    const activeSession = doc.lanes.session ? doc.runs.get(doc.lanes.session) : undefined;
+    const reloadTarget = kind === "compile-all" && activeSession && isActive(activeSession) ? doc.lanes.session : undefined;
+    const operation = Object.freeze({ ...(reloadTarget ? { reloadTarget } : {}), ...(imports ? { imports } : {}), ticket, kind, source: sourceOf(doc), settings: doc.settings, format, compiler: Object.freeze(doc.settings.scopeStrategy ? { scopeStrategy: doc.settings.scopeStrategy } : {}), signal: controller.signal });
     doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null, result: null, error: null, session: kind === "session" ? { closure: null, snapshot: null, connection: "connecting", message: null, cursor: 0, generationId: null, records: [] } : null });
     doc.lanes[lane] = ticket.operationId;
     doc.epoch++;
+    return operation;
+  }
+  // [impl->req~session-reload~1]
+  beginReload(compilation: OperationTicket): Operation | null {
+    const doc = this.find(compilation), compiled = doc?.runs.get(compilation.operationId);
+    if (compilation.sessionId !== this.sessionId || !doc || doc.id !== compilation.documentId || !compiled ||
+      doc.lanes.compile !== compilation.operationId || compiled.status !== "finished" || compiled.reloadAttempted || compiled.operation.signal.aborted ||
+      compiled.result?.kind !== "compile-all" || compiled.operation.ticket.revision !== compilation.revision) return null;
+    const from = compiled.operation.reloadTarget, previous = from ? doc.runs.get(from) : undefined;
+    const batch = compiled.result.value, primary = batch.outputs.find(output => output.format === "json");
+    if (!from || doc.lanes.session !== from || !previous || !isActive(previous) ||
+      previous.session?.snapshot?.state === "closing" || previous.session?.snapshot?.state === "closed" ||
+      !batch.closure || batch.status === "cancelled" || !primary?.artifact || primary.process.end !== "exited" || primary.process.code !== 0 ||
+      (doc.lanes.reload && isActive(doc.runs.get(doc.lanes.reload)!))) return null;
+    const controller = new AbortController();
+    const ticket = Object.freeze({ ...compilation, operationId: crypto.randomUUID() });
+    const operation: Operation = Object.freeze({ ticket, kind: "session", reloadFrom: from,
+      source: compiled.operation.source, settings: compiled.operation.settings, compiler: compiled.operation.compiler,
+      format: "json", imports: batch.closure, signal: controller.signal });
+    doc.runs.set(ticket.operationId, { operation, controller, dispatched: false, status: "running", output: [], identity: null,
+      result: null, error: null, session: { closure: null, snapshot: null, connection: "connecting", message: null, cursor: 0, generationId: null, records: [] } });
+    compiled.reloadAttempted = true; doc.lanes.reload = ticket.operationId; doc.epoch++;
     return operation;
   }
   claimOperation(operation: Operation): boolean {
@@ -368,7 +402,7 @@ export class Workspace {
     if (ticket.sessionId !== this.sessionId) return null;
     const doc = this.find(ticket), run = doc?.runs.get(ticket.operationId);
     if (!doc || doc.id !== ticket.documentId || !run || !isActive(run) ||
-      ticket.revision !== run.operation.ticket.revision || doc.lanes[run.operation.kind === "compile-all" ? "compile" : run.operation.kind] !== ticket.operationId) return null;
+      ticket.revision !== run.operation.ticket.revision || (run.operation.kind !== "session" && doc.lanes[run.operation.kind === "compile-all" ? "compile" : run.operation.kind] !== ticket.operationId)) return null;
     return { doc, run };
   }
   private identityMatches(run: RunState, identity: RunIdentity): boolean {
@@ -402,6 +436,8 @@ export class Workspace {
     if (poll.snapshot.sessionId !== ticket.operationId || generation.documentId !== source.documentId || generation.revision !== source.revision ||
       generation.entry !== source.entry || (old.generationId !== null && old.generationId !== generation.id) ||
       JSON.stringify(generation.requested) !== JSON.stringify(run.operation.settings) ||
+      (run.operation.reloadFrom ? poll.snapshot.reload?.fromSessionId !== run.operation.reloadFrom : poll.snapshot.reload !== undefined) ||
+      (old.snapshot?.reload && old.snapshot.reload.status !== "preparing" && old.snapshot.reload.status !== poll.snapshot.reload?.status) ||
       (generation.identity && !this.identityMatches(run, generation.identity)) ||
       poll.cursor !== old.cursor + poll.events.length || poll.snapshot.cursor < poll.cursor || poll.more !== (poll.cursor < poll.snapshot.cursor)) return false;
     let sequence = run.output.at(-1)?.sequence ?? -1;
@@ -425,6 +461,7 @@ export class Workspace {
         if (!Number.isSafeInteger(event.output.sequence) || event.output.sequence <= sequence || typeof event.output.text !== "string" || !["stdout", "stderr"].includes(event.output.stream)) return false;
         sequence = event.output.sequence; output.push(event.output);
       }
+      if (event.kind === "reload" && (event.reload.fromSessionId !== run.operation.reloadFrom || event.reload.status !== poll.snapshot.reload?.status)) return false;
       if (event.kind === "solutions") for (const record of event.records) records.push({ record, boundsRevision: event.boundsRevision, bounds: event.bounds });
     }
     if (!poll.more && records.length !== generation.records) return false;
@@ -432,7 +469,13 @@ export class Workspace {
     run.output.push(...freezeDeep(structuredClone(output)));
     run.session = freezeDeep(structuredClone({ ...old, snapshot: poll.snapshot, cursor: poll.cursor,
       generationId: generation.id, closure, records }));
-    if (!poll.more && poll.snapshot.state === "closed") run.status = "finished";
+    if (!poll.more && poll.snapshot.reload?.status === "committed" && pending.doc.lanes.reload === ticket.operationId && pending.doc.lanes.session === run.operation.reloadFrom) {
+      pending.doc.lanes.session = ticket.operationId; delete pending.doc.lanes.reload; pending.doc.epoch++;
+    }
+    if (!poll.more && poll.snapshot.state === "closed") {
+      run.status = "finished";
+      if (pending.doc.lanes.reload === ticket.operationId) delete pending.doc.lanes.reload;
+    }
     return true;
   }
 

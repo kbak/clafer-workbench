@@ -135,7 +135,7 @@ Covers:
 ### Own source staging for the native session lifetime
 `dsn~session-source~1`
 
-`ClaferToolchain.openSession` captures the source/settings, verifies the installation, reuses the native import capture and launches the framed REPL. `server/native-session.ts` keeps the captured identity on command replies and owns workspace cleanup after process closure. The finite-operation staging helper shares the same allocation/cleanup behavior. Batch size is captured for the future controller but is removed from the native REPL argv. The internal raw-command API is not an HTTP interface.
+`ClaferToolchain.openSession` captures the source/settings, verifies the installation, reuses the native import capture and launches the framed REPL. `server/native-session.ts` keeps the captured identity on command replies and owns workspace cleanup after process closure. The finite-operation staging helper shares the same allocation/cleanup behavior. Batch size is captured for the service controller but is removed from the native REPL argv. The internal raw-command API is not an HTTP interface.
 
 Covers:
 - `req~session-source~1`
@@ -162,8 +162,18 @@ Covers:
 
 A small native frontend adapter exports each declaration's UID, containment path segments and kind from the same captured source used by the solver. Native metadata failures remain explicit; ordinary solver startup can still report its own supported outcome. The service includes immutable declaration metadata with the generation; the bounds overlay searches paths and UIDs and keeps its existing pagination.
 
-`src/sessions/scope-transfer.ts` matches unique structured path/kind keys, preserving unmatched and ambiguous cases as report entries. `server/session-transfer.ts` prepares fresh-session launch settings and applies the mapping through native scope-file/reload commands in the candidate's private workspace. It reads effective bounds back and obtains a new solution only after restoration, leaving provisional startup solutions out of the returned records. The small `WorkbenchZ3` bridge calls the pinned native Z3 entry point to retain either source-domain or Choco-range semantics after Auto fallback; it does not reselect a backend from the edited model. Alloy restoration includes newly inferred abstract bounds so loading a sidecar agrees with native reload merging rather than raising unlisted abstract bounds. The old session remains independently owned and usable. Atomic service/browser replacement is the next consumer of this internal contract, not implied by this adapter.
+`src/sessions/scope-transfer.ts` matches unique structured path/kind keys, preserving unmatched and ambiguous cases as report entries. `server/session-transfer.ts` prepares fresh-session launch settings and applies the mapping through native scope-file/reload commands in the candidate's private workspace. It reads effective bounds back and obtains a new solution only after restoration, leaving provisional startup solutions out of the returned records. The small `WorkbenchZ3` bridge calls the pinned native Z3 entry point to retain either source-domain or Choco-range semantics after Auto fallback; it does not reselect a backend from the edited model. Alloy restoration includes newly inferred abstract bounds so loading a sidecar agrees with native reload merging rather than raising unlisted abstract bounds. The old session remains independently owned and usable. The owned replacement workflow below consumes this internal contract; the adapter alone does not retire or promote sessions.
 
 Covers:
 - `req~session-declarations~1`
 - `req~session-scope-transfer~1`
+
+### Commit native reload as an owned session replacement
+`dsn~session-reload~1`
+
+`SolverSessions` reserves the exact old session for one candidate. It pauses the remainder of the old batch, captures acknowledged native settings, and uses the transfer adapter over the compiled source closure. A committed reload snapshot is published only after restoration and a ready search; the old session then quits. Failed preparation releases the old session and closes the candidate. Request identity, owner and service epoch govern acceptance/replay, including acknowledgements after compilation-cache eviction.
+
+`Workspace` records the target when Compile begins and keeps the active and candidate lanes distinct. It creates a candidate from the completed compile operation's captured source/settings/imports, validates its ordered event pages and promotes only after replay reaches the committed snapshot. `SolverSessionClient` sends the captured replacement relation with its existing retry identity. Compact Dock retains old results during preparation, labels provisional raw output, changes Stop batch to Cancel reload within the same fixed-width control and reports the transfer in details without moving source/output.
+
+Covers:
+- `req~session-reload~1`

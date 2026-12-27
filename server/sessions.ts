@@ -2,10 +2,11 @@ import { randomUUID, createHash } from "node:crypto";
 import type { NativeSession, NativeSessionExit, NativeSessionReply } from "./native-session.ts";
 import type { ClaferToolchain } from "./toolchain.ts";
 import type { RawOutput, RunIdentity, SolverSettings, SourceClosure, SourceDocument } from "../src/toolchain/contract.ts";
-import { inspectSessionBounds } from "./session-transfer.ts";
+import type { SessionTransferSeed } from "./session-transfer.ts";
+import { inspectSessionBounds, prepareTransferredSession, transferSettings, transferOptions } from "./session-transfer.ts";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import { replArguments } from "../src/toolchain/commands.ts";
-import type { SessionAction, SessionEvent, SessionEventPayload, SessionGeneration, SessionPoll, SessionRequestState, SessionSnapshot } from "../src/sessions/contract.ts";
+import type { SessionAction, SessionEvent, SessionEventPayload, SessionGeneration, SessionPoll, SessionRequestState, SessionReload, SessionSnapshot } from "../src/sessions/contract.ts";
 import { scopeCommand, sessionAction, sessionBackend, sessionSolutions } from "../src/sessions/protocol.ts";
 
 export interface SessionToolchain { openSession: ClaferToolchain["openSession"] }
@@ -19,7 +20,9 @@ export interface SessionStart {
   readonly source: SourceDocument;
   readonly settings: SolverSettings;
   readonly imports?: SourceClosure;
+  readonly reloadFrom?: string;
 }
+export type SessionStartReference = Omit<SessionStart, "imports"> & { readonly imports?: Pick<SourceClosure, "inputDigest" | "digest"> };
 interface Request { fingerprint: string; state: SessionRequestState }
 function canonical(value: unknown): string {
   if (!value || typeof value !== "object") return JSON.stringify(value);
@@ -29,6 +32,7 @@ function canonical(value: unknown): string {
 function fingerprint(value: unknown): string { return createHash("sha256").update(canonical(value)).digest("hex"); }
 function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
+// [impl->req~session-reload~1]
 // [impl->req~session-controls~1]
 // [impl->req~session-recovery~1]
 class ManagedSession {
@@ -54,18 +58,30 @@ class ManagedSession {
   private quitRequested = false;
   private forcedReason: string | null = null;
   private closedEvent = false;
+  private parent: ManagedSession | null;
+  private replacement: ManagedSession | null = null;
+  private reload: SessionReload | undefined;
+  private startup: NativeSessionReply | null = null;
+  private runtimeMaxInt: number | null = null;
 
-  constructor(owner: string, input: SessionStart, client: SessionToolchain, historyLimit: number) {
+  constructor(owner: string, input: SessionStart, client: SessionToolchain, historyLimit: number, parent: ManagedSession | null = null) {
     this.owner = owner; this.id = input.sessionId; this.client = client; this.historyLimit = historyLimit;
-    this.startInput = structuredClone(input); this.source = this.startInput.source;
+    this.startInput = structuredClone(input); this.source = this.startInput.source; this.parent = parent;
+    if (parent) this.reload = { fromSessionId: parent.id, status: "preparing", message: null };
     this.generation = { id: randomUUID(), documentId: this.source.documentId, revision: this.source.revision, entry: this.source.entry,
       requested: this.startInput.settings, identity: null, backend: null, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
     this.request = { requestId: input.requestId, action: { kind: "start" }, status: "running", message: null };
     this.requests.set(input.requestId, { fingerprint: fingerprint(input), state: this.request });
+    if (parent) parent.reserve(this);
     this.emit({ kind: "generation", generation: this.generation, source: this.source });
     if (!this.active) return;
     this.run(async () => {
-      const opened = await this.client.openSession(this.source, this.startInput.settings, {
+      const seed = this.parent ? await this.parent.transferSeed(this) : null;
+      if (this.abort.signal.aborted) throw new Error(this.notice ?? "Session start was cancelled");
+      const launch = seed ? transferSettings(seed, this.startInput.settings, this.startInput.settings.limit) : this.startInput.settings;
+      this.generation = { ...this.generation, launch };
+      const opened = await this.client.openSession(this.source, launch, {
+        ...(seed ? transferOptions(seed) : {}),
         ...(this.startInput.imports ? { imports: this.startInput.imports } : {}), signal: this.abort.signal,
         onOutput: output => this.output(output), maxOutputBytes: Math.floor(historyLimit / 4),
       });
@@ -78,9 +94,23 @@ class ManagedSession {
       this.native = opened.session;
       this.emit({ kind: "imports", generationId: this.generation.id, closure: this.native.closure });
       void this.native.closed.then(exit => { if (!this.task) this.close(exit); });
-      const first = await this.native.started;
-      this.generation = { ...this.generation, backend: sessionBackend(first), declarations: this.native.declarations };
-      if (first.end === "ready" && !this.stopRequested && !this.quitRequested) {
+      const first = this.startup = await this.native.started;
+      this.generation = { ...this.generation, backend: sessionBackend(first), declarations: this.native.declarations, z3Domain: this.native.z3Domain };
+      if (seed) {
+        const prepared = await prepareTransferredSession(seed, this.native);
+        if (this.abort.signal.aborted || !this.parent!.canCommit(this)) throw new Error("The reload target is no longer available");
+        this.generation = { ...this.generation, bounds: prepared.bounds };
+        const outcome = this.solutions(prepared.first);
+        if (this.forcedReason) throw new Error(this.notice ?? "Reload output could not be retained");
+        const reload: SessionReload = { fromSessionId: this.parent!.id, status: "committed", message: null,
+          report: { scopes: prepared.mapping, adjustments: prepared.adjustments, integerChange: prepared.integerChange } };
+        if (!this.emit({ kind: "reload", generationId: this.generation.id, reload })) throw new Error("The reload report could not be retained");
+        this.reload = reload; this.runtimeMaxInt = seed.runtimeMaxInt;
+        this.parent!.commitReplacement(this); this.parent = null; this.state = "busy";
+        if (outcome === "instances") await this.enumerate(this.startInput.settings.limit - 1);
+        return;
+      }
+      if (first.end === "ready" && (!this.stopRequested || this.replacement) && !this.quitRequested) {
         try { await this.readBounds(null); } catch (error) { this.notice = message(error); }
       }
       const outcome = this.solutions(first);
@@ -91,7 +121,57 @@ class ManagedSession {
   get active(): boolean { return this.state !== "closed"; }
   snapshot(): SessionSnapshot {
     return structuredClone({ sessionId: this.id, state: this.state, generation: this.generation, request: this.request,
-      message: this.notice, exit: this.exit, cursor: this.history.length });
+      message: this.notice, exit: this.exit, cursor: this.history.length,
+      ...(this.reload ? { reload: this.reload } : {}), ...(this.replacement ? { replacementId: this.replacement.id } : {}) });
+  }
+  matchesReference(input: SessionStartReference): boolean {
+    const reference = (value: SessionStartReference) => ({ ...value,
+      ...(value.imports ? { imports: { inputDigest: value.imports.inputDigest, digest: value.imports.digest } } : {}) });
+    return canonical(reference(this.startInput)) === canonical(reference(input));
+  }
+  private reserve(candidate: ManagedSession): void {
+    if (!this.active || this.quitRequested || this.forcedReason || this.reload?.status === "preparing") throw new SessionError(409, "The reload target is closing or not yet loaded");
+    if (this.replacement) throw new SessionError(409, "A replacement is already being prepared for this session");
+    if (candidate.source.documentId !== this.source.documentId || candidate.source.revision < this.source.revision || candidate.startInput.settings.tool !== this.startInput.settings.tool) throw new SessionError(409, "Reload belongs to another document, tool or older revision");
+    this.replacement = candidate; this.stopRequested = true; this.notice = null; this.touched = Date.now();
+    if (!this.task) this.state = "reloading";
+  }
+  private async transferSeed(candidate: ManagedSession): Promise<SessionTransferSeed> {
+    await this.task;
+    if (!this.canCommit(candidate)) throw new Error("The previous session is unavailable for reload");
+    let seed: SessionTransferSeed | null = null;
+    // This inspection occupies the old session's command slot, so Quit waits for
+    // it and Kill can interrupt it without overlapping native commands.
+    this.run(async () => {
+      if (!this.generation.bounds) await this.readBounds(null);
+      if (!this.native || !this.startup || !this.generation.bounds) throw new Error("The previous session has no acknowledged settings");
+      seed = { session: this.native, startup: this.startup, bounds: this.generation.bounds, runtimeMaxInt: this.runtimeMaxInt };
+    }, false);
+    await this.task;
+    if (!seed || !this.canCommit(candidate)) throw new Error(this.notice ?? "The previous session is unavailable for reload");
+    return seed;
+  }
+  private canCommit(candidate: ManagedSession): boolean {
+    return this.replacement === candidate && this.active && !this.quitRequested && !this.forcedReason && !!this.native?.ready;
+  }
+  private commitReplacement(candidate: ManagedSession): void {
+    this.replacement = null; this.quitRequested = true; this.state = "closing";
+    this.notice = `Replaced by compiled revision ${candidate.source.revision}`;
+    this.run(async () => {}, false);
+  }
+  private releaseReplacement(candidate: ManagedSession, notice: string): void {
+    if (this.replacement !== candidate) return;
+    this.replacement = null;
+    if (this.active && !this.quitRequested && !this.forcedReason) {
+      this.notice = `Reload did not replace this session: ${notice}`;
+      if (!this.task) this.state = "ready";
+    }
+  }
+  private rollback(): void {
+    if (this.reload?.status !== "preparing") return;
+    this.reload = { ...this.reload, status: "failed", message: this.notice ?? "Replacement did not load" };
+    this.parent?.releaseReplacement(this, this.reload.message!); this.parent = null;
+    this.emit({ kind: "reload", generationId: this.generation.id, reload: this.reload }, true);
   }
   private identity(identity: RunIdentity): void {
     if (identity.documentId !== this.source.documentId || identity.revision !== this.source.revision || identity.toolchainRevision !== TOOLCHAIN.revision ||
@@ -116,6 +196,7 @@ class ManagedSession {
   poll(after: number): SessionPoll {
     if (!Number.isSafeInteger(after) || after < 0 || after > this.history.length) throw new SessionError(400, "Invalid session event cursor");
     this.touched = Date.now();
+    if (this.reload?.status === "preparing" && this.parent) this.parent.touched = this.touched;
     let bytes = 0;
     const events: SessionEvent[] = [];
     for (let i = after; i < this.history.length && events.length < 256; i++) {
@@ -132,15 +213,16 @@ class ManagedSession {
     if (request.requestId === this.request.requestId) this.request = request;
     this.emit({ kind: "request", request }, this.forcedReason !== null);
   }
-  private run(work: () => Promise<void>): void {
+  private run(work: () => Promise<void>, recordRequest = true): void {
     this.task = Promise.resolve().then(work).catch(error => {
       this.notice = message(error);
-      this.updateRequest({ ...this.request, status: "failed", message: this.notice });
+      if (recordRequest) this.updateRequest({ ...this.request, status: "failed", message: this.notice });
+      if (this.reload?.status === "preparing") this.force("reload-failed", this.notice);
     }).then(async () => {
       if (this.quitRequested && this.native?.ready && !this.forcedReason) await this.native.command("q");
-      if (this.request.status === "running") this.updateRequest({ ...this.request,
+      if (recordRequest && this.request.status === "running") this.updateRequest({ ...this.request,
         status: this.stopRequested && !this.quitRequested ? "stopped" : "finished", message: this.notice });
-      if (this.native?.alive && this.native.ready && !this.forcedReason) this.state = "ready";
+      if (this.native?.alive && this.native.ready && !this.forcedReason) this.state = this.replacement ? "reloading" : "ready";
       else this.close(this.native ? await this.native.closed : null);
     }).catch(async error => {
       this.notice = message(error); this.force("tool-error", this.notice);
@@ -150,6 +232,8 @@ class ManagedSession {
   private close(exit: NativeSessionExit | null): void {
     if (this.closedEvent) return;
     this.state = "closed"; this.closedEvent = true; this.exit = exit;
+    this.replacement?.force("cancelled", "The previous session closed during reload");
+    this.rollback();
     if (this.request.status === "running") this.updateRequest({ ...this.request, status: "failed", message: this.notice ?? "The solver closed" });
     const reason = this.forcedReason ?? (exit?.end === "exited" && exit.code === 0 && this.quitRequested ? "quit" : exit?.end ?? "tool-error");
     if (exit?.cleanupError) this.notice = `Source cleanup failed: ${exit.cleanupError}`;
@@ -159,6 +243,8 @@ class ManagedSession {
   private force(reason: string, notice: string | null): void {
     if (!this.active || this.forcedReason) return;
     this.forcedReason = reason; this.notice = notice; this.state = "closing"; this.stopRequested = true;
+    this.replacement?.force("cancelled", "The previous session was stopped during reload");
+    this.rollback();
     if (this.native?.alive) void this.native.terminate(reason === "output-limit" ? "output-limit" : reason === "killed" ? "killed" : "cancelled");
     this.abort.abort();
     if (!this.task && !this.native) this.close(null);
@@ -208,8 +294,8 @@ class ManagedSession {
     }
     if (!this.active) throw new SessionError(409, "The solver session is closed");
     if (this.requests.size >= 4096) throw new SessionError(429, "Session command history is full; retain results and start another session");
-    if (action.kind === "stop" && (!this.task || !["start", "next"].includes(this.request.action.kind))) throw new SessionError(409, "No batch is running");
-    if (!["stop", "quit", "kill"].includes(action.kind) && (this.task || !this.native?.ready)) throw new SessionError(409, "The solver is busy");
+    if (action.kind === "stop" && !this.replacement && (!this.task || !["start", "next"].includes(this.request.action.kind))) throw new SessionError(409, "No batch is running");
+    if (!["stop", "quit", "kill"].includes(action.kind) && (this.task || this.replacement || !this.native?.ready)) throw new SessionError(409, "The solver is busy");
     let command: string | undefined;
     if (!["next", "bounds", "stop", "quit", "kill"].includes(action.kind)) {
       if (!this.generation.backend || !this.generation.bounds) throw new SessionError(409, "Refresh effective bounds before changing settings");
@@ -218,6 +304,11 @@ class ManagedSession {
     const request: SessionRequestState = { requestId, action, status: "running", message: null };
     this.requests.set(requestId, { fingerprint: signature, state: request }); this.touched = Date.now();
     if (["stop", "quit", "kill"].includes(action.kind)) {
+      if (this.reload?.status === "preparing") {
+        this.force(action.kind === "kill" ? "killed" : "cancelled", `Reload cancelled by ${action.kind}; the previous session is retained`);
+        this.updateRequest({ ...request, status: "finished" }); return this.snapshot();
+      }
+      this.replacement?.force("cancelled", `Reload cancelled by ${action.kind}`);
       if (action.kind === "kill") this.force("killed", "Solver killed; completed results retained");
       else {
         this.stopRequested = true;
@@ -238,6 +329,7 @@ class ManagedSession {
         const result = await this.reply(command!);
         if (result.end !== "ready") throw new Error(`Scope change ${result.end}; see Output`);
         await this.readBounds(action);
+        if (action.kind === "max-int" && this.generation.backend === "choco" && this.generation.bounds?.integers?.max === action.value) this.runtimeMaxInt = action.value;
       }
     });
     return this.snapshot();
@@ -283,8 +375,18 @@ export class SolverSessions {
       if (oldest) this.sessions.delete(oldest[0]);
       else throw new SessionError(429, "The retained session limit was reached");
     }
-    const session = new ManagedSession(owner, input, this.options.client, this.options.historyBytes);
+    if (input.reloadFrom === input.sessionId) throw new SessionError(409, "A session cannot replace itself");
+    const parent = input.reloadFrom === undefined ? null : this.get(owner, input.reloadFrom);
+    if (parent && !input.imports) throw new SessionError(409, "Reload requires the successful compilation's captured imports");
+    const session = new ManagedSession(owner, input, this.options.client, this.options.historyBytes, parent);
     this.sessions.set(key, session); this.used.add(key); return session.snapshot();
+  }
+  // [impl->req~session-reload~1]
+  retryStart(owner: string, input: SessionStartReference): SessionSnapshot | null {
+    const existing = this.sessions.get(`${owner}:${input.sessionId}`);
+    if (!existing) return null;
+    if (!existing.matchesReference(input)) throw new SessionError(409, "This solver session already names different work");
+    existing.touched = Date.now(); return existing.snapshot();
   }
   private get(owner: string, id: string): ManagedSession {
     const session = this.sessions.get(`${owner}:${id}`);

@@ -54,10 +54,10 @@ export class SolverSessionClient {
     if (!this.workspace.claimOperation(this.operation)) return;
     this.operation.signal.addEventListener("abort", this.abort, { once: true });
     if (this.operation.signal.aborted) { await this.dispose(); return; }
-    const { source, settings, imports, ticket } = this.operation;
+    const { source, settings, imports, ticket, reloadFrom } = this.operation;
     const requestId = crypto.randomUUID();
     this.pending.set(requestId, { route: "start", body: { sessionId: ticket.operationId, requestId, source, settings,
-      ...(imports ? { imports: { inputDigest: imports.inputDigest, digest: imports.digest } } : {}) } });
+      ...(reloadFrom ? { reloadFrom } : {}), ...(imports ? { imports: { inputDigest: imports.inputDigest, digest: imports.digest } } : {}) } });
     await this.reconnect();
   }
   private async send(id: string, request: Pending): Promise<void> {

@@ -456,3 +456,72 @@ test("session replay is atomic, source-bound, ordered and independent of edited 
   assert.ok(replacement.reasons.includes("active-work")); w.open(replacement.id, true);
   assert.equal(operation.signal.aborted, true); assert.equal(w.sessionEvents(operation.ticket, poll), false);
 });
+
+function reloadCompilation(operation: Operation, options: { primary?: boolean; cancelled?: boolean } = {}): OperationResult {
+  const compiled = result({ ...operation, kind: "compile" }); if (compiled.kind !== "compile") throw new Error("Fixture");
+  const closure = { entry: "model.cfr", inputDigest: "captured-bundle", digest: "captured-imports", files: [{ id: "model.cfr", path: "model.cfr", text: operation.source.files["model.cfr"]! }] };
+  return { kind: "compile-all", value: { identity: identity(operation), requested: operation.compiler, closure,
+    imports: compiled.value.process, outputs: [{ ...compiled.value, artifact: options.primary === false ? null : "JSON", format: "json" }],
+    status: options.cancelled ? "cancelled" : "partial" } };
+}
+function sessionPage(operation: Operation, reload?: import("../src/sessions/contract.ts").SessionReload): import("../src/sessions/contract.ts").SessionPoll {
+  const generation = { id: operation.ticket.operationId, documentId: operation.source.documentId, revision: operation.source.revision,
+    entry: operation.source.entry, requested: operation.settings, identity: identity(operation, operation.ticket.operationId),
+    backend: "choco" as const, declarations: null, bounds: null, boundsRevision: 0, records: 0, epochRecords: 0, outcome: null };
+  return { snapshot: { sessionId: operation.ticket.operationId, state: "ready", generation, exit: null, message: null,
+    request: { requestId: "start", action: { kind: "start" }, status: "finished", message: null }, cursor: 1, ...(reload ? { reload } : {}) },
+    events: [{ cursor: 1, kind: "generation", generation, source: operation.source }], cursor: 1, more: false };
+}
+
+// [utest->req~session-reload~1]
+test("Compile captures its exact session, source, imports and settings across edits and tool/Reference selection", () => {
+  const w = new Workspace(source("A ?\n")), original = w.begin("session");
+  assert.equal(w.sessionEvents(original.ticket, sessionPage(original)), true);
+  w.editFile("model.cfr", "A ?\nB ?\n"); w.setSettings({ ...w.document()!.settings, scopeStrategy: "none", limit: 3 });
+  const compile = w.begin("compile-all");
+  w.editFile("model.cfr", "C ?\n"); w.setSettings({ ...w.document()!.settings, scopeStrategy: "simple", limit: 9 });
+  loadReference(w); w.begin("session"); w.selectTool("configure"); w.begin("session");
+  assert.equal(w.complete(compile.ticket, reloadCompilation(compile)), true);
+  const reload = w.beginReload(compile.ticket)!;
+  assert.ok(reload); assert.equal(reload.reloadFrom, original.ticket.operationId);
+  assert.equal(reload.source.files["model.cfr"], "A ?\nB ?\n"); assert.equal(reload.source.revision, compile.source.revision);
+  assert.equal(reload.settings.scopeStrategy, "none"); assert.equal(reload.settings.limit, 3);
+  assert.equal(reload.imports!.digest, "captured-imports"); assert.equal(w.beginReload(compile.ticket), null);
+  assert.equal(w.document(original.ticket)!.activeSessionId, original.ticket.operationId, "preparation leaves the original active");
+  assert.equal(w.document(original.ticket)!.pendingReloadId, reload.ticket.operationId);
+  assert.notEqual(w.document()!.activeSessionId, reload.ticket.operationId);
+  w.selectTool("ide"); w.selectSource("draft");
+  assert.throws(() => w.begin("compile-all"), /pending reload/); assert.throws(() => w.begin("session"), /pending reload/);
+  w.editFile("model.cfr", "Still editable\n");
+  const page = sessionPage(reload, { fromSessionId: original.ticket.operationId, status: "committed", message: null });
+  const committed = { ...page, snapshot: { ...page.snapshot, cursor: 2 } };
+  assert.equal(w.sessionEvents(reload.ticket, { ...committed, more: true }), true);
+  assert.equal(w.document()!.activeSessionId, original.ticket.operationId, "paged replay cannot promote before all events arrive");
+  assert.equal(w.sessionEvents(reload.ticket, { ...committed, events: [{ cursor: 2, kind: "reload", generationId: reload.ticket.operationId,
+    reload: committed.snapshot.reload! }], cursor: 2 }), true);
+  assert.equal(w.document()!.activeSessionId, reload.ticket.operationId); assert.equal(w.document()!.pendingReloadId, null);
+  const oldPage = sessionPage(original), closed = { ...oldPage, snapshot: { ...oldPage.snapshot, state: "closed" as const, cursor: 2 } };
+  assert.equal(w.sessionEvents(original.ticket, { ...closed, cursor: 2, events: [{ cursor: 2, kind: "closed", reason: "quit", message: null, exit: null }] }), true);
+  assert.equal(w.document()!.runs[0]!.status, "finished", "retired session still receives its actual close acknowledgement");
+  assert.equal(w.document()!.source.files["model.cfr"], "Still editable\n");
+});
+
+// [utest->req~session-reload~1]
+test("failed, cancelled, superseded or retargeted compilations cannot replace the loaded session", () => {
+  for (const reason of ["failed", "cancelled", "cancel-race", "superseded", "replaced-session", "no-session", "wrong-relation"] as const) {
+    const w = new Workspace(source("A ?\n")), original = reason === "no-session" ? null : w.begin("session");
+    const compile = w.begin("compile-all");
+    if (reason === "superseded") w.begin("compile-all");
+    if (reason === "cancel-race") w.cancel(compile.ticket);
+    if (reason === "replaced-session") { w.sessionConnection(original!.ticket, "lost", "Disconnected"); w.begin("session"); }
+    w.complete(compile.ticket, reloadCompilation(compile, { primary: reason !== "failed", cancelled: reason === "cancelled" }));
+    const candidate = w.beginReload(compile.ticket);
+    if (reason !== "wrong-relation") { assert.equal(candidate, null, reason); continue; }
+    assert.ok(candidate);
+    assert.equal(w.sessionEvents(candidate.ticket, sessionPage(candidate, { fromSessionId: "another-session", status: "committed", message: null })), false);
+    assert.equal(w.document()!.activeSessionId, original!.ticket.operationId);
+    const opened = w.proposeOpen(source("Replacement\n")); w.open(opened.id, true);
+    assert.equal(original!.signal.aborted, true); assert.equal(candidate.signal.aborted, true);
+    assert.equal(w.sessionEvents(candidate.ticket, sessionPage(candidate, { fromSessionId: original!.ticket.operationId, status: "committed", message: null })), false);
+  }
+});
