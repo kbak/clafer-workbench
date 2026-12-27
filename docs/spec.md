@@ -715,3 +715,21 @@ Covers:
 Needs: dsn, impl, utest
 
 Sources: [legacy model-only and Add Instances actions](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/client.js), [legacy append preprocessing](https://github.com/gsdlab/ClaferMooVisualizer/blob/82b17489ffe5d70467909b8156bfb687d92c725c/Server/Client/utils/utils.js).
+
+### Distinguish optimizer time limits and preserve their captured settings
+`req~search-limits~1`
+
+Settings exposes independent optional Z3 Time per solver check and Encoding time limit in milliseconds, only for explicit Z3. Blank omits the command-line override and preserves native/source settings; positive supported integers set an override. Explain the native optimization default of 10,000 ms per check when not overridden by source, the default unlimited native encoding budget, and that cooperative encoding limits do not interrupt an active solver check. The service command deadline is a separate limit. Settings apply to the next Run, never mutate a loaded session or Continue, and keep the captured Draft/Reference destination. Run details retains the original requested values after settings change.
+
+For interrupted optimization, retain a structured cause distinguishing Z3 encoding deadline, per-check timeout, other native unknown, service command deadline, output limit, cancellation and Kill when native evidence identifies it. Preserve whether the command was capturing imports, starting the model/first search, searching subsequently or closing the solver. A shutdown deadline after established exhaustion does not invalidate the completed front. Do not infer a precise internal solver stage from a host deadline. Classify the native diagnostic itself: incidental words in advice, model strings or raw JSON must not turn a solver-check timeout into an encoding timeout. Unknown/resource limits remain inconclusive rather than guessed timeouts.
+
+Present the relevant recovery action in the optimizer status and retain the exact native diagnostic in Run details and Output. Encoding limits point to Encoding time limit, solver-check timeouts to Time per solver check, and host deadlines to reducing scope or operator configuration. Interrupted searches retain earlier points, never establish infeasibility or front completeness, and do not allow Continue to hide a gap. Source and Output stay visible and stationary throughout settings, failure and inspection.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+Sources: [native timeout options](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/solver/src/main/java/org/clafer/cli/Main.java), [native solver-check timeout diagnostics](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/z3/src/main/java/org/clafer/z3/SolverSession.java), [cooperative encoding budget](https://github.com/gsdlab/chocosolver/blob/78720d28247f5d48294c465e096c2105d9f31211/z3/src/main/java/org/clafer/z3/EncodingBudget.java).

@@ -1,3 +1,4 @@
+import { interruptionSummary } from "../sessions/interruption.ts";
 import { analysisContext } from "../results/analysis.ts";
 import type { RunView } from "../workspace/workspace.ts";
 
@@ -26,7 +27,7 @@ export function optimizationSummary(run: RunView): string {
   else if (s.state === "ready") status = `Partial ${noun} · Continue available`;
   else status = `Incomplete ${noun}`;
   const causes: Record<string, string> = { "timed-out": "Time limit reached", "output-limit": "Output limit reached", "tool-error": "Solver failed", "protocol-error": "Unrecognized solver result", inconclusive: "Inconclusive search", killed: "Killed", cancelled: "Cancelled" };
-  const cause = causes[outcome ?? ""] ?? causes[s.exit?.end ?? ""];
+  const cause = interruptionSummary(s.generation.interruption) ?? causes[outcome ?? ""] ?? causes[s.exit?.end ?? ""];
   return `${status} · ${session.records.length} retained${cause ? ` · ${cause}` : ""}${s.message || session.message ? ` · ${s.message ?? session.message}` : ""}`;
 }
 

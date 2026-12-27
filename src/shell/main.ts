@@ -1,3 +1,4 @@
+import { interruptionSummary } from "../sessions/interruption.ts";
 import { analysisRecords, canAppendData, importedOrigin } from "../results/analysis.ts";
 import { DATA_BYTES } from "../results/saved-data.ts";
 import { optimizationSummary, renderObjectives } from "./optimization-view.ts";
@@ -828,6 +829,8 @@ button("run-details").onclick = () => {
     heading.textContent = `${run.reloadFrom ? "Reload" : run.kind.startsWith("compile") ? "Compile" : run.kind === "load-model" ? "Load model" : "Solve"} · ${run.ticket.slot} · revision ${run.ticket.revision}`;
     detail.textContent = describe(run); pre.textContent = run.kind === "load-model" ? `Source: ${run.source.entry}\nModel-only analysis; no solver run\nToolchain: ${TOOLCHAIN.version}` : run.kind.startsWith("compile") ? `Source: ${run.source.entry}\nRepresentation: ${run.result?.kind === "compile-all" ? "All representations" : run.result?.kind === "compile" ? run.result.value.artifacts[0]?.label ?? run.result.value.format : "pending"}\nRequested scope inference: ${run.settings.scopeStrategy ?? "native / source default"}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}` : `Source: ${run.source.entry}\nRequested backend: ${run.settings.backend}\nScope: ${run.settings.scope ?? "native/source"}\n${run.ticket.tool === "optimize" ? "Search: full front at fixed bounds" : `Batch limit: ${run.settings.limit}`}\nToolchain: ${TOOLCHAIN.version}${run.matchesCurrentSource ? "" : "\nThe editor contains a newer revision."}`;
     const generation = run.session?.snapshot?.generation, reload = run.session?.snapshot?.reload;
+    if (run.kind === "session" && run.settings.backend === "z3") pre.textContent += `\nRequested time per solver check: ${run.settings.solverTimeoutMs === undefined ? "native/source default" : `${run.settings.solverTimeoutMs} ms`}\nRequested encoding time limit: ${run.settings.encodingTimeoutMs === undefined ? "native/source default" : `${run.settings.encodingTimeoutMs} ms`}`;
+    if (generation?.interruption) pre.textContent += `\n${interruptionSummary(generation.interruption)}${generation.interruption.diagnostic ? `\nNative diagnostic: ${generation.interruption.diagnostic}` : ""}`;
     if (run.reloadFrom) {
       const previous = runs.find(item => item.ticket.operationId === run.reloadFrom);
       pre.textContent += `\nReplaces: revision ${previous?.ticket.revision ?? "unknown"}\nReload: ${reload?.status ?? run.session?.connection ?? "pending"}`;
@@ -865,22 +868,38 @@ button("run-details").onclick = () => {
     body.append(section);
   });
 };
+// [impl->req~search-limits~1]
 button("settings").onclick = () => {
   const body = showOverlay("Compiler and solver settings"), target = workspace.active, id = workspace.document()!.source.documentId;
-  body.innerHTML = `<label class="field">Scope inference<select id="scope-strategy"><option value="none">Disable</option><option value="simple">Fast</option></select></label><p>Scope inference is captured by the next Compile or solver load. Compiler sidecars show inferred scopes; running solver scope changes remain separate. Source OPTIONS are interpreted by the native compiler.</p><div id="startup-trace-settings" hidden><label class="field">Startup maximum trace length<input id="startup-trace-length" type="number" min="1" max="2147483647" placeholder="Native source default"></label><p>Optional override for the next Run. Leave blank to use the native source default. Change a running session with Set length beside its trace. Compile reload retains the running session’s acknowledged bound.</p></div><button id="apply-settings" class="primary">Apply settings</button>`;
+  body.innerHTML = `<label class="field">Scope inference<select id="scope-strategy"><option value="none">Disable</option><option value="simple">Fast</option></select></label><p>Scope inference is captured by the next Compile or solver load. Compiler sidecars show inferred scopes; running solver scope changes remain separate. Source OPTIONS are interpreted by the native compiler.</p><div id="startup-trace-settings" hidden><label class="field">Startup maximum trace length<input id="startup-trace-length" type="number" min="1" max="2147483647" placeholder="Native source default"></label><p>Optional override for the next Run. Leave blank to use the native source default. Change a running session with Set length beside its trace. Compile reload retains the running session’s acknowledged bound.</p></div><div id="z3-time-settings" hidden><label class="field">Time per solver check (ms)<input id="solver-timeout" type="number" min="1" max="2147483647" placeholder="Native/source default"></label><label class="field">Encoding time limit (ms)<input id="encoding-timeout" type="number" min="1" max="2147483647" placeholder="Native/source default"></label><p>Optional Z3 limits for the next Run. Blank preserves native/source settings. Without a source override, optimization defaults to 10,000 ms per solver check; encoding has no native time limit. Encoding is cooperative and does not interrupt an active solver check. The service command deadline is separate. Settings do not change a loaded session or Continue.</p></div><button id="apply-settings" class="primary">Apply settings</button>`;
   select("scope-strategy").value = workspace.document()!.settings.scopeStrategy ?? "simple";
   // [impl->req~temporal-dock~1]
   const settings = workspace.document()!.settings;
   const traceSettings = target.tool === "ide" && settings.backend !== "choco";
+  element("z3-time-settings").hidden = settings.backend !== "z3";
+  input("solver-timeout").value = settings.solverTimeoutMs === undefined ? "" : String(settings.solverTimeoutMs);
+  input("encoding-timeout").value = settings.encodingTimeoutMs === undefined ? "" : String(settings.encodingTimeoutMs);
   element("startup-trace-settings").hidden = !traceSettings;
   input("startup-trace-length").value = settings.traceLength === undefined ? "" : String(settings.traceLength);
   input("startup-trace-length").max = settings.backend === "z3" ? "1000" : "2147483647";
   button("apply-settings").onclick = () => safe(() => {
     if (workspace.document(target)?.source.documentId !== id) throw new Error("This document was replaced. Reopen settings.");
-    const field = input("startup-trace-length"), value = field.value === "" ? undefined : field.valueAsNumber;
-    if (traceSettings && value !== undefined && (!field.validity.valid || !Number.isSafeInteger(value))) throw new Error("Choose a positive supported trace length, or leave it blank for the native default");
-    const { traceLength, ...current } = workspace.document(target)!.settings;
-    workspace.setSettings({ ...current, ...(traceSettings ? value === undefined ? {} : { traceLength: value } : traceLength === undefined ? {} : { traceLength }), scopeStrategy: select("scope-strategy").value as "none" | "simple" }, target);
+    const field = input("startup-trace-length");
+    if (traceSettings && !field.validity.valid) throw new Error("Choose a positive supported trace length, or leave it blank for the native default");
+    const value = field.value === "" ? undefined : field.valueAsNumber;
+    if (traceSettings && value !== undefined && !Number.isSafeInteger(value)) throw new Error("Choose a positive supported trace length, or leave it blank for the native default");
+    const updated = workspace.document(target)!.settings;
+    if (updated.backend !== settings.backend) throw new Error("The backend changed. Reopen settings.");
+    const timeLimits: { solverTimeoutMs?: number; encodingTimeoutMs?: number } = {};
+    if (settings.backend === "z3") for (const [id, key] of [["solver-timeout", "solverTimeoutMs"], ["encoding-timeout", "encodingTimeoutMs"]] as const) {
+      const inputField = input(id);
+      if (!inputField.validity.valid) throw new Error("Choose a positive time limit in milliseconds, or leave it blank for native/source settings");
+      if (inputField.value === "") continue;
+      if (!Number.isSafeInteger(inputField.valueAsNumber)) throw new Error("Choose a positive time limit in milliseconds, or leave it blank for native/source settings");
+      timeLimits[key] = inputField.valueAsNumber;
+    }
+    const { traceLength, solverTimeoutMs: _solver, encodingTimeoutMs: _encoding, ...current } = updated;
+    workspace.setSettings({ ...current, ...timeLimits, ...(traceSettings ? value === undefined ? {} : { traceLength: value } : traceLength === undefined ? {} : { traceLength }), scopeStrategy: select("scope-strategy").value as "none" | "simple" }, target);
     closeOverlay(); notify("Compiler and solver settings updated."); render();
   });
 };
