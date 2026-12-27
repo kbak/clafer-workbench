@@ -232,3 +232,49 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+## Compact Dock browser shell
+
+The shell connects the current finite native adapter. Persistent REPL commands, assertion handling, typed analysis views, catalogues and chart workflows retain their own implementation tickets; a bounded optimization batch is never presented as a complete Pareto front.
+
+### Preserve stable visible workspace anchors
+`req~shell-layout~1`
+
+At desktop viewports of at least 1024 by 720 CSS pixels, keep the source editor, primary compiler/solver controls and raw output visible through tool switches, errors, help, settings and run-detail expansion. Reserve notice space so status changes do not shift working panes. Provide pointer and keyboard resizing, source/analysis/output emphasis and restore without hiding source or output. Narrow layouts stack usable panes. Explicit IDE, Configure and Optimize navigation remains visible. Static models have no state controls. Settings and details preserve workspace dimensions and scroll positions; dismissal restores keyboard focus.
+
+Covers:
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+### Connect independent browser authoring workflows
+`req~shell-editor~1`
+
+Use a real Clafer editor with syntax highlighting, indentation folding, search and independent undo/redo sessions per document. Tool/source switches preserve text, selection, scroll and folds. File opening captures its destination before asynchronous reading; intervening destination changes or a newer load request for that destination reject the stale load. Load into Reference preserves Draft. Source download targets the active captured source. Cross-tool copies require explicit destination choice and use the foundation's replacement confirmation. Back/forward navigation selects existing local workspaces without copying or running them. Register a leave warning for unsaved source or active work, and create a fresh session on refresh. Welcome suppression is a local preference, not stored model/session state.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~human-workspace~1`
+
+Needs: dsn, impl, utest
+
+### Preserve the console as readable working output
+`req~shell-console~1`
+
+Append raw stdout/stderr without replacing existing text nodes in the active output view. Reading, scrolling back or selecting text pauses Follow; only explicit re-enabling resumes it. Keep each document's output and reading position across switches. Clear requires confirmation and affects the displayed console, not retained run evidence. Copy and download preserve displayed text. Errors appear alongside raw output, never instead of it. Results and output identify their source revision; source edits do not relabel old results. Show incomplete, cancelled, limited and failed outcomes explicitly. Page large result batches with explicit ranges and total counts; every returned record remains reachable. Run details expose the captured source and retained raw output after the visible console is cleared.
+
+Covers:
+- `intent~human-workspace~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest
+
+### Connect browser operations without losing run identity
+`req~shell-transport~1`
+
+Stream native output and the terminal result through an operation-specific request. Every browser tab uses a fresh opaque session identity. Cancel targets that session's exact operation and preserves the terminal native response and completed records; closing the response aborts its native process. Reject foreign-origin requests, malformed requests and explicit input/concurrency limit violations without launching a solver. This development service binds only to loopback; public execution isolation, deployment authentication and recovery remain release-packaging obligations. Never infer successful completion from a connection ending without a terminal result.
+
+Covers:
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

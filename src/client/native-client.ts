@@ -1,0 +1,58 @@
+import type { AnalysisClient, ClientOptions } from "../workspace/operations.ts";
+import type { CompileResult, CompilerFormat, SolverSettings, SolveResult, SourceDocument } from "../toolchain/contract.ts";
+
+// [impl->req~shell-transport~1]
+export class NativeClient implements AnalysisClient {
+  readonly origin: string;
+  readonly sessionId: string;
+  readonly changed: () => void;
+  constructor(origin: string, sessionId: string, changed: () => void = () => {}) {
+    this.origin = origin; this.sessionId = sessionId; this.changed = changed;
+  }
+  compile(source: SourceDocument, format: CompilerFormat, options: ClientOptions): Promise<CompileResult> {
+    return this.request("compile", { source, format }, options) as Promise<CompileResult>;
+  }
+  solve(source: SourceDocument, settings: SolverSettings, options: ClientOptions): Promise<SolveResult> {
+    return this.request("solve", { source, settings }, options) as Promise<SolveResult>;
+  }
+  private async request(kind: "compile" | "solve", body: object, options: ClientOptions): Promise<CompileResult | SolveResult> {
+    const requestId = crypto.randomUUID();
+    const headers = { "Content-Type": "application/json", "X-Workbench-Session": this.sessionId };
+    const cancel = () => { void fetch(`${this.origin}/api/cancel`, { method: "POST", headers, body: JSON.stringify({ requestId }) }).catch(() => {}); };
+    options.signal.addEventListener("abort", cancel);
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      const response = await fetch(`${this.origin}/api/${kind}`, { method: "POST", headers, body: JSON.stringify({ ...body, requestId, cancelRequested: options.signal.aborted }) });
+      if (!response.ok) {
+        const error = await response.json() as { error?: string };
+        throw new Error(error.error ?? `Request failed (${response.status})`);
+      }
+      if (!response.body) throw new Error("The native output stream is unavailable");
+      reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "", terminal: CompileResult | SolveResult | undefined;
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        let newline: number;
+        while ((newline = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1);
+          if (!line) continue;
+          const event = JSON.parse(line);
+          if (terminal) throw new Error("Unexpected data after the terminal response");
+          if (event.type === "started" && event.requestId === requestId) { if (options.signal.aborted) cancel(); }
+          else if (event.type === "output") { options.onOutput(event.event); this.changed(); }
+          else if (event.type === "result" && event.kind === kind) terminal = event.value;
+          else if (event.type === "error") throw new Error(event.message);
+          else throw new Error("Unrecognized native response");
+        }
+        if (done) break;
+      }
+      if (buffer.trim() || !terminal) throw new Error("Connection ended before a complete native result arrived");
+      return terminal;
+    } catch (error) {
+      await reader?.cancel().catch(() => {});
+      throw error;
+    } finally { options.signal.removeEventListener("abort", cancel); reader?.releaseLock(); }
+  }
+}
