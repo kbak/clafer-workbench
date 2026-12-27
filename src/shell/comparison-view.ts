@@ -1,5 +1,5 @@
 import type { RunView } from "../workspace/workspace.ts";
-import type { ComparisonKind } from "../results/selection.ts";
+import type { ComparisonKind, ComparisonRow } from "../results/selection.ts";
 import { MATRIX_COLUMNS, MATRIX_ROWS } from "../results/matrix.ts";
 import type { MatrixPanel } from "./matrix-view.ts";
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => {
@@ -15,6 +15,8 @@ export class ComparisonPanel {
   #rowPage = 0;
   #rendered = "";
   #kind: ComparisonKind = "different";
+  #hovered: string | null = null;
+  #comparison: { key: string; rows: readonly ComparisonRow[] } | null = null;
   readonly #unsubscribe: () => void;
   constructor(matrix: MatrixPanel, run: RunView, download: (text: string, name: string) => void) {
     this.matrix = matrix; this.#run = run; const selection = matrix.selection!;
@@ -33,14 +35,26 @@ export class ComparisonPanel {
     this.get<HTMLButtonElement>(".compare-row-next").onclick = () => { this.#rowPage++; this.render(); };
     this.get<HTMLButtonElement>(".compare-previous").onclick = () => { this.#page--; this.render(); };
     this.get<HTMLButtonElement>(".compare-next").onclick = () => { this.#page++; this.render(); };
-    this.get<HTMLInputElement>(".compare-page").onchange = event => { const n = (event.target as HTMLInputElement).valueAsNumber; if (Number.isSafeInteger(n)) this.#page = n - 1; this.render(); };
+    this.get<HTMLInputElement>(".compare-page").onchange = event => {
+      const input = event.target as HTMLInputElement;
+      if (input.validity.valid && Number.isSafeInteger(input.valueAsNumber)) this.#page = input.valueAsNumber - 1;
+      this.#rendered = ""; this.render();
+    };
     this.#unsubscribe = selection.subscribe(change => { if (change === "hover") this.paintHover(); else if (this.element.isConnected) this.render(); });
   }
   dispose(): void { this.#unsubscribe(); }
   private get<T extends HTMLElement = HTMLElement>(selector: string): T { return this.element.querySelector<T>(selector)!; }
   update(run: RunView): void { this.#run = run; this.matrix.update(run); this.render(); }
-  private paintHover(): void {
-    for (const node of this.element.querySelectorAll<HTMLElement>("[data-variant]")) node.classList.toggle("analysis-hovered", node.dataset.variant === this.matrix.selection!.hovered);
+  private paintHover(full = false): void {
+    const next = this.matrix.selection!.hovered;
+    if (full) {
+      this.#hovered = next;
+      for (const node of this.element.querySelectorAll<HTMLElement>("[data-variant]")) node.classList.toggle("analysis-hovered", node.dataset.variant === next);
+      return;
+    }
+    if (this.#hovered) for (const node of this.element.querySelectorAll<HTMLElement>(`[data-variant="${CSS.escape(this.#hovered)}"]`)) node.classList.remove("analysis-hovered");
+    this.#hovered = next;
+    if (this.#hovered) for (const node of this.element.querySelectorAll<HTMLElement>(`[data-variant="${CSS.escape(this.#hovered)}"]`)) node.classList.add("analysis-hovered");
   }
   private link(node: HTMLElement, id: string): void {
     node.dataset.variant = id;
@@ -53,7 +67,10 @@ export class ComparisonPanel {
     if (key() === this.#rendered) return;
     const selection = this.matrix.selection!, selected = selection.selected(), membership = selection.membership();
     const removed = selected.filter(v => !membership.working.has(v.id)).length, hidden = selected.filter(v => membership.working.has(v.id) && !membership.matching.has(v.id)).length;
-    const comparisons = selected.length ? selection.comparison() : [], rows = comparisons.filter(row => row.kind === this.#kind);
+    const comparisonKey = `${this.matrix.model.revision}:${selection.revision}`;
+    if (!selected.length) this.#comparison = null;
+    else if (this.#comparison?.key !== comparisonKey) this.#comparison = { key: comparisonKey, rows: selection.comparison() };
+    const comparisons = this.#comparison?.rows ?? [], rows = comparisons.filter(row => row.kind === this.#kind);
     this.#page = Math.max(0, Math.min(this.#page, Math.ceil(selected.length / MATRIX_COLUMNS) - 1));
     this.#rowPage = Math.max(0, Math.min(this.#rowPage, Math.ceil(rows.length / MATRIX_ROWS) - 1));
     const visible = selected.slice(this.#page * MATRIX_COLUMNS, (this.#page + 1) * MATRIX_COLUMNS);
@@ -94,7 +111,7 @@ export class ComparisonPanel {
     this.get<HTMLButtonElement>(".compare-previous").disabled = this.#page === 0;
     this.get<HTMLButtonElement>(".compare-next").disabled = (this.#page + 1) * MATRIX_COLUMNS >= selected.length;
     this.#rendered = key();
-    scroll.scrollTop = top; scroll.scrollLeft = left; this.paintHover();
+    scroll.scrollTop = top; scroll.scrollLeft = left; this.paintHover(true);
     if (focus) (this.element.querySelector<HTMLElement>(`[data-compare-focus="${CSS.escape(focus)}"]`) ?? scroll).focus({ preventScroll: true });
   }
 }

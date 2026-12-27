@@ -54,3 +54,51 @@ test('comparison includes hidden deep paths and selected records beyond the firs
   const changes: string[] = []; selection.subscribe(change => changes.push(change)); selection.hover(dataset.records[101]!.id); assert.equal(selection.hovered, dataset.records[101]!.id); selection.hover(null); assert.deepEqual(changes, ['hover', 'hover']);
   const independent = new AnalysisSelection(new MatrixModel(dataset)); assert.equal(independent.selected().length, 0); assert.equal(independent.hovered, null);
 });
+
+// [utest->req~analysis-selection~1]
+test('comparison handles bitvector hex case, algebraic reals, double specials, object references and ignores interactive recursive expansions', () => {
+  const bv = (hex: string, unsigned: string): SolutionRecord => ({ kind: 'instance', json: JSON.stringify({ elements: [{ ident: 'n', uid: 'n$0', cardMin: 0, cardMax: -1, reference: 'bv8', value: { type: 'bv', width: 8, hex, unsigned }, elements: [] }] }) });
+  const bvMatrix = model([bv('0x0a', '10'), bv('0x0A', '10'), bv('0x0b', '11')], 'bv8');
+  assert.equal(compareRow(bvMatrix, bvMatrix.rows()[0]!, bvMatrix.dataset.records.slice(0, 2)), 'common');
+  assert.equal(compareRow(bvMatrix, bvMatrix.rows()[0]!, bvMatrix.dataset.records.slice(1)), 'different');
+
+  const alg = (exact: string): SolutionRecord => ({ kind: 'instance', json: JSON.stringify({ elements: [{ ident: 'n', uid: 'n$0', cardMin: 0, cardMax: -1, reference: 'real', value: { type: 'real', exact }, elements: [] }] }) });
+  const algMatrix = model([alg('(root-obj (+ (^ x 2) (- 2)) 1)'), alg('(root-obj (+ (^ x 2) (- 2)) 1)'), alg('(root-obj (+ (^ x 2) (- 2)) 2)')], 'real');
+  assert.equal(compareRow(algMatrix, algMatrix.rows()[0]!, algMatrix.dataset.records.slice(0, 2)), 'common');
+  assert.equal(compareRow(algMatrix, algMatrix.rows()[0]!, algMatrix.dataset.records.slice(1)), 'different');
+
+  const dbl = (value: unknown): SolutionRecord => ({ kind: 'instance', json: JSON.stringify({ elements: [{ ident: 'n', uid: 'n$0', cardMin: 0, cardMax: -1, reference: 'double', value, elements: [] }] }) });
+  const dblMatrix = model([dbl({ type: 'double', value: 'NaN' }), dbl({ type: 'double', value: 'NaN' }), dbl({ type: 'double', value: 'Infinity' }), dbl(1.5)], 'double');
+  assert.equal(compareRow(dblMatrix, dblMatrix.rows()[0]!, dblMatrix.dataset.records.slice(0, 2)), 'common');
+  assert.equal(compareRow(dblMatrix, dblMatrix.rows()[0]!, dblMatrix.dataset.records.slice(1, 3)), 'different');
+  assert.equal(compareRow(dblMatrix, dblMatrix.rows()[0]!, dblMatrix.dataset.records.slice(2, 4)), 'different');
+
+  const refDecl: Declaration[] = [
+    decl('Target'),
+    { uid: 'ptr', path: ['ptr'], abstract: false, shape: { parent: null, super: null, cardinality: { min: 0, max: -1 }, groupCardinality: { min: 0, max: -1, keyword: false }, reference: { primitive: null, targets: ['Target'], set: true }, wireReference: 'Target' } }
+  ];
+  const refRec = (target: string): SolutionRecord => ({ kind: 'instance', json: JSON.stringify({ elements: [
+    { ident: 'Target', uid: 'Target$0', cardMin: 0, cardMax: -1, elements: [] },
+    { ident: 'Target', uid: 'Target$1', cardMin: 0, cardMax: -1, elements: [] },
+    { ident: 'ptr', uid: 'ptr$0', cardMin: 0, cardMax: -1, reference: 'Target', value: target, elements: [] }
+  ] }) });
+  const refData = new ResultDataset(association, { declarations: refDecl, error: null }); refData.append(association, [refRec('Target$0'), refRec('Target$0'), refRec('Target$1')]);
+  const refMatrix = new MatrixModel(refData), ptrRow = refMatrix.rows().find(r => r.declaration.uid === 'ptr')!;
+  assert.equal(compareRow(refMatrix, ptrRow, refData.records.slice(0, 2)), 'common');
+  assert.equal(compareRow(refMatrix, ptrRow, refData.records.slice(1)), 'different');
+
+  const recDecl: Declaration[] = [
+    { uid: 'Node', path: ['Node'], abstract: true, shape: { parent: null, super: null, cardinality: { min: 0, max: -1 }, groupCardinality: { min: 0, max: -1, keyword: false }, reference: null, wireReference: null } },
+    { uid: 'child', path: ['Node', 'child'], abstract: false, shape: { parent: 'Node', super: 'Node', cardinality: { min: 0, max: 1 }, groupCardinality: { min: 0, max: -1, keyword: false }, reference: null, wireReference: null } },
+    { uid: 'Root', path: ['Root'], abstract: false, shape: { parent: null, super: 'Node', cardinality: { min: 1, max: 1 }, groupCardinality: { min: 0, max: -1, keyword: false }, reference: null, wireReference: null } }
+  ];
+  const recData = new ResultDataset(association, { declarations: recDecl, error: null });
+  recData.append(association, [{ kind: 'instance', json: JSON.stringify({ elements: [{ ident: 'Root', uid: 'Root$0', super: 'Node', cardMin: 1, cardMax: 1, elements: [] }] }) }]);
+  const recMatrix = new MatrixModel(recData), recSelection = new AnalysisSelection(recMatrix);
+  recSelection.selectMatching();
+  const beforeCount = recSelection.comparison().length;
+  const recursiveRow = recMatrix.rows().find(r => r.recursive)!;
+  recMatrix.toggle(recursiveRow);
+  assert.ok(recMatrix.rows().length > beforeCount, 'interactive toggle adds deeper recursive matrix row');
+  assert.equal(recSelection.comparison().length, beforeCount, 'interactive recursive expansion does not alter comparison rows');
+});

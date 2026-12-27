@@ -424,7 +424,7 @@ function renderResults(runs: readonly RunView[]): void {
       }
     } catch (error) {
       host.replaceChildren(); const unavailable = document.createElement("p"); unavailable.className = "result-summary";
-      unavailable.textContent = `Matrix unavailable: ${error instanceof Error ? error.message : String(error)}. Raw Results and Output remain available.`;
+      unavailable.textContent = `${analysisView === "compare" ? "Comparison" : "Matrix"} unavailable: ${error instanceof Error ? error.message : String(error)}. Raw Results and Output remain available.`;
       host.append(unavailable); return;
     }
   }
@@ -441,7 +441,7 @@ function renderResults(runs: readonly RunView[]): void {
     renderCompiler(host, compiled, artifact => {
       button("download-artifact").onclick = () => download(artifact.text, artifact.name, artifact.mediaType);
     });
-  } else if (analysisView === "matrix") {
+  } else if (analysisView === "matrix" || analysisView === "compare") {
     const pending = document.createElement("p"); pending.className = "result-summary";
     pending.textContent = "Waiting for the captured model metadata. Raw Results and Output remain available."; host.append(pending);
   } else if (run.result?.kind === "solve" || run.result?.kind === "load-model" || run.session) {

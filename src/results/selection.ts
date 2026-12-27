@@ -11,6 +11,7 @@ const compareText = (a: string, b: string): number => a === b ? 0 : a < b ? -1 :
 function compareValues(a: ResultValue, b: ResultValue): number {
   if (a.kind !== b.kind) return compareText(a.kind, b.kind);
   if (a.kind === "number" && b.kind === "number") return compareText(a.type, b.type) || compareExact(a.exact, b.exact);
+  if (a.kind === "bitvector" && b.kind === "bitvector") return a.width - b.width || compareText(a.unsigned, b.unsigned);
   return compareText(valueText(a), valueText(b));
 }
 function values(model: MatrixModel, row: MatrixRow, variant: ResultVariant): ResultValue[] {
@@ -57,11 +58,12 @@ export class AnalysisSelection {
   #hovered: string | null = null;
   #revision = 0;
   get revision(): number { return this.#revision; }
+  get size(): number { return this.#ids.size; }
   constructor(matrix: MatrixModel) { this.matrix = matrix; }
   subscribe(listener: (change: AnalysisChange) => void): () => void { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
   private emit(change: AnalysisChange): void { if (change === "selection") this.#revision++; for (const listener of this.#listeners) listener(change); }
   refresh(): void { this.emit("data"); }
-  private known(id: string): void { if (!this.matrix.dataset.records.some(v => v.id === id)) throw new Error("Unknown analysis variant"); }
+  private known(id: string): void { if (!this.matrix.dataset.variant(id)) throw new Error("Unknown analysis variant"); }
   has(id: string): boolean { return this.#ids.has(id); }
   selected(): readonly ResultVariant[] { return this.matrix.dataset.records.filter(v => this.#ids.has(v.id)); }
   set(id: string, selected: boolean): void {
@@ -78,6 +80,6 @@ export class AnalysisSelection {
   exportSelected(): string { const records = this.selected(); return records.map(v => v.record.json).join("\n") + (records.length ? "\n" : ""); }
   comparison(): readonly ComparisonRow[] {
     this.matrix.sync(); const selected = this.selected();
-    return this.matrix.rows().map(row => ({ row, kind: compareRow(this.matrix, row, selected) }));
+    return this.matrix.comparisonRows().map(row => ({ row, kind: compareRow(this.matrix, row, selected) }));
   }
 }

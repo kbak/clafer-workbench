@@ -1,4 +1,5 @@
 import { AnalysisSelection } from "../results/selection.ts";
+import type { AnalysisChange } from "../results/selection.ts";
 import { analysisContext, analysisDataset, analysisRecords, importedOrigin } from "../results/analysis.ts";
 import type { RunView } from "../workspace/workspace.ts";
 import { ResultDataset } from "../results/store.ts";
@@ -43,6 +44,7 @@ export class MatrixPanel {
   #run: RunView;
   #rendered = -1;
   #error = "";
+  #hovered: string | null = null;
   constructor(run: RunView, dataset: ResultDataset, actions: MatrixActions) {
     this.#run = run; this.#actions = actions; this.model = new MatrixModel(dataset);
     this.selection = run.ticket.tool === "optimize" ? new AnalysisSelection(this.model) : null;
@@ -88,7 +90,7 @@ export class MatrixPanel {
     this.get(".matrix-selection").hidden = !this.selection;
     this.get<HTMLButtonElement>(".matrix-select-matching").onclick = () => this.selection?.selectMatching();
     this.get<HTMLButtonElement>(".matrix-clear-selection").onclick = () => this.selection?.clear();
-    this.selection?.subscribe(() => this.paintSelection());
+    this.selection?.subscribe(change => this.paintSelection(change));
     this.update(run);
   }
   // [impl->req~configuration-reset~1]
@@ -124,13 +126,21 @@ export class MatrixPanel {
     this.render();
   }
   refresh(): void { this.render(); }
-  private paintSelection(): void {
+  private paintSelection(change: AnalysisChange = "selection"): void {
     const selection = this.selection; if (!selection) return;
-    this.get(".matrix-selected-count").textContent = `${selection.selected().length} selected for Compare`;
-    this.get<HTMLButtonElement>(".matrix-clear-selection").disabled = !selection.selected().length;
+    if (change === "hover") {
+      if (this.#hovered) for (const node of this.element.querySelectorAll<HTMLElement>(`[data-variant="${CSS.escape(this.#hovered)}"]`)) node.classList.remove("analysis-hovered");
+      this.#hovered = selection.hovered;
+      if (this.#hovered) for (const node of this.element.querySelectorAll<HTMLElement>(`[data-variant="${CSS.escape(this.#hovered)}"]`)) node.classList.add("analysis-hovered");
+      return;
+    }
+    const count = selection.size;
+    this.get(".matrix-selected-count").textContent = `${count} selected for Compare`;
+    this.get<HTMLButtonElement>(".matrix-clear-selection").disabled = !count;
+    this.#hovered = selection.hovered;
     for (const node of this.element.querySelectorAll<HTMLElement>("[data-variant]")) {
       node.classList.toggle("analysis-selected", selection.has(node.dataset.variant!));
-      node.classList.toggle("analysis-hovered", selection.hovered === node.dataset.variant);
+      node.classList.toggle("analysis-hovered", this.#hovered === node.dataset.variant);
       const checkbox = node.querySelector<HTMLInputElement>(".variant-selection");
       if (checkbox) checkbox.checked = selection.has(node.dataset.variant!);
     }
