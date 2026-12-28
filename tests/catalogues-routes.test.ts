@@ -68,6 +68,13 @@ test("legacy route aliases, deployment base paths, Examples paths and Wiki clafe
   }
   assert.deepEqual(isWorkbenchPagePath("/suite/", "/suite"), { tool: null, isLegacyAlias: false });
   assert.equal(isWorkbenchPagePath("/unknown/"), null);
+  for (const alias of ["constructor", "__proto__", "Constructor", "__PROTO__", "toString", "valueOf"]) {
+    assert.equal(isWorkbenchPagePath(`/${alias}`), null);
+    assert.equal(isWorkbenchPagePath(`/suite/${alias}/`, "/suite"), null);
+    assert.equal(resolveEntryRoute(`/${alias}`, "", "").tool, null);
+    assert.equal(parseExamplePath(`/${alias}/Examples/Bike.cfr`), null);
+    assert.equal(parseExamplePath(`/Examples/${alias}/Bike.cfr`), null);
+  }
 
   // Wiki handoff route with deployment prefix and claferFileURL query parameter.
   const wiki = resolveEntryRoute("/suite/moo/", "?claferFileURL=https%3A%2F%2Fwiki.example%2Fclafer%2FCar.cfr", "", "/suite");

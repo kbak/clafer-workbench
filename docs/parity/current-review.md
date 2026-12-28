@@ -8,8 +8,8 @@ The accepted deliberate workflow differences are Compact Dock's resizable panes 
 
 ## Implementation evidence
 
+- **Route alias review (#63):** Only explicitly registered tool aliases resolve; inherited object keys are rejected for pages and example routes, including mixed-case and deployment-prefix variants. Unknown routes return 404.
 - **Paired append review (#61):** Paired saved-run imports compare the entire captured declaration schema before accepting records, including optional declarations absent from all records. Metadata property/declaration/target-set order is immaterial; mismatches preserve existing analysis atomically.
-
 - **Saved-data review (#58, #59):** Legacy real conversion bounds nonzero exponents and cumulative expansion before allocation. Native `->` string text and unquoted legacy `=` strings are rejected because multiline payloads can fabricate nodes; JSON-quoted legacy strings and lossless JSON/paired runs retain full string contents. Numeric/reference-only native text stays supported. Native and browser regressions verify rejection without changing retained analysis or dock geometry.
 - **Objective arithmetic review (#57):** Native Z3 helper comparisons exposed lost real promotion for empty collections/aggregates, conditionals and mixed numeric sets. The evaluator now retains captured static numeric types through those operations; regressions include both operand orders, empty product, nested conditions and integer-only intermediate division. Fixed-point decimal multiplication/division/product remain explicitly unavailable.
 
