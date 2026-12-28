@@ -21,20 +21,23 @@ function gcdBigInt(a: bigint, b: bigint): bigint {
   return x === 0n ? 1n : x;
 }
 
+// Native text does not escape line breaks or declaration-like string contents.
+// Only the legacy JSON-quoted encoding has an unambiguous string boundary.
 function decodeLegacyString(text: string, separator: "->" | "=" | null): string {
-  // 0.6.2 SolutionView/ClaferModel emits unquoted strings after " -> ".
-  if (separator === "->") return text;
-  // Legacy "=" encodings may quote string literals; any leading quote must be a valid JSON string literal.
   const trimmed = text.trim();
-  if (trimmed.startsWith('"')) {
-    const parsed = losslessJson(trimmed);
-    if (typeof parsed !== "string") throw new Error("Malformed string literal in legacy saved data");
-    return parsed;
+  if (separator !== "=" || !trimmed.startsWith('"')) {
+    throw new Error("Ambiguous string in native text data. Import native JSON .data or a paired .clafer-run.json file; legacy strings must use JSON quotes after '='.");
   }
-  return trimmed;
+  const parsed = losslessJson(trimmed);
+  if (typeof parsed !== "string") throw new Error("Malformed string literal in legacy saved data");
+  return parsed;
 }
 
-function encodeTypedValue(rawValue: string | null, separator: "->" | "=" | null, decl: ResultDeclaration, schema: ResultSchema, idMap: ReadonlyMap<string, string>): string | null {
+interface ExpansionBudget { remaining: bigint }
+
+// [impl->req~result-values~1]
+// [impl->req~saved-results~1]
+function encodeTypedValue(rawValue: string | null, separator: "->" | "=" | null, decl: ResultDeclaration, schema: ResultSchema, idMap: ReadonlyMap<string, string>, budget: ExpansionBudget): string | null {
   const reference = schema.reference(decl.uid);
   if (rawValue === null) {
     return null;
@@ -71,6 +74,15 @@ function encodeTypedValue(rawValue: string | null, separator: "->" | "=" | null,
     }
     // Exact decimal literal on a real declaration converts to exact reduced fraction string.
     const exact = decimal(value);
+    if (exact.numerator === 0n) return JSON.stringify({ type: "real", exact: "0" });
+    // Check before exponentiation; the byte-size limit on the input cannot bound
+    // an exponent's expanded size. Also bound expansion across the entire import.
+    if (exact.exponent < -10000n || exact.exponent > 10000n) {
+      throw new Error("Real value in legacy text data exceeds the supported decimal expansion (−10000 to 10000). Import native JSON .data or a paired saved run.");
+    }
+    const expansion = exact.exponent < 0n ? -exact.exponent : exact.exponent;
+    if (expansion > budget.remaining) throw new Error("Legacy text numeric expansion exceeds the 64 MiB import budget");
+    budget.remaining -= expansion;
     const num = exact.exponent >= 0n ? exact.numerator * 10n ** exact.exponent : exact.numerator;
     const den = exact.exponent < 0n ? 10n ** -exact.exponent : 1n;
     const g = gcdBigInt(num, den);
@@ -162,7 +174,7 @@ function parseLegacyLine(line: string): {
   return { indent, indentChar, rawId, rawName, counter, rawValue, separator };
 }
 
-function serializeNode(node: ParsedTextNode, schema: ResultSchema, idMap: ReadonlyMap<string, string>): string {
+function serializeNode(node: ParsedTextNode, schema: ResultSchema, idMap: ReadonlyMap<string, string>, budget: ExpansionBudget): string {
   const d = node.declaration, shape = d.shape;
   const parts: string[] = [
     `"ident":${JSON.stringify(d.path.at(-1)!)}`,
@@ -171,14 +183,15 @@ function serializeNode(node: ParsedTextNode, schema: ResultSchema, idMap: Readon
   if (shape.super !== null) parts.push(`"super":${JSON.stringify(shape.super)}`);
   if (shape.wireReference !== null) parts.push(`"reference":${JSON.stringify(shape.wireReference)}`);
   parts.push(`"cardMin":${shape.cardinality.min}`, `"cardMax":${shape.cardinality.max}`);
-  const encodedValue = encodeTypedValue(node.rawValue, node.separator, d, schema, idMap);
+  const encodedValue = encodeTypedValue(node.rawValue, node.separator, d, schema, idMap, budget);
   if (encodedValue !== null) parts.push(`"value":${encodedValue}`);
-  parts.push(`"elements":[${node.children.map(c => serializeNode(c, schema, idMap)).join(",")}]`);
+  parts.push(`"elements":[${node.children.map(c => serializeNode(c, schema, idMap, budget)).join(",")}]`);
   return `{${parts.join(",")}}`;
 }
 
 // [impl->req~saved-results~1]
 function parseLegacyTextData(text: string, schema: ResultSchema): readonly SolutionRecord[] {
+  const budget: ExpansionBudget = { remaining: BigInt(DATA_BYTES) };
   const lines = text.replace(/\r\n/gu, "\n").split("\n");
   const records: SolutionRecord[] = [];
   let i = 0;
@@ -252,7 +265,7 @@ function parseLegacyTextData(text: string, schema: ResultSchema): readonly Solut
       else roots.push(node);
       stack.push({ indent: parsed.indent, node });
     }
-    const json = `{"elements":[${roots.map(r => serializeNode(r, schema, idMap)).join(",")}]}`;
+    const json = `{"elements":[${roots.map(r => serializeNode(r, schema, idMap, budget)).join(",")}]}`;
     records.push(Object.freeze({ kind: "instance", json }));
   }
   if (!records.length) throw new Error("No instances in the selected file");
