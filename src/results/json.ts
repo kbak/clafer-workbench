@@ -7,20 +7,31 @@ export type JsonValue = null | boolean | string | JsonNumber | readonly JsonValu
 export interface JsonObject { readonly [key: string]: JsonValue }
 
 // [impl->req~result-values~1]
+// [impl->req~scale-accessibility~1]
 /** Strict JSON, including duplicate-key and trailing-data rejection. */
 export function losslessJson(text: string): JsonValue {
   let at = 0;
+  const len = text.length;
   const number = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
   function fail(): never { throw new Error(`Invalid result JSON at character ${at + 1}`); }
-  function space(): void { while (at < text.length && /[\x20\t\n\r]/u.test(text[at]!)) at++; }
+  function space(): void {
+    while (at < len) {
+      const code = text.charCodeAt(at);
+      if (code === 32 || code === 9 || code === 10 || code === 13) at++;
+      else break;
+    }
+  }
   function string(): string {
     const start = at++;
-    while (at < text.length) {
-      const c = text[at++];
-      if (c === '"') {
+    let escaped = false;
+    while (at < len) {
+      const code = text.charCodeAt(at++);
+      if (code === 34) {
+        if (!escaped) return text.slice(start + 1, at - 1);
         try { return JSON.parse(text.slice(start, at)) as string; } catch { fail(); }
       }
-      if (c === "\\") at++;
+      if (code < 32) fail();
+      if (code === 92) { escaped = true; at++; }
     }
     return fail();
   }
@@ -29,35 +40,48 @@ export function losslessJson(text: string): JsonValue {
     if (depth > 512) throw new Error("Result JSON exceeds the supported nesting depth (512)");
     const c = text[at];
     if (c === '"') return string();
-    if (c === "{" || c === "[") {
+    if (c === "{") {
       const object: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
-      const array: JsonValue[] = [], end = c === "{" ? "}" : "]";
       at++; space();
-      if (text[at] === end) { at++; return Object.freeze(c === "{" ? object : array); }
-      while (at < text.length) {
-        if (c === "{") {
-          space(); if (text[at] !== '"') fail();
-          const key = string();
-          if (Object.hasOwn(object, key)) throw new Error(`Duplicate result JSON field: ${key}`);
-          space(); if (text[at++] !== ":") fail();
-          object[key] = value(depth + 1);
-        } else array.push(value(depth + 1));
+      if (text[at] === "}") { at++; return Object.freeze(object); }
+      while (at < len) {
+        space(); if (text[at] !== '"') fail();
+        const key = string();
+        if (Object.hasOwn(object, key)) throw new Error(`Duplicate result JSON field: ${key}`);
+        space(); if (text[at++] !== ":") fail();
+        object[key] = value(depth + 1);
         space();
-        if (text[at] === end) { at++; return Object.freeze(c === "{" ? object : array); }
-        if (text[at++] !== ",") fail();
+        const next = text[at];
+        if (next === "}") { at++; return Object.freeze(object); }
+        if (next !== ",") fail();
+        at++;
       }
       fail();
     }
-    for (const [token, result] of [["null", null], ["true", true], ["false", false]] as const) {
-      if (text.startsWith(token, at)) { at += token.length; return result; }
+    if (c === "[") {
+      const array: JsonValue[] = [];
+      at++; space();
+      if (text[at] === "]") { at++; return Object.freeze(array); }
+      while (at < len) {
+        array.push(value(depth + 1));
+        space();
+        const next = text[at];
+        if (next === "]") { at++; return Object.freeze(array); }
+        if (next !== ",") fail();
+        at++;
+      }
+      fail();
     }
+    if (c === "n" && text.startsWith("null", at)) { at += 4; return null; }
+    if (c === "t" && text.startsWith("true", at)) { at += 4; return true; }
+    if (c === "f" && text.startsWith("false", at)) { at += 5; return false; }
     number.lastIndex = at;
     const match = number.exec(text);
     if (!match) return fail();
     at = number.lastIndex;
     return new JsonNumber(match[0]);
   }
-  const result = value(0); space(); if (at !== text.length) fail(); return result;
+  const result = value(0); space(); if (at !== len) fail(); return result;
 }
 
 export function object(value: JsonValue | undefined): JsonObject {

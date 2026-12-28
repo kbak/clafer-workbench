@@ -25,7 +25,7 @@ Covers:
 ### Keep source and raw output visible
 `dsn~layout~1`
 
-`src/shell` implements the Compact Dock layout, per-document editor/console views and accessible overlays. `src/client` streams native operation events from the loopback service in `server/http.ts`; cancellation preserves the terminal response. Native output is appended without replacing existing nodes. Source/output anchors remain present during pane emphasis and overlays.
+`src/shell` implements the Compact Dock layout, per-document editor/console views and accessible ARIA dialog overlays with `Tab`/`Shift+Tab` focus trapping, stacked-confirmation Escape guards and trigger focus restoration. `src/client` streams native operation events from the loopback service in `server/http.ts`; cancellation preserves the terminal response, and transport loss exposes explicit reconnect/recovery without discarding Source, Output or retained results. Native output is appended without replacing existing nodes while selection or reading pauses Follow. Source/output anchors remain present during pane emphasis, overlays and 1024×720 desktop layouts, while narrow viewports stack panes and charts cleanly. `src/results/json.ts`, `src/results/schema.ts`, `src/results/store.ts`, `src/shell/bubble-view.ts` and `src/shell/parallel-view.ts` keep lossless parsing, schema projection and 10,000-variant chart rendering/hover responsive using indexed lookups, `DocumentFragment` batches, delegated SVG listeners and O(1) incremental hover/selection updates without silent caps.
 
 Covers:
 - `req~layout~1`
@@ -33,6 +33,7 @@ Covers:
 - `req~shell-editor~1`
 - `req~shell-console~1`
 - `req~shell-transport~1`
+- `req~scale-accessibility~1`
 
 ### Respect toolchain capabilities and defaults
 `dsn~capabilities~1`

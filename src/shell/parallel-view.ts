@@ -11,6 +11,7 @@ const make=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string):HTMLEleme
 const svg=<K extends keyof SVGElementTagNameMap>(tag:K,attrs:Record<string,string|number>={},text?:string):SVGElementTagNameMap[K]=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[k,v]of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n;};
 // [impl->req~parallel-chart~1]
 // [impl->req~parallel-brushing~1]
+// [impl->req~scale-accessibility~1]
 export class ParallelPanel {
   readonly element=make('section');
   readonly model:ParallelModel;
@@ -29,6 +30,16 @@ export class ParallelPanel {
   #brush:{id:number;axis:ParallelAxis;start:number;end:number;top:number;bottom:number;domain:ParallelDomain|null;run:string;revision:number;modelRevision:number}|null=null;
   #brushError='';
   #rangeForm:{axis:ParallelAxis;min:HTMLInputElement;max:HTMLInputElement;error:HTMLElement;key:string}|null=null;
+  #lineNodes=new Map<string,SVGGElement>();
+  #lineList:SVGGElement[]=[];
+  #lineById=new Map<string,ParallelLine>();
+  #lineIndex=new Map<string,number>();
+  #matchingIds=new Set<string>();
+  #selected=new Set<string>();
+  #hovered:string|null=null;
+  #tabStop:string|null=null;
+  #pointerOver:string|null=null;
+  #highlight:SVGGElement|null=null;
   constructor(matrix:MatrixPanel,run:RunView,overlay:(title:string)=>HTMLElement){
     this.#matrix=matrix;this.#run=run;this.#overlay=overlay;this.model=new ParallelModel(matrix.model);
     this.element.className='parallel-panel';this.element.setAttribute('aria-label','Parallel objective analysis');
@@ -42,9 +53,9 @@ export class ParallelPanel {
     this.get<HTMLButtonElement>('.parallel-range').onclick=()=>this.inspectAxis(this.#axis);
     this.get<HTMLButtonElement>('.parallel-clear-ranges').onclick=()=>{this.#brushError='';this.model.clearRanges();this.#matrix.refresh();this.render();};
     this.get<HTMLButtonElement>('.parallel-reset').onclick=()=>{this.model.resetOrder();this.render();};
-    this.get<HTMLSelectElement>('.parallel-variant').onchange=event=>{const prev=matrix.selection!.hovered;this.#active=(event.target as HTMLSelectElement).value;matrix.selection!.hover(this.#active);if(prev===this.#active)this.paintState();};
+    this.get<HTMLSelectElement>('.parallel-variant').onchange=event=>{const prev=matrix.selection!.hovered;this.#active=(event.target as HTMLSelectElement).value;matrix.selection!.hover(this.#active);if(prev===this.#active)this.paintState(true);};
     this.get<HTMLButtonElement>('.parallel-toggle').onclick=()=>{if(this.#active)matrix.selection!.set(this.#active,!matrix.selection!.has(this.#active));};
-    this.get<HTMLButtonElement>('.parallel-inspect').onclick=()=>{const line=this.#snapshot?.lines.find(l=>l.variant.id===this.#active);if(line)this.inspect(line);};
+    this.get<HTMLButtonElement>('.parallel-inspect').onclick=()=>{const line=this.#active?this.#lineById.get(this.#active):undefined;if(line)this.inspect(line);};
     this.get<HTMLButtonElement>('.parallel-help').onclick=()=>{
       const body=overlay('Parallel coordinates');
       body.append(make('p','Every objective and retained variant ID is an axis. Min–Max uses raw working-data bounds. 0–Max changes only objective lower endpoints to zero, even for negative data; reversed domains and offscreen values are preserved. Use Min–Max to see the full observed extent. Minimize never reverses a scale.'));
@@ -76,7 +87,7 @@ export class ParallelPanel {
       this.element.querySelector('.parallel-guide')?.setAttribute('visibility','hidden');
     };
     plot.onpointercancel=plot.onlostpointercapture=()=>this.cancelGestures();
-    this.#unsubscribe=matrix.selection!.subscribe(change=>{if(change==='data')this.render();else this.paintState();});
+    this.#unsubscribe=matrix.selection!.subscribe(change=>{if(change==='data')this.render();else this.paintState(change==='hover');});
     this.#resize=new ResizeObserver(()=>this.render());this.#resize.observe(plot);
   }
   dispose():void{this.cancelGestures();this.#unsubscribe();this.#resize.disconnect();}
@@ -145,24 +156,55 @@ export class ParallelPanel {
   }
   private inspect(line:ParallelLine):void{const missing=line.vertices.filter(v=>v.position===null).map(v=>`${this.label(v.axis)}: ${v.reason}`);inspectChartVariant(this.#matrix,this.#run,line.variant,this.#overlay,missing.length?`Incomplete path: ${missing.join('; ')}`:undefined);}
   private move(axis:ParallelAxis,delta:number):void{const index=this.model.axes.indexOf(axis)+delta;if(index>=0&&index<this.model.axes.length){this.model.move(axis,index);this.#axis=axis;this.render();}}
-  private paintState():void{
+  private activate(id:string):void{
+    const prev=this.#matrix.selection!.hovered;this.#active=id;this.#matrix.selection!.hover(id);if(prev===id)this.paintState(true);
+  }
+  private paintState(hoverOnly=false):void{
     const snapshot=this.#snapshot;if(!snapshot)return;const selection=this.#matrix.selection!;
-    this.get('.parallel-counts').textContent=`${snapshot.matching.length} matching / ${snapshot.lines.length} working · ${selection.size} selected`;
-    const message=this.#brushError||(!snapshot.axes.length?'This model has no objectives; no parallel axes are inferred.':snapshot.incomplete?`${snapshot.incomplete} matching paths have unavailable coordinates. Gaps are explicit; choose a variant and Inspect for exact values and reasons.`:!snapshot.matching.length?'No matching variants. Grey context still shows working records.':'');
-    this.get('.parallel-message').textContent=message;this.get('.parallel-message').hidden=!message;
-    const tab=snapshot.matching.some(v=>v.id===this.#active)?this.#active:snapshot.matching[0]?.id;
-    for(const node of this.element.querySelectorAll<SVGGElement>('.parallel-line')){const id=node.dataset.variant!;node.classList.toggle('analysis-selected',selection.has(id));node.classList.toggle('analysis-hovered',selection.hovered===id);node.setAttribute('aria-pressed',String(selection.has(id)));node.setAttribute('tabindex',id===tab?'0':'-1');}
-    const foreground=this.element.querySelector('.parallel-foreground');foreground?.querySelector('.parallel-highlight')?.remove();
-    if(selection.hovered){const node=this.element.querySelector<SVGGElement>(`.parallel-line[data-variant="${CSS.escape(selection.hovered)}"]`);if(node&&foreground){const copy=node.cloneNode(true)as SVGGElement;copy.setAttribute('class','parallel-highlight');copy.removeAttribute('data-variant');copy.removeAttribute('tabindex');copy.setAttribute('aria-hidden','true');copy.setAttribute('role','presentation');foreground.append(copy);}}
+    if(!hoverOnly){
+      this.get('.parallel-counts').textContent=`${snapshot.matching.length} matching / ${snapshot.lines.length} working · ${selection.size} selected`;
+      const message=this.#brushError||(!snapshot.axes.length?'This model has no objectives; no parallel axes are inferred.':snapshot.incomplete?`${snapshot.incomplete} matching paths have unavailable coordinates. Gaps are explicit; choose a variant and Inspect for exact values and reasons.`:!snapshot.matching.length?'No matching variants. Grey context still shows working records.':'');
+      this.get('.parallel-message').textContent=message;this.get('.parallel-message').hidden=!message;
+      for(const id of this.#selected){
+        if(selection.has(id))continue;
+        const node=this.#lineNodes.get(id);if(node){node.classList.remove('analysis-selected');node.setAttribute('aria-pressed','false');}
+        this.#selected.delete(id);
+      }
+      for(const variant of selection.selected()){
+        if(this.#selected.has(variant.id))continue;
+        const node=this.#lineNodes.get(variant.id);if(node){node.classList.add('analysis-selected');node.setAttribute('aria-pressed','true');this.#selected.add(variant.id);}
+      }
+    }
+    const tab=this.#active&&this.#lineNodes.has(this.#active)?this.#active:snapshot.matching[0]?.id??null;
+    if(this.#tabStop!==tab){
+      if(this.#tabStop)this.#lineNodes.get(this.#tabStop)?.setAttribute('tabindex','-1');
+      this.#tabStop=tab;
+      if(tab)this.#lineNodes.get(tab)?.setAttribute('tabindex','0');
+    }
+    const nextHover=selection.hovered;
+    if(this.#hovered!==nextHover){
+      if(this.#hovered)this.#lineNodes.get(this.#hovered)?.classList.remove('analysis-hovered');
+      this.#hovered=nextHover;
+      this.#highlight?.remove();this.#highlight=null;
+      if(nextHover){
+        const node=this.#lineNodes.get(nextHover),foreground=this.element.querySelector('.parallel-foreground');
+        if(node){
+          node.classList.add('analysis-hovered');
+          if(foreground){const copy=node.cloneNode(true)as SVGGElement;copy.setAttribute('class','parallel-highlight');copy.removeAttribute('data-variant');copy.removeAttribute('tabindex');copy.setAttribute('aria-hidden','true');copy.setAttribute('role','presentation');foreground.append(copy);this.#highlight=copy;}
+        }
+      }
+    }
     this.get<HTMLSelectElement>('.parallel-variant').value=this.#active??'';
     const toggle=this.get<HTMLButtonElement>('.parallel-toggle');toggle.disabled=!this.#active;toggle.textContent=this.#active&&selection.has(this.#active)?'Unselect':'Select';toggle.setAttribute('aria-pressed',String(!!this.#active&&selection.has(this.#active)));
     this.get<HTMLButtonElement>('.parallel-inspect').disabled=!this.#active;
-    this.get<HTMLSelectElement>('.parallel-axis-choice').value=String(this.#axis);this.get<HTMLSelectElement>('.parallel-axis-choice').disabled=!snapshot.axes.length;
-    const index=this.model.axes.indexOf(this.#axis);this.get<HTMLButtonElement>('.parallel-left').disabled=index<=0;this.get<HTMLButtonElement>('.parallel-right').disabled=index<0||index===this.model.axes.length-1;
-    this.get<HTMLButtonElement>('.parallel-reset').disabled=!snapshot.axes.length;
-    this.get<HTMLSelectElement>('.parallel-scale').disabled=!snapshot.axes.length;
-    this.get<HTMLButtonElement>('.parallel-range').disabled=!snapshot.axes.length;
-    const idRange=this.#matrix.model.variantRange;this.get<HTMLButtonElement>('.parallel-clear-ranges').disabled=!this.#matrix.model.objectives.active().length&&!idRange.min&&!idRange.max;this.paintRangeForm();
+    if(!hoverOnly){
+      this.get<HTMLSelectElement>('.parallel-axis-choice').value=String(this.#axis);this.get<HTMLSelectElement>('.parallel-axis-choice').disabled=!snapshot.axes.length;
+      const index=this.model.axes.indexOf(this.#axis);this.get<HTMLButtonElement>('.parallel-left').disabled=index<=0;this.get<HTMLButtonElement>('.parallel-right').disabled=index<0||index===this.model.axes.length-1;
+      this.get<HTMLButtonElement>('.parallel-reset').disabled=!snapshot.axes.length;
+      this.get<HTMLSelectElement>('.parallel-scale').disabled=!snapshot.axes.length;
+      this.get<HTMLButtonElement>('.parallel-range').disabled=!snapshot.axes.length;
+      const idRange=this.#matrix.model.variantRange;this.get<HTMLButtonElement>('.parallel-clear-ranges').disabled=!this.#matrix.model.objectives.active().length&&!idRange.min&&!idRange.max;this.paintRangeForm();
+    }
   }
   private render():void{
     const plot=this.get('.parallel-plot'),clientWidth=plot.clientWidth,clientHeight=plot.clientHeight;
@@ -172,29 +214,80 @@ export class ParallelPanel {
     this.cancelGestures(changedAnalysis?'Brush cancelled because the captured analysis changed.':hadBrush?'Brush cancelled because the chart resized.':undefined);
     const focused=document.activeElement instanceof SVGElement?{variant:document.activeElement.dataset.variant,axis:document.activeElement.dataset.axis}:null;
     const left=plot.scrollLeft,topScroll=plot.scrollTop,snapshot=this.model.snapshot();this.#snapshot=snapshot;
-    if(!snapshot.matching.some(v=>v.id===this.#active))this.#active=snapshot.matching[0]?.id??null;
+    this.#matchingIds=new Set(snapshot.matching.map(v=>v.id));
+    if(!this.#active||!this.#matchingIds.has(this.#active))this.#active=snapshot.matching[0]?.id??null;
     this.get<HTMLSelectElement>('.parallel-scale').value=this.model.scale;
-    const picker=this.get<HTMLSelectElement>('.parallel-variant');picker.replaceChildren();
-    for(const line of snapshot.lines)if(line.matching){const option=make('option',`Variant ${line.variant.ordinal}${line.vertices.some(v=>v.position===null)?' · incomplete':''}`);option.value=line.variant.id;picker.append(option);}picker.disabled=!snapshot.matching.length;
+    const picker=this.get<HTMLSelectElement>('.parallel-variant'),pickerFrag=document.createDocumentFragment();
+    for(const line of snapshot.lines)if(line.matching){const option=make('option',`Variant ${line.variant.ordinal}${line.vertices.some(v=>v.position===null)?' · incomplete':''}`);option.value=line.variant.id;pickerFrag.append(option);}
+    picker.replaceChildren(pickerFrag);picker.disabled=!snapshot.matching.length;
     const leftMargin=116,rightMargin=75,width=Math.max(clientWidth,snapshot.axes.length*145+leftMargin-75),height=Math.max(80,clientHeight),top=38,bottom=height-24;
     this.#positions=snapshot.axes.map((_,i)=>leftMargin+i*(width-leftMargin-rightMargin)/Math.max(1,snapshot.axes.length-1));
     const image=svg('svg',{width,height,viewBox:`0 0 ${width} ${height}`,role:'group','aria-label':'Parallel paths; arrow keys navigate, Enter or Space selects'});
     const defs=svg('defs'),clip=svg('clipPath',{id:this.#clipId});clip.append(svg('rect',{x:0,y:top-3,width,height:bottom-top+6}));defs.append(clip);
     const background=svg('g',{class:'parallel-background','clip-path':`url(#${this.#clipId})`,'aria-hidden':'true'}),foreground=svg('g',{class:'parallel-foreground','clip-path':`url(#${this.#clipId})`});image.append(defs,background,foreground);
-    const draw=(line:ParallelLine,node:SVGGElement)=>{
-      let d='',connected=false;
-      line.vertices.forEach((vertex,index)=>{if(vertex.position===null){connected=false;return;}const x=this.#positions[index]!,y=bottom-vertex.position*(bottom-top);d+=`${connected?'L':'M'}${x},${y} `;connected=true;node.append(svg('circle',{cx:x,cy:y,r:2}));});
-      node.prepend(svg('path',{d,class:'parallel-stroke'}));if(node.classList.contains('parallel-line'))node.prepend(svg('path',{d,class:'parallel-hit'}));
+    const draw=(line:ParallelLine,node:SVGGElement,isForeground:boolean,allDots:boolean)=>{
+      let d='',connected=false;const verts=line.vertices;
+      for(let index=0;index<verts.length;index++){
+        const vertex=verts[index]!;if(vertex.position===null){connected=false;continue;}
+        const x=this.#positions[index]!,y=bottom-vertex.position*(bottom-top);
+        d+=`${connected?'L':'M'}${x},${y} `;connected=true;
+        const isolated=(index===0||verts[index-1]!.position===null)&&(index===verts.length-1||verts[index+1]!.position===null);
+        if(allDots||isolated)node.append(svg('circle',{cx:x,cy:y,r:2}));
+      }
+      node.prepend(svg('path',{d,class:'parallel-stroke'}));if(isForeground)node.prepend(svg('path',{d,class:'parallel-hit'}));
     };
     const matching=snapshot.axes.length?snapshot.lines.filter(l=>l.matching):[];
-    if(snapshot.axes.length)for(const line of snapshot.lines){const node=svg('g');draw(line,node);background.append(node);}
-    for(const [index,line]of matching.entries()){
-      const id=line.variant.id,node=svg('g',{class:'parallel-line',role:'button','aria-label':`Variant ${line.variant.ordinal}`,'data-variant':id});draw(line,node);node.append(svg('title',{},`Variant ${line.variant.ordinal}; Inspect shows all exact values`));
-      const activate=()=>{const prev=this.#matrix.selection!.hovered;this.#active=id;this.#matrix.selection!.hover(id);if(prev===id)this.paintState();};node.onmouseenter=node.onfocus=activate;node.onmouseleave=node.onblur=()=>this.#matrix.selection!.hover(null);
-      node.onclick=()=>{activate();this.#matrix.selection!.set(id,!this.#matrix.selection!.has(id));};node.ondblclick=()=>this.inspect(line);
-      node.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();this.#matrix.selection!.set(id,!this.#matrix.selection!.has(id));return;}const next=event.key==='Home'?0:event.key==='End'?matching.length-1:['ArrowRight','ArrowDown'].includes(event.key)?Math.min(index+1,matching.length-1):['ArrowLeft','ArrowUp'].includes(event.key)?Math.max(0,index-1):-1;if(next>=0){event.preventDefault();this.element.querySelector<SVGGElement>(`.parallel-line[data-variant="${CSS.escape(matching[next]!.variant.id)}"]`)?.focus({preventScroll:true});}};
-      foreground.append(node);
+    if(snapshot.axes.length){
+      const bgFrag=document.createDocumentFragment();
+      for(const line of snapshot.lines){const node=svg('g');draw(line,node,false,false);bgFrag.append(node);}
+      background.append(bgFrag);
     }
+    this.#lineNodes=new Map();this.#lineList=[];this.#lineById=new Map();this.#lineIndex=new Map();
+    this.#selected.clear();this.#hovered=null;this.#tabStop=null;this.#pointerOver=null;this.#highlight=null;
+    const fgFrag=document.createDocumentFragment(),allDots=matching.length<=500;
+    for(let index=0;index<matching.length;index++){
+      const line=matching[index]!,id=line.variant.id,node=svg('g',{class:'parallel-line',role:'button',tabindex:-1,'aria-pressed':'false','aria-label':`Variant ${line.variant.ordinal}`,'data-variant':id});
+      draw(line,node,true,allDots);node.append(svg('title',{},`Variant ${line.variant.ordinal}; Inspect shows all exact values`));
+      this.#lineNodes.set(id,node);this.#lineList.push(node);this.#lineById.set(id,line);this.#lineIndex.set(id,index);
+      fgFrag.append(node);
+    }
+    foreground.append(fgFrag);
+    foreground.addEventListener('mouseover',event=>{
+      const node=(event.target as Element).closest<SVGGElement>('.parallel-line'),id=node?.dataset.variant??null;
+      if(!id||id===this.#pointerOver)return;
+      this.#pointerOver=id;this.activate(id);
+    });
+    foreground.addEventListener('mouseout',event=>{
+      const node=(event.target as Element).closest<SVGGElement>('.parallel-line');
+      if(!node||(event.relatedTarget instanceof Node&&node.contains(event.relatedTarget)))return;
+      if(this.#pointerOver===node.dataset.variant){this.#pointerOver=null;this.#matrix.selection!.hover(null);}
+    });
+    foreground.addEventListener('focusin',event=>{
+      const node=(event.target as Element).closest<SVGGElement>('.parallel-line'),id=node?.dataset.variant;
+      if(id)this.activate(id);
+    });
+    foreground.addEventListener('focusout',event=>{
+      const node=(event.target as Element).closest<SVGGElement>('.parallel-line');
+      if(!node||(event.relatedTarget instanceof Node&&node.contains(event.relatedTarget)))return;
+      this.#matrix.selection!.hover(null);
+    });
+    foreground.addEventListener('click',event=>{
+      const node=(event.target as Element).closest<SVGGElement>('.parallel-line'),id=node?.dataset.variant;
+      if(!id)return;
+      this.activate(id);this.#matrix.selection!.set(id,!this.#matrix.selection!.has(id));
+    });
+    foreground.addEventListener('dblclick',event=>{
+      const node=(event.target as Element).closest<SVGGElement>('.parallel-line'),line=node?.dataset.variant?this.#lineById.get(node.dataset.variant):undefined;
+      if(line)this.inspect(line);
+    });
+    foreground.addEventListener('keydown',event=>{
+      const node=(event.target as Element).closest<SVGGElement>('.parallel-line'),id=node?.dataset.variant;
+      if(!id)return;
+      if(event.key==='Enter'||event.key===' '){event.preventDefault();this.#matrix.selection!.set(id,!this.#matrix.selection!.has(id));return;}
+      const index=this.#lineIndex.get(id);if(index===undefined)return;
+      const next=event.key==='Home'?0:event.key==='End'?this.#lineList.length-1:['ArrowRight','ArrowDown'].includes(event.key)?Math.min(index+1,this.#lineList.length-1):['ArrowLeft','ArrowUp'].includes(event.key)?Math.max(0,index-1):-1;
+      if(next>=0){event.preventDefault();this.#lineList[next]?.focus({preventScroll:true});}
+    });
     for(const [index,axis]of snapshot.axes.entries()){
       const x=this.#positions[index]!,domain=snapshot.domains.get(axis),group=svg('g',{'data-parallel-axis':String(axis)});image.append(group);
       group.append(svg('line',{x1:x,y1:top,x2:x,y2:bottom,stroke:'#aebfc9'}));
@@ -211,7 +304,7 @@ export class ParallelPanel {
 
     }
     image.append(svg('line',{class:'parallel-guide',x1:0,x2:0,y1:20,y2:bottom,visibility:'hidden'}));plot.replaceChildren(image);plot.scrollLeft=left;plot.scrollTop=topScroll;this.paintBrushes();this.paintState();
-    if(focused?.variant)this.element.querySelector<SVGGElement>(`.parallel-line[data-variant="${CSS.escape(focused.variant)}"]`)?.focus({preventScroll:true});
+    if(focused?.variant)this.#lineNodes.get(focused.variant)?.focus({preventScroll:true});
     else if(focused?.axis)this.element.querySelector<SVGTextElement>(`.parallel-axis-label[data-axis="${CSS.escape(focused.axis)}"]`)?.focus({preventScroll:true});
   }
 }

@@ -3,6 +3,7 @@ interface ConsoleView { node: HTMLPreElement; counts: Map<string, number>; block
 
 // [impl->req~shell-console~1]
 // [impl->req~session-reload~1]
+// [impl->req~scale-accessibility~1]
 export class OutputConsole {
   private readonly views = new Map<string, ConsoleView>();
   private current: ConsoleView | undefined;
@@ -13,7 +14,11 @@ export class OutputConsole {
     follow.addEventListener("change", () => {
       if (this.current) {
         this.current.follow = follow.checked;
-        if (follow.checked) this.current.node.scrollTop = this.current.node.scrollHeight;
+        if (follow.checked) {
+          const selection = getSelection();
+          if (selection && !selection.isCollapsed && this.current.node.contains(selection.anchorNode)) selection.removeAllRanges();
+          this.current.node.scrollTop = this.current.node.scrollHeight;
+        }
       }
     });
     document.addEventListener("selectionchange", () => {
