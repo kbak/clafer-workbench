@@ -1,6 +1,6 @@
 # Design mapping
 
-The native toolchain adapter is implemented under `src/toolchain` and `server`. The document/session foundation lives in `src/workspace`; other module locations remain proposed. The GitHub Project owns delivery sequencing.
+The implemented workbench spans `src/toolchain`, `src/workspace`, `src/sessions`, `src/results`, `src/compat`, `src/client`, `src/editor`, `src/shell`, `server/`, `examples/` and `Dockerfile` (see the implementation map in `README.md`). The GitHub Project tracks accepted delivery sequencing.
 
 ### Review Compact Dock parity before production
 `dsn~review~1`
@@ -119,16 +119,17 @@ Covers:
 ### Preserve entry points and authoring choices
 `dsn~compatibility~1`
 
-`src/compat/catalogues.ts` and `examples/{ide,configure,optimize}` own the complete tool-specific example catalogues (including gzip-stored PT1 datasets inflated verbatim on demand by `server/examples.ts`), deployment-prefix-aware example URLs and legacy `//# OPTIONS --import=Examples/<file>` directives. `server/toolchain.ts` stages bundled `Examples/` files into run workspaces whenever referenced so copied directives compile natively for the active tool without overwriting user files. `src/compat/routes.ts` and `server/http.ts` resolve optional base paths, legacy tool aliases (`/ClaferIDE`, `/ClaferConfigurator`, `/ClaferMooVisualizer`, `/ide`, `/config`, `/moo`), `/Examples/...` endpoints and incoming `?claferFileURL=` Wiki/bookmark handoffs into the intended tool without overwriting edited drafts. `docs/suite-boundary.md` records the complementary boundary with ClaferWiki, VS Code and CLI/agent workflows.
+`src/compat/catalogues.ts` and `examples/{ide,configure,optimize}` own the complete tool-specific example catalogues (including gzip-stored PT1 datasets inflated verbatim on demand by `server/examples.ts`), deployment-prefix-aware example URLs and legacy `//# OPTIONS --import=Examples/<file>` directives. `server/toolchain.ts` stages bundled `Examples/` files into run workspaces whenever referenced so copied directives compile natively for the active tool without overwriting user files. `src/compat/routes.ts`, `server/config.ts`, `server/http.ts` and `server/main.ts` validate deployment settings, serve `GET`/`HEAD` `/api/health` and `/api/version` with verified 0.6.2 compiler/solver versions, enforce strict host/origin allowlists for loopback or reverse-proxy deployments, and resolve optional base paths, legacy tool aliases (`/ClaferIDE`, `/ClaferConfigurator`, `/ClaferMooVisualizer`, `/ide`, `/config`, `/moo`), `/Examples/...` endpoints and incoming `?claferFileURL=` Wiki/bookmark handoffs into the intended tool without overwriting edited drafts. `Dockerfile`, `.dockerignore`, `docs/deployment.md` and `docs/suite-boundary.md` provide reproducible container packaging, rollout validation, rollback procedures and complementary tool boundaries.
 
 Covers:
 - `req~compatibility~1`
 - `req~catalogues-routes~1`
+- `req~deployment-rollout~1`
 
 ### Maintain intent-to-code links
 `dsn~traceability~1`
 
-External pinned IntentBond and OFT with requirement/design/code/test links. Native Node tests exercise the adapter and real compiler/solver processes. The initial scope and native CI were adopted through merged #18; subsequent checks use the target baseline’s scope. Semantic review remains separate from automation.
+External pinned IntentBond and OFT with requirement/design/code/test links. Native Node and Playwright Chromium tests exercise the adapter, service and complete browser workflows against real 0.6.2 compiler/solver processes. The initial scope and native CI were adopted through merged #18; subsequent checks use the target baseline’s scope. `README.md`, `CONTRIBUTING.md` and `docs/parity/current-review.md` publish the implementation map, contributor map and closed parity ledger. Semantic review remains separate from automation.
 
 Covers:
 - `req~traceability~1`

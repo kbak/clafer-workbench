@@ -966,3 +966,22 @@ Covers:
 - `intent~trusted-analysis~1`
 
 Needs: dsn, impl, utest
+
+
+### Package, configure and roll out the shared workbench safely
+`req~deployment-rollout~1`
+
+Provide reproducible packaging (`Dockerfile` and `.dockerignore` pinned to the verified 0.6.2 toolchain) and strictly validated environment configuration (`WORKBENCH_HOST`, `WORKBENCH_PORT`, `WORKBENCH_BASE_PATH`, `WORKBENCH_ALLOWED_ORIGINS`, concurrency and persistent session bounds) with safe loopback defaults that fail fast on malformed settings.
+
+Expose `GET`/`HEAD` health (`${basePath}/api/health`) and version (`${basePath}/api/version`) endpoints reporting live service epoch, session/job capacity, workbench version, active base path, pinned toolchain revision and verified compiler/solver `--version` output without relaxing origin checks for unconfigured external hosts.
+
+Support reverse-proxy deployments with explicit allowed origins so legacy entry routes (`/ClaferIDE`, `/ClaferConfigurator`, `/ClaferMooVisualizer`, `/ide`, `/config`, `/moo`), bundled `/Examples/...` paths and ClaferWiki `?claferFileURL=` handoffs remain compatible under `/` or a sub-path, alongside documented rollout validation, security isolation boundaries, an explicit rollback procedure, closed parity-ledger evidence and published implementation and contributor maps.
+
+Refines `req~compatibility~1` and `req~traceability~1`.
+
+Covers:
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+- `intent~traceable-delivery~1`
+
+Needs: dsn, impl, utest

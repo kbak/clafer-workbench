@@ -54,6 +54,7 @@ test("browser switches per-tool catalogues, loads Reference without losing Draft
 });
 
 // [utest->req~catalogues-routes~1]
+// [utest->req~deployment-rollout~1]
 test("legacy base-prefixed routes and Wiki ?claferFileURL handoffs open the intended tool without overwriting edited drafts", async t => {
   const wikiModel = "WikiVehicle\n  cost -> int = 5\n<< min WikiVehicle.cost >>\n";
   const local = await startService({
@@ -65,6 +66,7 @@ test("legacy base-prefixed routes and Wiki ?claferFileURL handoffs open the inte
       solve: native.solve.bind(native),
       loadModel: native.loadModel.bind(native),
       openSession: native.openSession.bind(native),
+      verifyInstallation: native.verifyInstallation.bind(native),
       async loadSourceUrl(url) {
         if (url === "https://wiki.example.org/clafer/Vehicle.cfr") {
           return { title: "Vehicle.cfr", entry: "Vehicle.cfr", files: { "Vehicle.cfr": wikiModel }, importBase: url };
@@ -82,6 +84,13 @@ test("legacy base-prefixed routes and Wiki ?claferFileURL handoffs open the inte
   await page.waitForFunction(() => document.querySelector("#filename")?.textContent === "Vehicle.cfr");
   assert.equal(await source(page), wikiModel);
   assert.match(await page.locator("#notice").innerText(), /Opened linked model Vehicle\.cfr/);
+
+  // Header version badge enriches its tooltip from /clafer/api/version with verified 0.6.2 toolchain metadata.
+  await page.waitForFunction(() => (document.querySelector(".version")?.getAttribute("title") ?? "").includes("Workbench"));
+  const badgeTitle = await page.locator(".version").getAttribute("title");
+  assert.match(badgeTitle ?? "", /Workbench /);
+  assert.match(badgeTitle ?? "", /v0\.6\.2/);
+  assert.match(badgeTitle ?? "", /rev /);
 
   // Copy URL under /clafer base path retains the deployment prefix.
   await page.locator("#example-select").selectOption("Car4D.cfr");

@@ -1227,3 +1227,19 @@ if (entryRoute.claferFileURL) {
 } else if (welcomeEnabled()) {
   showHelp();
 }
+// [impl->req~deployment-rollout~1]
+void fetch(`${apiBase}/api/version`, { cache: "no-store" })
+  .then(res => res.ok ? res.json() : null)
+  .then((info: { workbench?: { version?: string }; toolchain?: { version?: string; revision?: string; compiler?: string | null; solver?: string | null } } | null) => {
+    if (!info?.toolchain) return;
+    const badge = root.querySelector<HTMLElement>(".version");
+    if (!badge) return;
+    const parts = [
+      info.workbench?.version ? `Workbench ${info.workbench.version}` : "",
+      info.toolchain.compiler ?? `Clafer ${info.toolchain.version ?? TOOLCHAIN.version}`,
+      info.toolchain.solver ?? "",
+      info.toolchain.revision ? `rev ${info.toolchain.revision.slice(0, 12)}` : "",
+    ].filter(Boolean);
+    badge.title = parts.join(" · ");
+  })
+  .catch(() => { /* Keep static 0.6.2 indicator if offline. */ });

@@ -3,20 +3,28 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { AnalysisClient } from "../src/workspace/operations.ts";
 import { ImportCache } from "./import-cache.ts";
 import { SolverSessions, SessionError } from "./sessions.ts";
 import type { SessionToolchain, SessionsOptions } from "./sessions.ts";
+import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import type { LoadedSource, SourceClosure, CompilerFormat, CompilerOptions, SolverSettings, SourceDocument, Tool } from "../src/toolchain/contract.ts";
 import { isWorkbenchPagePath, normalizeBasePath, parseExamplePath, stripBasePath } from "../src/compat/routes.ts";
 import { readExampleFile } from "./examples.ts";
 
 interface Job { controller: AbortController; done: Promise<void> }
 export interface ServiceOptions {
-  readonly client: AnalysisClient & Partial<SessionToolchain>;
+  readonly client: AnalysisClient & Partial<SessionToolchain> & {
+    readonly verifyInstallation?: () => Promise<{ compiler: string; solver: string }>;
+  };
   readonly assets: string;
+  readonly host?: string;
   readonly port?: number;
   readonly basePath?: string;
+  readonly allowedOrigins?: readonly string[];
+  readonly maxConcurrentJobs?: number;
+  readonly workbenchVersion?: string;
   readonly sessions?: Omit<SessionsOptions, "client">;
 }
 class RequestError extends Error {
@@ -59,24 +67,54 @@ function sendError(res: ServerResponse, status: number, message: string): void {
   res.end(JSON.stringify({ error: message }));
 }
 
+async function readPackageVersion(): Promise<string> {
+  try {
+    const pkgPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../package.json");
+    const parsed = JSON.parse(await readFile(pkgPath, "utf8")) as { version?: unknown };
+    return typeof parsed.version === "string" && parsed.version ? parsed.version : "0.0.0";
+  } catch { return "0.0.0"; }
+}
+
 // [impl->req~shell-transport~1]
 // [impl->req~catalogues-routes~1]
+// [impl->req~deployment-rollout~1]
 export async function startService(options: ServiceOptions) {
+  const host = options.host ?? "127.0.0.1";
   const basePath = normalizeBasePath(options.basePath ?? "");
+  const maxConcurrentJobs = options.maxConcurrentJobs ?? 4;
+  if (!Number.isSafeInteger(maxConcurrentJobs) || maxConcurrentJobs < 1 || maxConcurrentJobs > 64) {
+    throw new Error("Invalid maxConcurrentJobs limit");
+  }
+  const workbenchVersion = options.workbenchVersion ?? await readPackageVersion();
   const jobs = new Map<string, Job>(), captures = new ImportCache();
   const sessions = options.client.openSession ? new SolverSessions({ ...options.sessions, client: options.client as AnalysisClient & SessionToolchain }) : null;
   const server = createServer((req, res) => { void handle(req, res).catch(error =>
     sendError(res, error instanceof RequestError || error instanceof SessionError ? error.status : 500, error instanceof Error ? error.message : "Request failed")); });
-  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(options.port ?? 0, "127.0.0.1", resolve); });
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(options.port ?? 0, host, resolve); });
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("No loopback address was allocated");
-  const authority = `127.0.0.1:${address.port}`, origin = `http://${authority}`;
+  if (!address || typeof address === "string") throw new Error("No listening address was allocated");
+  const isWildcard = host === "0.0.0.0" || host === "::";
+  const displayHost = isWildcard ? "127.0.0.1" : host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  const authority = `${displayHost}:${address.port}`, origin = `http://${authority}`;
+  const allowedOriginSet = new Set<string>([origin]);
+  if (isWildcard) {
+    allowedOriginSet.add(`http://localhost:${address.port}`);
+  }
+  for (const raw of options.allowedOrigins ?? []) {
+    const parsed = new URL(raw);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password ||
+      parsed.search || parsed.hash || (parsed.pathname !== "" && parsed.pathname !== "/")) {
+      throw new Error(`Invalid allowed origin: ${raw}`);
+    }
+    allowedOriginSet.add(parsed.origin);
+  }
+  const allowedHostSet = new Set<string>([...allowedOriginSet].map(o => new URL(o).host));
 
   async function loadBundledExample(rawUrl: string): Promise<LoadedSource | null> {
     let parsed: URL;
     try { parsed = new URL(rawUrl, `${origin}${basePath}/`); }
     catch { return null; }
-    if (parsed.origin !== origin) return null;
+    if (!allowedOriginSet.has(parsed.origin)) return null;
     const exPath = parseExamplePath(parsed.pathname, basePath);
     if (!exPath) return null;
     const loaded = await readExampleFile(exPath.tool, exPath.file);
@@ -88,7 +126,8 @@ export async function startService(options: ServiceOptions) {
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (req.headers.host !== authority || (req.headers.origin !== undefined && req.headers.origin !== origin)) {
+    const reqHost = req.headers.host;
+    if (!reqHost || !allowedHostSet.has(reqHost) || (req.headers.origin !== undefined && !allowedOriginSet.has(req.headers.origin))) {
       throw new RequestError(403, "This local workbench accepts only its own origin");
     }
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -97,14 +136,47 @@ export async function startService(options: ServiceOptions) {
     const pathname = new URL(req.url ?? "/", origin).pathname;
     const route = stripBasePath(pathname, basePath);
     if (route === null) throw new RequestError(404, "Not found");
-    if (req.method === "GET") {
+    if (req.method === "GET" || req.method === "HEAD") {
+      const isHead = req.method === "HEAD";
+      if (route === "/api/health") {
+        const payload = JSON.stringify({
+          status: "ok",
+          serviceId: sessions?.serviceId ?? null,
+          basePath,
+          sessions: sessions?.stats() ?? { active: 0, retained: 0, maxActive: 0, maxRetained: 0, leaseMs: 0 },
+          jobs: { active: jobs.size, max: maxConcurrentJobs },
+        });
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(isHead ? undefined : payload);
+        return;
+      }
+      if (route === "/api/version") {
+        let verified: { compiler: string; solver: string } | null = null;
+        if (options.client.verifyInstallation) verified = await options.client.verifyInstallation();
+        if (res.destroyed) return;
+        const payload = JSON.stringify({
+          workbench: { name: "clafer-workbench", version: workbenchVersion },
+          basePath,
+          toolchain: {
+            version: TOOLCHAIN.version,
+            repository: TOOLCHAIN.repository,
+            revision: TOOLCHAIN.revision,
+            languageRevision: TOOLCHAIN.languageRevision,
+            compiler: verified?.compiler ?? null,
+            solver: verified?.solver ?? null,
+          },
+        });
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(isHead ? undefined : payload);
+        return;
+      }
       if (isWorkbenchPagePath(pathname, basePath)) {
         const html = (await readFile(path.join(options.assets, "index.html"), "utf8"))
           .replace("</head>", `<meta name="workbench-base" content="${basePath}"></head>`)
           .replaceAll('href="/assets/', `href="${basePath}/assets/`)
           .replaceAll('src="/assets/', `src="${basePath}/assets/`);
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        res.end(html);
+        res.end(isHead ? undefined : html);
         return;
       }
       const exampleRoute = parseExamplePath(pathname, basePath);
@@ -112,7 +184,7 @@ export async function startService(options: ServiceOptions) {
         const loaded = await readExampleFile(exampleRoute.tool, exampleRoute.file);
         if (!loaded) throw new RequestError(404, "Not found");
         res.writeHead(200, { "Content-Type": loaded.mediaType, "Cache-Control": "no-store" });
-        res.end(loaded.text);
+        res.end(isHead ? undefined : loaded.text);
         return;
       }
       const files: Record<string, readonly [string, string]> = {
@@ -121,7 +193,9 @@ export async function startService(options: ServiceOptions) {
       const asset = files[route];
       if (!asset) throw new RequestError(404, "Not found");
       const data = await readFile(path.join(options.assets, asset[0]));
-      res.writeHead(200, { "Content-Type": `${asset[1]}; charset=utf-8`, "Cache-Control": "no-store" }); res.end(data); return;
+      res.writeHead(200, { "Content-Type": `${asset[1]}; charset=utf-8`, "Cache-Control": "no-store" });
+      res.end(isHead ? undefined : data);
+      return;
     }
     if (req.method !== "POST") throw new RequestError(405, "Method not allowed");
     if (route.startsWith("/api/session/")) {
@@ -171,7 +245,11 @@ export async function startService(options: ServiceOptions) {
       job.controller.abort(); res.writeHead(202); res.end(); return;
     }
     if (jobs.has(key)) throw new RequestError(409, "Operation is already active");
-    if (jobs.size >= 4) throw new RequestError(429, "Four operations are already active; wait or cancel one");
+    if (jobs.size >= maxConcurrentJobs) {
+      throw new RequestError(429, maxConcurrentJobs === 4
+        ? "Four operations are already active; wait or cancel one"
+        : `${maxConcurrentJobs} operations are already active; wait or cancel one`);
+    }
     const source = ["/api/load-url", "/api/solution-views"].includes(route) ? undefined : sourceFrom(body.source);
     if (route === "/api/load-url" && typeof body.url !== "string") throw new RequestError(400, "A model URL is required");
     const format = body.format ?? "json";
