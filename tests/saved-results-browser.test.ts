@@ -137,6 +137,16 @@ test("browser exports explicit all, working, matching and selected sets and reop
   assert.equal(apiPaths.length, requestsBeforeReopen, "Reopening a paired saved run must not call the server or start a solver");
   assert.match(await page.locator("#session-state").innerText(), /Saved run \(selected .* 3 restored · not re-verified by a solver/);
 
+  // A schema mismatch hidden by absent optional nodes must not append any records.
+  const incompatible = JSON.parse(savedRunDl.text);
+  incompatible.declarations.declarations.push({ uid: "foreignOptional", path: ["foreignOptional"], abstract: false,
+    shape: { parent: null, super: null, cardinality: { min: 0, max: 1 },
+      groupCardinality: { min: 0, max: -1, keyword: false }, reference: null, wireReference: null } });
+  await appendFile(page, "foreign.clafer-run.json", JSON.stringify(incompatible));
+  await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("different captured declaration schema"));
+  assert.match(await page.locator(".matrix-counts").innerText(), /3 matching \/ 3 working · 3 retained/);
+  assert.deepEqual(await boxes(page), before);
+
   // Verify Objectives, Spider and Run details all work on the reopened saved run.
   await page.locator('[data-view="objectives"]').click();
   assert.match(await page.locator("#results").innerText(), /Minimize/);

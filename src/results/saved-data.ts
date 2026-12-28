@@ -1,7 +1,8 @@
 import type { SolutionRecord } from "../toolchain/contract.ts";
 import { binary64, decimal, rational } from "./exact.ts";
 import { losslessJson, object } from "./json.ts";
-import type { ResultDeclaration, ResultSchema } from "./schema.ts";
+import { ResultSchema } from "./schema.ts";
+import type { ResultDeclaration } from "./schema.ts";
 import { decodeSavedRun } from "./saved-run.ts";
 
 export const DATA_BYTES = 64 * 1024 * 1024;
@@ -286,13 +287,6 @@ export function savedData(text: string, schema?: ResultSchema): readonly Solutio
   if (!trimmed.startsWith("{")) {
     throw new Error("Expected original native JSON instances, a paired saved-run bundle, or legacy text === Instance N Begin === blocks");
   }
-  // Paired saved-run bundle (.clafer-run.json): validate atomically and extract static records.
-  if (/"format"\s*:\s*"clafer-workbench-run"/u.test(trimmed.slice(0, 512))) {
-    const bundle = decodeSavedRun(trimmed);
-    if (!bundle.records.length) throw new Error("The saved run contains no instances to append");
-    if (bundle.records.some(r => r.kind !== "instance")) throw new Error("Optimization imports require static native instances");
-    return bundle.records;
-  }
 
   const records: SolutionRecord[] = []; let at = 0;
   while (at < clean.length) {
@@ -309,6 +303,16 @@ export function savedData(text: string, schema?: ResultSchema): readonly Solutio
     } while (at < clean.length && (quoted || stack.length));
     if (quoted || stack.length) throw new Error("Incomplete saved instance at the end of the file");
     const json = clean.slice(start, at), value = object(losslessJson(json));
+    // Detect the parsed top-level format independently of JSON property order.
+    if (!records.length && value.format === "clafer-workbench-run") {
+      const bundle = decodeSavedRun(trimmed);
+      if (schema && !schema.compatibleWith(new ResultSchema(bundle.declarations.declarations))) {
+        throw new Error("The paired saved run has a different captured declaration schema; existing analysis retained");
+      }
+      if (!bundle.records.length) throw new Error("The saved run contains no instances to append");
+      if (bundle.records.some(r => r.kind !== "instance")) throw new Error("Optimization imports require static native instances");
+      return bundle.records;
+    }
     if (!Array.isArray(value.elements) || Object.hasOwn(value, "states")) throw new Error("Optimization imports require static native instances");
     records.push(Object.freeze({ kind: "instance", json }));
   }

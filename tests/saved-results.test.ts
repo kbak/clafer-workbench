@@ -6,6 +6,7 @@ import type { RunIdentity, SolutionRecord, SourceClosure } from "../src/toolchai
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import { defaults } from "../src/toolchain/commands.ts";
 import { compareExact, decimal } from "../src/results/exact.ts";
+import { ResultSchema } from "../src/results/schema.ts";
 import { ResultDataset } from "../src/results/store.ts";
 import { MatrixModel } from "../src/results/matrix.ts";
 import { AnalysisSelection } from "../src/results/selection.ts";
@@ -331,4 +332,51 @@ test("ambiguous native string text rejects instead of fabricating declarations; 
   dataset.append(association, savedData(text, dataset.schema));
   assert.deepEqual(dataset.records[1]!.states[0]!.node("label$1")!.value, { kind: "string", text: payload });
   assert.equal(dataset.records[1]!.states[0]!.nodes.length, 2);
+});
+
+// [utest->req~saved-results~1]
+test("paired append compares absent declarations and semantic shapes, independent of metadata ordering", () => {
+  const empty: SolutionRecord = { kind: "instance", json: '{"elements":[]}' };
+  const bundle: SavedRunBundle = {
+    format: SAVED_RUN_FORMAT, version: SAVED_RUN_VERSION,
+    source: { title: "A.cfr", entry: "A.cfr", files: { "A.cfr": "A ?\n" } }, closure,
+    declarations: multiTypeMetadata,
+    provenance: { tool: "optimize", backend: "z3", outcome: "instances", membership: "all", exportedAt: "2026-12-28T00:00:00.000Z",
+      requestedSettings: defaults("optimize", "z3"), effectiveBounds: null, originalRunId: identity.runId,
+      originalRevision: 1, originalToolchainRevision: TOOLCHAIN.revision }, records: [empty],
+  };
+  const ws = new Workspace(); const proposal = ws.proposeSavedRun(bundle, { tool: "optimize", slot: "reference" });
+  assert.equal(ws.open(proposal.id), "opened");
+  const run = ws.document({ tool: "optimize", slot: "reference" })!.runs[0]!;
+  const changed = (uid: string, change: (d: any) => void) => {
+    const declarations = structuredClone(multiTypeMetadata.declarations);
+    change(declarations.find(d => d.uid === uid)); return { ...multiTypeMetadata, declarations };
+  };
+  const incompatible = [
+    { ...multiTypeMetadata, declarations: multiTypeMetadata.declarations.filter(d => d.uid !== "flag") },
+    changed("flag", d => { d.abstract = true; }),
+    changed("flag", d => { d.shape.cardinality.max = 2; }),
+    changed("flag", d => { d.shape.groupCardinality.keyword = true; }),
+    changed("flag", d => { d.shape.parent = "Target"; d.path = ["Target", "flag"]; }),
+    changed("Item", d => { d.shape.super = null; }),
+    changed("link", d => { d.shape.reference.set = true; }),
+    changed("link", d => { d.shape.reference.targets = ["Item"]; d.shape.wireReference = "Item"; }),
+    changed("dec", d => { d.shape.reference.primitive = "real"; d.shape.wireReference = "real"; }),
+  ];
+  for (const declarations of incompatible) {
+    const incoming = encodeSavedRun({ ...bundle, declarations });
+    assert.throws(() => ws.appendData(run.ticket, "different.clafer-run.json", incoming), /different captured declaration schema/);
+    assert.equal(analysisRecords(ws.document({ tool: "optimize", slot: "reference" })!.runs[0]!).length, 1);
+  }
+  const unions = changed("link", d => { d.shape.reference.targets = ["Target", "Item"]; });
+  const reversedTargets = structuredClone(unions.declarations);
+  (reversedTargets.find(d => d.uid === "link")!.shape!.reference!.targets as string[]).reverse();
+  assert.equal(new ResultSchema(unions.declarations).compatibleWith(new ResultSchema(reversedTargets)), true);
+  const aliases = changed("cost", d => { d.shape.reference.primitive = "integer"; d.shape.wireReference = "integer"; });
+  assert.equal(new ResultSchema(aliases.declarations).compatibleWith(new ResultSchema(multiTypeMetadata.declarations)), true);
+  const reordered = JSON.parse(JSON.stringify(bundle, null, 2));
+  reordered.declarations.declarations.reverse();
+  for (const d of reordered.declarations.declarations) d.shape = Object.fromEntries(Object.entries(d.shape).reverse());
+  assert.equal(ws.appendData(run.ticket, "equivalent.clafer-run.json", JSON.stringify(Object.fromEntries(Object.entries(reordered).reverse()))), 1);
+  assert.equal(ws.appendData(run.ticket, "native.data", empty.json), 1, "raw native JSON remains bound to destination schema");
 });
