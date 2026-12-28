@@ -540,10 +540,17 @@ export function objectiveValue(dataset: ResultDataset, variant: ResultVariant, o
     const state = variant.states[0]!, schema = dataset.schema;
     const shapes = checkProjectionTypes(objective.projection, schema);
     const kindOf = (p: ObjectiveProjection): ResolvedNumericKind => resolveNumericKind(shapes.get(p)!);
+    const commonKind = (operands: readonly ObjectiveProjection[]): ResolvedNumericKind => {
+      const types = operands.map(p => shapes.get(p)!);
+      return resolveNumericKind({
+        hasInt: types.some(s => s.hasInt), hasDecimal: types.some(s => s.hasDecimal),
+        hasReal: types.some(s => s.hasReal), hasDouble: types.some(s => s.hasDouble),
+        bvWidths: new Set(types.flatMap(s => [...s.bvWidths])),
+      });
+    };
     // Numeric kind belongs to the captured expression, including absent values and
     // unchosen branches. Runtime atoms alone can lose real or binary64 promotion at deduplication.
-    const promote = (p: ObjectiveProjection, atom: NumberAtom): NumberAtom => {
-      const target = kindOf(p);
+    const convert = (atom: NumberAtom, target: ResolvedNumericKind): NumberAtom => {
       if (target.type === "bv") {
         if (atom.type !== "bv" || atom.width !== target.width) throw new Error("Bitvector operands must have the same bit width");
         return atom;
@@ -561,6 +568,13 @@ export function objectiveValue(dataset: ResultDataset, variant: ResultVariant, o
       }
       if (target.type === "decimal" && atom.type === "int") return { ...atom, type: "decimal" };
       return atom;
+    };
+    const promote = (p: ObjectiveProjection, atom: NumberAtom): NumberAtom => convert(atom, kindOf(p));
+    // Native set operations convert both operands before equality or membership,
+    // including when conversion merges distinct integers into one binary64 value.
+    const commonSets = (operands: readonly ObjectiveProjection[]): Atom[][] => {
+      const target = commonKind(operands);
+      return operands.map(p => distinct(evaluate(p).map(atom => atom.kind === "number" ? convert(atom, target) : atom)));
     };
     const matches = (node: ResultNode, uid: string) => schema.lineage(node.declarationUid).some(d => d.uid === uid);
     const reference = (atoms: readonly Atom[]): Atom[] => atoms.map(atom => {
@@ -608,7 +622,7 @@ export function objectiveValue(dataset: ResultDataset, variant: ResultVariant, o
         case "iff": return truth(p.arguments[0]!) === truth(p.arguments[1]!);
         case "xor": return truth(p.arguments[0]!) !== truth(p.arguments[1]!);
         case "eq": case "ne": case "in": case "not-in": {
-          const left = distinct(evaluate(p.arguments[0]!)), right = distinct(evaluate(p.arguments[1]!));
+          const [left, right] = commonSets(p.arguments) as [Atom[], Atom[]];
           const included = (a: readonly Atom[], b: readonly Atom[]) => a.every(x => b.some(y => sameAtom(x, y)));
           if (p.kind === "in") return included(left, right);
           if (p.kind === "not-in") return !included(left, right);
@@ -617,14 +631,7 @@ export function objectiveValue(dataset: ResultDataset, variant: ResultVariant, o
         }
         case "lt": case "le": case "gt": case "ge": {
           const a = scalar(p.arguments[0]!), b = scalar(p.arguments[1]!);
-          const leftShape = shapes.get(p.arguments[0]!)!, rightShape = shapes.get(p.arguments[1]!)!;
-          const common = resolveNumericKind({
-            hasInt: leftShape.hasInt || rightShape.hasInt,
-            hasDecimal: leftShape.hasDecimal || rightShape.hasDecimal,
-            hasReal: leftShape.hasReal || rightShape.hasReal,
-            hasDouble: leftShape.hasDouble || rightShape.hasDouble,
-            bvWidths: new Set([...leftShape.bvWidths, ...rightShape.bvWidths]),
-          });
+          const common = commonKind(p.arguments);
           if (common.type === "double") {
             const x = toDouble(a), y = toDouble(b);
             return p.kind === "lt" ? x < y : p.kind === "le" ? x <= y : p.kind === "gt" ? x > y : x >= y;
@@ -688,13 +695,13 @@ export function objectiveValue(dataset: ResultDataset, variant: ResultVariant, o
           }
           return [best];
         }
-        case "union": return distinct(p.arguments.flatMap(evaluate));
+        case "union": return distinct(commonSets(p.arguments).flat());
         case "difference": {
-          const left = distinct(evaluate(p.arguments[0]!)), right = distinct(evaluate(p.arguments[1]!));
+          const [left, right] = commonSets(p.arguments) as [Atom[], Atom[]];
           return left.filter(x => !right.some(y => sameAtom(x, y)));
         }
         case "intersection": {
-          const left = distinct(evaluate(p.arguments[0]!)), right = distinct(evaluate(p.arguments[1]!));
+          const [left, right] = commonSets(p.arguments) as [Atom[], Atom[]];
           return left.filter(x => right.some(y => sameAtom(x, y)));
         }
         case "add": return [sum(p.arguments.map(scalar), false, kindOf(p))];

@@ -13,6 +13,26 @@ function dataset(values: (string | undefined)[], type = 'int') {
 const goal = (projection: ObjectiveProjection): ObjectiveDeclaration => ({ index: 0, direction: 'max', source: 'captured', expression: 'native', file: 'model.cfr', line: 1, projection });
 const name: ObjectiveProjection = { kind: 'name', uid: 'n' }, ref: ObjectiveProjection = { kind: 'reference', argument: name };
 // [utest->req~objective-values~1]
+test('numeric equality keeps empty sets and bitvector widths distinct while promoting integer/double operands', () => {
+  const data = dataset([]);
+  const c = (text: string, type: 'int' | 'double' = 'int'): ObjectiveProjection => ({ kind: 'constant', type, text });
+  const check = (condition: ObjectiveProjection) => objectiveValue(data, data.records[0]!, goal({
+    kind: 'conditional', condition, then: c('1'), otherwise: c('0'),
+  }));
+  const equal = (a: ObjectiveProjection, b: ObjectiveProjection) => check({ kind: 'eq', arguments: [a, b] });
+  const text = (value: ReturnType<typeof check>) => { assert.equal(value.kind, 'number'); return value.text; };
+  assert.equal(text(equal(c('9007199254740993'), c('9007199254740992', 'double'))), '1');
+  assert.equal(text(equal(c('9007199254740993'), c('9007199254740992'))), '0');
+  assert.equal(text(equal(ref, c('0', 'double'))), '0');
+  const bv = (width: number): ObjectiveProjection => ({ kind: 'constant', type: 'bv', width, text: '1' });
+  assert.equal(text(equal(bv(8), bv(8))), '1');
+  for (const kind of ['eq', 'ne', 'in', 'not-in'] as const) {
+    for (const other of [bv(16), c('1')]) {
+      assert.equal(check({ kind, arguments: [bv(8), other] }).kind, 'unavailable');
+    }
+  }
+});
+// [utest->req~objective-values~1]
 test('projection validation binds native UIDs, freezes nested operands and rejects unknown forms', () => {
   const data = dataset(['1']); const parsed = objectiveProjection({ kind: 'add', arguments: [ref, { kind: 'constant', type: 'int', text: '2' }] }, data.schema);
   assert.ok(Object.isFrozen(parsed)); assert.ok(Object.isFrozen((parsed as any).arguments)); assert.ok(Object.isFrozen((parsed as any).arguments[0].argument));

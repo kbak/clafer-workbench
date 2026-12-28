@@ -5,6 +5,46 @@ import { ResultDataset } from "../src/results/store.ts";
 import { objectiveValue } from "../src/results/objectives.ts";
 import { compareExact, decimal, rational } from "../src/results/exact.ts";
 const native = new ClaferToolchain(installationFromRoot(process.env.CLAFER_TOOLCHAIN_ROOT!));
+// [utest->req~objective-values~1]
+test('Z3 mixed integer/double equality and numeric sets convert before matching and deduplication', async () => {
+  const cases = [
+    ['if i = d then 1 else 0', '1'],
+    ['if i != d then 1 else 0', '0'],
+    ['if i in d then 1 else 0', '1'],
+    ['if i not in d then 1 else 0', '0'],
+    ['if d = i then 1 else 0', '1'],
+    ['if (i ++ j) = d then 1 else 0', '1'],
+    ['#(i ++ d)', '1'],
+    ['#(i & d)', '1'],
+    ['#(i -- d)', '0'],
+    ['#(d -- i)', '0'],
+    ['#(if flag then i ++ j else d)', '1'],
+    ['if e = d then 1 else 0', '0'],
+    ['if e in d then 1 else 0', '1'],
+    ['if i = r then 1 else 0', '0'],
+    ['if i = j then 1 else 0', '0'],
+    ['if i < d then 1 else 0', '0'],
+  ] as const;
+  const text = [
+    'i -> int = 9007199254740993', 'j -> int = 9007199254740992',
+    'd -> double = 9007199254740992', 'r -> real = 9007199254740992',
+    'e -> int 0', 'flag',
+    ...cases.map(([expression], index) => `expected${index} -> int = ${expression}`),
+    ...cases.map(([expression]) => `<< max (${expression}) >>`),
+  ].join('\n') + '\n';
+  const { dataset, goals } = await solve(text, 'z3'), variant = dataset.records[0]!;
+  assert.equal(goals.length, cases.length);
+  for (const [index, [expression, expected]] of cases.entries()) {
+    const helper = variant.states[0]!.nodes.find(n => dataset.schema.declaration(n.declarationUid).path.at(-1) === `expected${index}`)!.value;
+    const projected = objectiveValue(dataset, variant, goals[index]!);
+    assert.equal(helper.kind, 'number', expression);
+    assert.equal(projected.kind, 'number', projected.kind === 'unavailable' ? projected.reason : expression);
+    if (helper.kind === 'number' && projected.kind === 'number') {
+      assert.equal(compareExact(helper.exact, decimal(expected)), 0, `native oracle: ${expression}`);
+      assert.equal(compareExact(projected.exact, helper.exact), 0, `projection: ${expression}`);
+    }
+  }
+});
 async function solve(text: string, backend: 'choco' | 'z3', imports: Record<string, string> = {}) {
   const result = await native.solve({ documentId: 'draft', revision: 1, entry: 'Model.cfr', files: { ...imports, 'Model.cfr': text } }, { tool: 'optimize', backend, scope: 5, limit: 1 });
   assert.equal(result.process.code, 0, result.process.stderr || result.process.stdout); assert.ok(result.records.length, result.process.stdout);
