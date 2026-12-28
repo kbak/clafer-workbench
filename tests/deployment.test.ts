@@ -82,6 +82,8 @@ test("parseServiceConfig rejects invalid host, port, base path, origins and reso
     { WORKBENCH_ALLOWED_MODEL_URLS: "http://wiki.local/clafer?x=1" },
     { WORKBENCH_ALLOWED_MODEL_URLS: "http://wiki.local/clafer#top" },
     { WORKBENCH_ALLOWED_MODEL_URLS: "http://wiki.local/clafer/../secret" },
+    { WORKBENCH_ALLOWED_MODEL_URLS: "http://wiki.local/clafer/%2e%2e/secret" },
+    { WORKBENCH_ALLOWED_MODEL_URLS: "http://wiki.local/clafer%2fsub" },
     { WORKBENCH_MAX_CONCURRENT_JOBS: "0" },
     { WORKBENCH_MAX_CONCURRENT_JOBS: "65" },
     { WORKBENCH_MAX_ACTIVE_SESSIONS: "0" },

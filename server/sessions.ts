@@ -1,4 +1,5 @@
 import { OptimizationCache } from "./optimization-cache.ts";
+import { normalizeAllowedModelUrls } from "./url-policy.ts";
 import type { CacheInput, CachedFront } from "./optimization-cache.ts";
 import { searchInterruption } from "../src/sessions/interruption.ts";
 import { ResultSchema } from "../src/results/schema.ts";
@@ -53,6 +54,7 @@ class ManagedSession {
   touched = Date.now();
   private readonly client: SessionToolchain;
   private readonly cache: OptimizationCache;
+  private readonly allowedModelUrls: readonly string[] | undefined;
   private cacheInput: CacheInput | null = null;
   private readonly startInput: SessionStart;
   private readonly abort = new AbortController();
@@ -80,8 +82,9 @@ class ManagedSession {
   private optimizationSchema: ResultSchema | null = null;
   private feasibility: AssertionCheck["feasibility"] = "unknown";
 
-  constructor(owner: string, input: SessionStart, client: SessionToolchain, historyLimit: number, parent: ManagedSession | null, cache: OptimizationCache) {
+  constructor(owner: string, input: SessionStart, client: SessionToolchain, historyLimit: number, parent: ManagedSession | null, cache: OptimizationCache, allowedModelUrls?: readonly string[]) {
     this.cache = cache;
+    this.allowedModelUrls = allowedModelUrls;
     this.owner = owner; this.id = input.sessionId; this.client = client; this.historyLimit = historyLimit;
     this.startInput = structuredClone(input); this.source = this.startInput.source; this.parent = parent;
     if (parent) this.reload = { fromSessionId: parent.id, status: "preparing", message: null };
@@ -100,7 +103,11 @@ class ManagedSession {
       let imports = this.startInput.imports;
       // [impl->req~optimization-cache~1]
       if (this.startInput.useCache) {
-        const loaded = await this.client.loadModel!(this.source, { ...(imports ? { imports } : {}), signal: this.abort.signal });
+        const loaded = await this.client.loadModel!(this.source, {
+          ...(imports ? { imports } : {}),
+          ...(this.allowedModelUrls !== undefined ? { allowedModelUrls: this.allowedModelUrls } : {}),
+          signal: this.abort.signal,
+        });
         if (this.abort.signal.aborted || this.quitRequested) {
           this.generation = { ...this.generation, cache: { status: "unavailable", message: "Cache lookup cancelled" } };
           this.forcedReason ??= this.quitRequested ? "quit" : "cancelled";
@@ -123,7 +130,9 @@ class ManagedSession {
       if (this.abort.signal.aborted || this.quitRequested) { this.forcedReason ??= this.quitRequested ? "quit" : "cancelled"; return; }
       const opened = await this.client.openSession(this.source, launch, {
         ...(seed ? transferOptions(seed) : {}),
-        ...(imports ? { imports } : {}), signal: this.abort.signal,
+        ...(imports ? { imports } : {}),
+        ...(this.allowedModelUrls !== undefined ? { allowedModelUrls: this.allowedModelUrls } : {}),
+        signal: this.abort.signal,
         onOutput: output => this.output(output), maxOutputBytes: Math.floor(historyLimit / 4),
       });
       this.identity(opened.identity);
@@ -544,6 +553,7 @@ class ManagedSession {
 
 export interface SessionsOptions {
   readonly client: SessionToolchain;
+  readonly allowedModelUrls?: readonly string[];
   readonly leaseMs?: number;
   readonly maxActive?: number;
   readonly maxRetained?: number;
@@ -552,15 +562,20 @@ export interface SessionsOptions {
 }
 
 // [impl->req~session-recovery~1]
+// [impl->req~deployment-rollout~1]
 export class SolverSessions {
   readonly serviceId = randomUUID();
   private readonly used = new Set<string>();
   private readonly sessions = new Map<string, ManagedSession>();
   private readonly cache = new OptimizationCache();
-  private readonly options: Required<SessionsOptions>;
+  private readonly allowedModelUrls: readonly string[] | undefined;
+  private readonly options: Required<Omit<SessionsOptions, "allowedModelUrls">>;
   private readonly timer: NodeJS.Timeout;
   private closing = false;
   constructor(options: SessionsOptions) {
+    this.allowedModelUrls = options.allowedModelUrls === undefined
+      ? undefined
+      : normalizeAllowedModelUrls(options.allowedModelUrls);
     this.options = { leaseMs: 15 * 60_000, maxActive: 8, maxRetained: 16, historyBytes: 64 * 1024 * 1024, maxCreated: 100_000, ...options };
     for (const key of ["leaseMs", "maxActive", "maxRetained", "historyBytes", "maxCreated"] as const) if (!Number.isSafeInteger(this.options[key]) || this.options[key] < 1) throw new Error(`Invalid session ${key}`);
     if (this.options.maxRetained < this.options.maxActive) throw new Error("Retained session capacity must include active sessions");
@@ -588,7 +603,7 @@ export class SolverSessions {
     const parent = input.reloadFrom === undefined ? null : this.get(owner, input.reloadFrom);
     if (parent && input.settings.tool === "optimize") throw new SessionError(409, "Optimization requires a new run, not a reload");
     if (parent && !input.imports) throw new SessionError(409, "Reload requires captured imports for the source being loaded");
-    const session = new ManagedSession(owner, input, this.options.client, this.options.historyBytes, parent, this.cache);
+    const session = new ManagedSession(owner, input, this.options.client, this.options.historyBytes, parent, this.cache, this.allowedModelUrls);
     this.sessions.set(key, session); this.used.add(key); return session.snapshot();
   }
   // [impl->req~configuration-reset~1]

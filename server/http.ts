@@ -12,6 +12,7 @@ import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import type { LoadedSource, SourceClosure, CompilerFormat, CompilerOptions, SolverSettings, SourceDocument, Tool } from "../src/toolchain/contract.ts";
 import { isWorkbenchPagePath, normalizeBasePath, parseExamplePath, stripBasePath } from "../src/compat/routes.ts";
 import { readExampleFile } from "./examples.ts";
+import { loadAllowedModelUrl, normalizeAllowedModelUrls, parseAllowedModelUrlPrefixes } from "./url-policy.ts";
 
 interface Job { controller: AbortController; done: Promise<void> }
 export interface ServiceOptions {
@@ -86,9 +87,19 @@ export async function startService(options: ServiceOptions) {
   if (!Number.isSafeInteger(maxConcurrentJobs) || maxConcurrentJobs < 1 || maxConcurrentJobs > 64) {
     throw new Error("Invalid maxConcurrentJobs limit");
   }
+  const normalizedAllowedModelUrls = options.allowedModelUrls === undefined
+    ? undefined
+    : normalizeAllowedModelUrls(options.allowedModelUrls);
+  const allowedModelPrefixes = parseAllowedModelUrlPrefixes(normalizedAllowedModelUrls);
   const workbenchVersion = options.workbenchVersion ?? await readPackageVersion();
   const jobs = new Map<string, Job>(), captures = new ImportCache();
-  const sessions = options.client.openSession ? new SolverSessions({ ...options.sessions, client: options.client as AnalysisClient & SessionToolchain }) : null;
+  const sessions = options.client.openSession
+    ? new SolverSessions({
+        ...options.sessions,
+        ...(normalizedAllowedModelUrls !== undefined ? { allowedModelUrls: normalizedAllowedModelUrls } : {}),
+        client: options.client as AnalysisClient & SessionToolchain,
+      })
+    : null;
   const server = createServer((req, res) => { void handle(req, res).catch(error =>
     sendError(res, error instanceof RequestError || error instanceof SessionError ? error.status : 500, error instanceof Error ? error.message : "Request failed")); });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(options.port ?? 0, host, resolve); });
@@ -110,81 +121,6 @@ export async function startService(options: ServiceOptions) {
     allowedOriginSet.add(parsed.origin);
   }
   const allowedHostSet = new Set<string>([...allowedOriginSet].map(o => new URL(o).host));
-  const allowedModelPrefixes = (options.allowedModelUrls ?? []).map(raw => {
-    const parsed = new URL(raw);
-    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
-      throw new Error(`Invalid allowed model URL prefix: ${raw}`);
-    }
-    return { origin: parsed.origin, path: parsed.pathname.replace(/\/+$/u, "") };
-  });
-
-  function isAllowedModelUrl(parsed: URL): boolean {
-    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash) return false;
-    let decodedPath: string;
-    try { decodedPath = decodeURIComponent(parsed.pathname); }
-    catch { return false; }
-    if (decodedPath.includes("\\") || decodedPath.includes("\0") || /(?:^|\/)\.\.(?:\/|$)/u.test(decodedPath)) return false;
-    return allowedModelPrefixes.some(prefix =>
-      parsed.origin === prefix.origin &&
-      (prefix.path === "" || parsed.pathname === prefix.path || parsed.pathname.startsWith(`${prefix.path}/`)),
-    );
-  }
-
-  async function loadAllowedModelUrl(rawUrl: string, signal: AbortSignal): Promise<LoadedSource> {
-    let current: URL;
-    try { current = new URL(rawUrl); }
-    catch { throw new Error("A valid HTTP(S) model URL is required"); }
-    if (!isAllowedModelUrl(current)) {
-      throw new Error("This model URL is not permitted by WORKBENCH_ALLOWED_MODEL_URLS");
-    }
-    const maxBytes = 2 * 1024 * 1024;
-    for (let hops = 0; ; hops++) {
-      const response = await fetch(current.href, {
-        redirect: "manual",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-        headers: { "User-Agent": "clafer-workbench", Accept: "text/plain, */*" },
-      });
-      if ([301, 302, 303, 307, 308].includes(response.status)) {
-        await response.body?.cancel().catch(() => {});
-        const location = response.headers.get("location");
-        if (!location || hops >= 5) throw new Error("Too many or invalid redirects while loading model URL");
-        try { current = new URL(location, current); }
-        catch { throw new Error("Invalid redirect while loading model URL"); }
-        if (!isAllowedModelUrl(current)) {
-          throw new Error("Redirect target is not permitted by WORKBENCH_ALLOWED_MODEL_URLS");
-        }
-        continue;
-      }
-      if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
-        throw new Error(`Model download failed (${response.status})`);
-      }
-      const mediaType = (response.headers.get("content-type") ?? "").trim().toLowerCase();
-      if (/^(?:text\/html|application\/(?:xhtml\+xml|json|xml)|text\/xml)(?:;|$)/u.test(mediaType)) {
-        await response.body?.cancel().catch(() => {});
-        throw new Error("The URL returned an HTML, JSON or XML document instead of a Clafer model");
-      }
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      if (response.body) {
-        const reader = response.body.getReader();
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          total += value.byteLength;
-          if (total > maxBytes) {
-            await reader.cancel().catch(() => {});
-            throw new Error("The model exceeds the 2 MiB source limit");
-          }
-          chunks.push(value);
-        }
-      }
-      const text = new TextDecoder("utf-8").decode(Buffer.concat(chunks));
-      const basename = path.posix.basename(decodeURIComponent(current.pathname));
-      const entry = /\.cfr$/iu.test(basename) && !/[\\:\0]/.test(basename) ? basename : "model.cfr";
-      return { title: entry, entry, files: { [entry]: text }, importBase: current.href };
-    }
-  }
 
   async function loadBundledExample(rawUrl: string): Promise<LoadedSource | null> {
     let parsed: URL;
@@ -356,7 +292,13 @@ export async function startService(options: ServiceOptions) {
     res.on("close", disconnect);
     emit({ type: "started", requestId });
     try {
-      const runOptions = { ...(tool ? { tool } : {}), ...(imports ? { imports } : {}), signal: controller.signal, onOutput: (event: unknown) => emit({ type: "output", event }) };
+      const runOptions = {
+        ...(tool ? { tool } : {}),
+        ...(imports ? { imports } : {}),
+        ...(normalizedAllowedModelUrls !== undefined ? { allowedModelUrls: normalizedAllowedModelUrls } : {}),
+        signal: controller.signal,
+        onOutput: (event: unknown) => emit({ type: "output", event }),
+      };
       if (route === "/api/compile-all" && !options.client.compileAll) throw new RequestError(501, "Complete compilation is unavailable");
       if (route === "/api/solution-views" && !options.client.solutionViews) throw new RequestError(501, "Solution rendering is unavailable");
       if (route === "/api/load-model" && !options.client.loadModel) throw new RequestError(501, "Model-only loading is unavailable");
@@ -368,7 +310,7 @@ export async function startService(options: ServiceOptions) {
         ? await (async () => {
             const bundled = await loadBundledExample(body.url as string);
             if (bundled) return bundled;
-            if (allowedModelPrefixes.length > 0) return loadAllowedModelUrl(body.url as string, controller.signal);
+            if (allowedModelPrefixes.length > 0) return loadAllowedModelUrl(body.url as string, allowedModelPrefixes, controller.signal);
             if (!options.client.loadSourceUrl) throw new RequestError(501, "URL loading is unavailable");
             return options.client.loadSourceUrl!(body.url as string, runOptions);
           })()

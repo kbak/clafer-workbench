@@ -8,7 +8,7 @@ import { ClaferToolchain, installationFromRoot } from "./toolchain.ts";
 const root = process.env.CLAFER_TOOLCHAIN_ROOT;
 if (!root) throw new Error("Set CLAFER_TOOLCHAIN_ROOT to the prepared, pinned 0.6.2 toolchain");
 const config = parseServiceConfig(process.env);
-const client = new ClaferToolchain(installationFromRoot(root));
+const client = new ClaferToolchain(installationFromRoot(root), { allowedModelUrls: config.allowedModelUrls });
 const verified = await client.verifyInstallation();
 const service = await startService({
   client,

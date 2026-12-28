@@ -1,4 +1,5 @@
 import { normalizeBasePath } from "../src/compat/routes.ts";
+import { normalizeAllowedModelUrlPrefix } from "./url-policy.ts";
 
 export interface ServiceConfig {
   readonly host: string;
@@ -73,17 +74,7 @@ function parseAllowedModelUrls(raw: string | undefined): readonly string[] {
   for (const part of raw.split(",")) {
     const trimmed = part.trim();
     if (!trimmed) continue;
-    if (/[\s\\]/u.test(trimmed) || /(?:^|\/)\.\.(?:\/|$)/u.test(trimmed)) {
-      throw new Error(`Invalid URL prefix in WORKBENCH_ALLOWED_MODEL_URLS: ${trimmed}`);
-    }
-    let parsed: URL;
-    try { parsed = new URL(trimmed); }
-    catch { throw new Error(`Invalid URL prefix in WORKBENCH_ALLOWED_MODEL_URLS: ${trimmed}`); }
-    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
-      throw new Error(`WORKBENCH_ALLOWED_MODEL_URLS entries must be http(s) URL prefixes without credentials, query or fragment: ${trimmed}`);
-    }
-    const normalizedPath = parsed.pathname.replace(/\/+$/u, "");
-    seen.add(`${parsed.origin}${normalizedPath}`);
+    seen.add(normalizeAllowedModelUrlPrefix(trimmed));
   }
   return Object.freeze([...seen]);
 }
