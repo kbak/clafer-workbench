@@ -288,9 +288,24 @@ export class MatrixModel {
       });
     }
     const terms = this.#query.toLowerCase().split(/[\s,]+/u).filter(Boolean), rows: MatrixRow[] = [];
+    const matchesCells = (row: MatrixRow): boolean => {
+      if (!row.valued) return false;
+      for (const variant of matching) {
+        const state = variant.states[this.#state];
+        if (!state) continue;
+        for (const node of state.occurrences(row.path)) {
+          if (node.value.kind === "presence" || node.value.kind === "unavailable") continue;
+          const lower = valueText(node.value).toLowerCase();
+          if (terms.some(term => lower.includes(term))) return true;
+        }
+      }
+      return false;
+    };
     const visit = (parent: string | null): void => {
       for (const row of this.#children.get(parent) ?? []) {
-        const matches = !terms.length || terms.some(term => `${row.names.join("/")} ${row.declaration.uid}`.toLowerCase().includes(term));
+        const matches = !terms.length
+          || terms.some(term => `${row.names.join("/")} ${row.declaration.uid}`.toLowerCase().includes(term))
+          || matchesCells(row);
         if (matches && (this.#qualities || !row.quality)) rows.push(row);
         if (terms.length || this.expanded(row)) visit(row.key);
       }

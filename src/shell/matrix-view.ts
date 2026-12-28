@@ -54,7 +54,7 @@ export class MatrixPanel {
     this.selection = run.ticket.tool === "optimize" ? new AnalysisSelection(this.model) : null;
     this.element.className = "matrix-panel";
     this.element.innerHTML = `<div class="matrix-tools">
-<label class="matrix-search-label">Find <input class="matrix-search" type="search" placeholder="Feature or path" aria-label="Find matrix features" title="Names or paths; separate alternatives with spaces or commas"></label>
+<label class="matrix-search-label">Find <input class="matrix-search" type="search" placeholder="Feature, path or value" aria-label="Find matrix features" title="Names, paths, UIDs or matching cell values; separate alternatives with spaces or commas"></label>
 <button class="matrix-expand" title="Expand all known rows; recursive branches reveal further levels on demand">Expand</button><button class="matrix-collapse">Collapse</button>
 <button class="matrix-distinct" aria-pressed="false" title="Dim uniform rows across all matching variants">Distinct</button><button class="matrix-reset">Reset filters</button>
 <label class="matrix-qualities"><input type="checkbox" checked>Nested qualities</label>
@@ -131,14 +131,21 @@ export class MatrixPanel {
     this.render();
   }
   refresh(): void { this.render(); }
+  private paintHover(next: string | null): void {
+    if (this.#hovered === next) return;
+    if (this.#hovered) for (const node of this.element.querySelectorAll<HTMLElement>(`[data-variant="${CSS.escape(this.#hovered)}"]`)) node.classList.remove("analysis-hovered");
+    this.#hovered = next;
+    if (this.#hovered) for (const node of this.element.querySelectorAll<HTMLElement>(`[data-variant="${CSS.escape(this.#hovered)}"]`)) node.classList.add("analysis-hovered");
+  }
   private paintSelection(change: AnalysisChange = "selection"): void {
-    const selection = this.selection; if (!selection) return;
-    if (change === "hover") {
-      if (this.#hovered) for (const node of this.element.querySelectorAll<HTMLElement>(`[data-variant="${CSS.escape(this.#hovered)}"]`)) node.classList.remove("analysis-hovered");
-      this.#hovered = selection.hovered;
-      if (this.#hovered) for (const node of this.element.querySelectorAll<HTMLElement>(`[data-variant="${CSS.escape(this.#hovered)}"]`)) node.classList.add("analysis-hovered");
+    const selection = this.selection;
+    if (!selection) {
+      const hovered = this.#hovered;
+      this.#hovered = null;
+      if (hovered) this.paintHover(hovered);
       return;
     }
+    if (change === "hover") { this.paintHover(selection.hovered); return; }
     const count = selection.size;
     this.get(".matrix-selected-count").textContent = `${count} selected for Compare`;
     this.get<HTMLButtonElement>(".matrix-clear-selection").disabled = !count;
@@ -150,12 +157,15 @@ export class MatrixPanel {
       if (checkbox) checkbox.checked = selection.has(node.dataset.variant!);
     }
   }
+  private setHover(id: string | null): void {
+    if (this.selection) this.selection.hover(id);
+    else this.paintHover(id);
+  }
   private linkHover(node: HTMLElement, id: string): void {
-    if (!this.selection) return;
-    node.onmouseenter = () => this.selection!.hover(id);
-    node.onmouseleave = () => this.selection!.hover(null);
-    node.addEventListener("focusin", () => this.selection!.hover(id));
-    node.addEventListener("focusout", event => { if (!node.contains(event.relatedTarget as Node)) this.selection!.hover(null); });
+    node.onmouseenter = () => this.setHover(id);
+    node.onmouseleave = () => this.setHover(null);
+    node.addEventListener("focusin", () => this.setHover(id));
+    node.addEventListener("focusout", event => { if (!node.contains(event.relatedTarget as Node)) this.setHover(null); });
   }
   private render(): void {
     if (this.#rendered === this.model.revision) return;
@@ -167,12 +177,16 @@ export class MatrixPanel {
     this.get(".matrix-counts").textContent = counts + (snapshot.missingStates ? ` · ${snapshot.missingStates} without state ${this.model.state}` : "");
     this.get(".matrix-counts").title = counts;
     const distinct = this.get<HTMLButtonElement>(".matrix-distinct"); distinct.setAttribute("aria-pressed", String(this.model.distinct)); distinct.textContent = this.model.distinct ? "Normal" : "Distinct";
-    this.get<HTMLButtonElement>(".matrix-reset").disabled = !this.model.activeFilters().length && !this.model.objectives.active().length && !this.model.variantRange.min && !this.model.variantRange.max;
+    const activeFilters = this.model.activeFilters();
+    this.get<HTMLButtonElement>(".matrix-reset").disabled = !activeFilters.length && !this.model.objectives.active().length && !this.model.variantRange.min && !this.model.variantRange.max;
+    const choiceCount = activeFilters.filter(({ filter }) => filter.choice !== "any").length;
+    this.get<HTMLButtonElement>(".matrix-constraints").textContent = choiceCount ? `Constraints (${choiceCount})…` : "Constraints…";
     const objectiveCount = this.model.objectives.active().length;
     const idRange = this.model.variantRange;
     this.get(".matrix-objective-filters").textContent = [objectiveCount ? `${objectiveCount} objective ranges active · edit in Objectives` : "", idRange.min || idRange.max ? `Variant ID range ${idRange.min || "observed min"}…${idRange.max || "observed max"} · edit in Parallel` : ""].filter(Boolean).join(" · ");
     this.get(".matrix-qualities").hidden = !this.model.hasQualities;
-    this.get(".matrix-state").hidden = !this.model.temporal;
+    const showStatePicker = this.model.temporal && !(this.#run.ticket.tool === "configure" && this.model.stateCount <= 1);
+    this.get(".matrix-state").hidden = !showStatePicker;
     const states = this.get<HTMLSelectElement>(".matrix-state select");
     if (states.options.length !== this.model.stateCount) {
       states.replaceChildren(); for (let i = 0; i < this.model.stateCount; i++) { const option = make("option", String(i)); option.value = String(i); states.append(option); }
@@ -181,7 +195,7 @@ export class MatrixPanel {
     const undo = this.get<HTMLButtonElement>(".matrix-undo"); undo.hidden = this.#run.ticket.tool !== "configure" && !this.selection; undo.disabled = !this.model.dataset.canUndo;
     this.get<HTMLButtonElement>(".matrix-save").disabled = !snapshot.working;
     const chips = this.get(".matrix-filters"); chips.replaceChildren();
-    for (const { row, filter } of this.model.activeFilters()) {
+    for (const { row, filter } of activeFilters) {
       const summary = [filter.choice !== "any" ? filter.choice : "", filter.pattern ? `/${filter.pattern}/` : "", filter.min || filter.max ? `${filter.min || "−∞"}…${filter.max || "∞"}` : ""].filter(Boolean).join(" · ");
       const chip = action(`${row.names.join("/")}: ${summary}`, () => this.inspectFilter(row), `chip:${row.key}`);
       chip.title = chip.textContent!; chips.append(chip);
@@ -190,7 +204,7 @@ export class MatrixPanel {
     first.scope = "col"; header.append(first);
     for (const variant of snapshot.variants) {
       const th = make("th"); th.scope = "col"; th.dataset.variant = variant.id;
-      const title = `${variant.record.kind === "trace" ? "Trace" : "Variant"} ${variant.ordinal}`;
+      const title = `${variant.record.kind === "trace" && showStatePicker ? "Trace" : "Variant"} ${variant.ordinal}`;
       const inspect = action(title, () => this.inspectVariant(variant), `variant:${variant.id}`); inspect.setAttribute("aria-label", `Inspect ${title.toLowerCase()}`); th.append(inspect);
       if (this.selection) {
         const select = make("input"); select.type = "checkbox"; select.className = "variant-selection";

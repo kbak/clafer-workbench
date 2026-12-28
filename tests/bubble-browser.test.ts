@@ -13,6 +13,8 @@ test('native bubble assignments, overlapping-point keyboard selection, exact ins
   assert.equal(new Set(await page.locator('.bubble-point').evaluateAll(nodes => nodes.map(n => n.getAttribute('transform')))).size, 4, 'adjacent exact large integers occupy four distinct positions, with two retained variants at each');
   const radii = [...new Set(await page.locator('.bubble-point circle').evaluateAll(nodes => nodes.map(n => Number(n.getAttribute('r')))))].sort((a,b) => a-b);
   assert.equal(radii.length, 4); assert.equal(radii[0], 8); assert.equal(radii.at(-1), 16);
+  assert.equal(await page.locator('.bubble-size-graphic circle').count(), 2, 'variable size legend renders concentric min/max circle graphic');
+  assert.match(await page.locator('.bubble-point title').first().textContent() ?? '', /X: 900719925474099[3-6], Y: 900719925474099[3-6], Color: [0-3], Size: [0-3]/, 'point tooltip displays exact assigned objective values');
   await page.locator('.bubble-point').first().focus();
   const retainedPoint = await page.locator('.bubble-point').first().elementHandle();
   assert.equal(await page.locator('.bubble-highlight').getAttribute('transform'), await page.locator('.bubble-point').first().getAttribute('transform'), 'hover/focus remains visible above overlapping points without moving the clickable node');
@@ -27,11 +29,16 @@ test('native bubble assignments, overlapping-point keyboard selection, exact ins
   assert.equal(await page.locator('[data-assignment="color"]').inputValue(), '4'); assert.equal(await page.locator('.bubble-point').count(), 0); assert.match(await page.locator('.bubble-message').innerText(), /8 matching variants cannot be plotted/);
   assert.equal(await page.locator('.bubble-variant option').count(), 8); await page.locator('.bubble-inspect').click();
   assert.match(await page.locator('#overlay-body').innerText(), /Exact value: 900719925474099[3-6]/); assert.match(await page.locator('#overlay-body').innerText(), /Unavailable.*not yet available/s); assert.match(await page.locator('#overlay-body').innerText(), /captured revision 0/); await page.keyboard.press('Escape');
-  await page.locator('[data-assignment="color"]').selectOption('0'); await page.locator('[data-assignment="size"]').selectOption('none'); assert.equal(await page.locator('.bubble-point').count(), 8);
+  await page.locator('.bubble-goal[data-goal="0"]').dragTo(page.locator('.bubble-color-legend'));
+  assert.equal(await page.locator('[data-assignment="color"]').inputValue(), '0', 'dropping an objective directly on the color legend assigns Color');
+  await page.locator('.bubble-goal[data-goal="2"]').dragTo(page.locator('.bubble-drop-zone[data-drop-slot="x"]'));
+  assert.equal(await page.locator('[data-assignment="x"]').inputValue(), '2', 'dropping an objective directly on the SVG X axis assigns X');
+  await page.locator('[data-assignment="x"]').selectOption('0');
+  await page.locator('[data-assignment="size"]').selectOption('none'); assert.equal(await page.locator('.bubble-point').count(), 8); assert.equal(await page.locator('.bubble-ghost').count(), 0);
   if (process.env.WORKBENCH_SCREENSHOTS) { await mkdir(process.env.WORKBENCH_SCREENSHOTS, { recursive: true }); await page.screenshot({ path: path.join(process.env.WORKBENCH_SCREENSHOTS, 'bubble-chart-front.png') }); }
   await page.locator('[data-view="objectives"]').click(); await page.getByRole('textbox', { name: 'Objective 1 minimum', exact: true }).fill('9007199254740995');
-  await page.locator('[data-view="bubble"]').click(); assert.equal(await page.locator('.bubble-point').count(), 4); assert.match(await page.locator('.bubble-counts').innerText(), /5 selected/); assert.match(await page.locator('.bubble-plot').innerText(), /9007199254740993/, 'filtering keeps the full working domain');
-  await page.locator('[data-view="matrix"]').click(); await page.getByRole('combobox', { name: 'Choice for extra', exact: true }).selectOption('require'); await page.locator('[data-view="bubble"]').click(); assert.equal(await page.locator('.bubble-point').count(), 2);
+  await page.locator('[data-view="bubble"]').click(); assert.equal(await page.locator('.bubble-point').count(), 4); assert.equal(await page.locator('.bubble-ghost').count(), 4, 'filtered-out working variants render as translucent ghost circles'); assert.match(await page.locator('.bubble-counts').innerText(), /5 selected/); assert.match(await page.locator('.bubble-plot').innerText(), /9007199254740993/, 'filtering keeps the full working domain');
+  await page.locator('[data-view="matrix"]').click(); await page.getByRole('combobox', { name: 'Choice for extra', exact: true }).selectOption('require'); await page.locator('[data-view="bubble"]').click(); assert.equal(await page.locator('.bubble-point').count(), 2); assert.equal(await page.locator('.bubble-ghost').count(), 6);
   const draftDrag = await page.evaluateHandle(() => new DataTransfer());
   await page.locator('.bubble-goal[data-goal="0"]').dispatchEvent('dragstart', { dataTransfer: draftDrag });
   await open(page, 'n -> int = 7\nextra ?\n<< max n >>\n', 'Reference.cfr', true); await page.locator('#backend').selectOption('z3'); await page.locator('#run').click(); await waitStatus(page, /Complete Pareto front.*2 retained/); await page.locator('[data-view="bubble"]').click();

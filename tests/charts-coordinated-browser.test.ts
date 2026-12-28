@@ -106,6 +106,52 @@ test("coordinated Optimize analysis keeps expanded objectives, filters, selectio
   await page.locator('[data-view="spider"]').click();
   assert.equal(await page.locator(".spider-series").count(), 4);
 
+  // 7. Optimize Split View mounts two coordinated views side by side with live cross-view hover and brushing.
+  await page.locator('[data-view="bubble"]').click();
+  await page.locator("#split-view").click();
+  assert.equal(await page.locator("#split-view").getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator("#split-second-view").isVisible(), true);
+  assert.equal(await page.locator(".split-primary .bubble-panel").count(), 1);
+  assert.equal(await page.locator(".split-secondary .matrix-panel").count(), 1);
+  // Live hover on a Bubble point highlights its column in the adjacent Matrix simultaneously.
+  const firstPoint = page.locator(".split-primary .bubble-point").first();
+  const hoveredId = (await firstPoint.getAttribute("data-variant"))!;
+  await firstPoint.focus();
+  assert.equal(await page.locator(".split-secondary .matrix-table .analysis-hovered").evaluateAll((els, id) => els.some(e => (e as HTMLElement).dataset.variant === id), hoveredId), true, "hovering a Bubble point highlights the matching column in Split Matrix live");
+  // Switch secondary pane to Parallel and verify live hover dimming + live range brushing -> Bubble ghost points.
+  await page.locator("#split-second-view").selectOption("parallel");
+  await page.locator(".split-secondary .parallel-line").last().waitFor();
+  await page.locator(".split-primary .bubble-point").first().focus();
+  assert.equal(await page.locator(".split-secondary .parallel-foreground").evaluate(el => el.classList.contains("parallel-has-hover")), true);
+  await page.locator(".split-secondary .parallel-axis-choice").selectOption("1");
+  await page.locator(".split-secondary .parallel-range").click();
+  await page.getByRole("textbox", { name: "Objective 2 minimum", exact: true }).fill("6");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".split-primary .bubble-point").count(), 4, "brushing Parallel updates Bubble matching points live");
+  assert.equal(await page.locator(".split-primary .bubble-ghost").count(), 4, "filtered-out points become Bubble ghost circles live");
+  await page.locator(".split-secondary .parallel-clear-ranges").click();
+  assert.equal(await page.locator(".split-primary .bubble-point").count(), 8);
   assert.deepEqual(await boxes(page), before);
   await anchors(page);
+
+  // 8. Capability tooltips on #backend/#format options and complete contextual Help coverage.
+  await page.locator("#split-view").click();
+  assert.equal(await page.locator(".split-container").count(), 0);
+  assert.ok(await page.locator("#backend option[title]").count() === 4);
+  assert.ok(await page.locator("#format option[title]").count() === 7);
+  await page.locator("#help").click();
+  const helpText = await page.locator("#overlay-body").innerText();
+  for (const expected of [/Backends, formats and settings/, /Scopes…/, /Max integer/, /Reset filters/, /Undo removal/, /Matrix Find/, /Split/, /Clear…/]) {
+    assert.match(helpText, expected);
+  }
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await boxes(page), before);
+  await anchors(page);
+
+  // Narrow viewport hides Split View cleanly with zero horizontal overflow.
+  await page.locator("#split-view").click();
+  await page.setViewportSize({ width: 640, height: 800 });
+  assert.equal(await page.locator("#split-view").isVisible(), false);
+  assert.equal(await page.locator(".split-secondary").isVisible(), false);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Split View collapses cleanly at narrow widths");
 });
