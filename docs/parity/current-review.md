@@ -8,6 +8,8 @@ The accepted deliberate workflow differences are Compact Dock's resizable panes 
 
 ## Implementation evidence
 
+- **Paired append review (#61):** Paired saved-run imports compare the entire captured declaration schema before accepting records, including optional declarations absent from all records. Metadata property/declaration/target-set order is immaterial; mismatches preserve existing analysis atomically.
+
 - **Saved-data review (#58, #59):** Legacy real conversion bounds nonzero exponents and cumulative expansion before allocation. Native `->` string text and unquoted legacy `=` strings are rejected because multiline payloads can fabricate nodes; JSON-quoted legacy strings and lossless JSON/paired runs retain full string contents. Numeric/reference-only native text stays supported. Native and browser regressions verify rejection without changing retained analysis or dock geometry.
 
 - **Toolchain, compilation & imports (#3, #6):** `src/toolchain` and `server/` invoke the verified pinned 0.6.2 compiler and Choco/Alloy/Z3 directly with immutable source/run identities, companion folders, public-URL imports, one-click complete representation compilation (JSON IR, Rich/Core Explicit Clafer, Alloy, HTML, Graphviz model/CVL graphs), independent optional-export failure handling, diagnostic HTML and line-linked Problems navigation.
