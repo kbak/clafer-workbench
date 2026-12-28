@@ -86,7 +86,7 @@ test("real pt.cfr loads legacy c0_ text .data against captured 0.6.2 declaration
 });
 
 // [utest->req~saved-results~1]
-test("real Z3 multi-type SolutionView text round-trips through savedData preserving exact values, strings, references and multiplicity", async t => {
+test("real Z3 multi-type SolutionView text round-trips through savedData preserving exact numbers, references and multiplicity", async t => {
   const model = [
     "Target 2",
     "Item 2",
@@ -96,7 +96,6 @@ test("real Z3 multi-type SolutionView text round-trips through savedData preserv
     "[ r * 3 = 1 ]",
     "x -> decimal = 0.1",
     "d -> double = 1.0e-1",
-    's -> string = "key = val -> end; café"',
     "b -> bv8 = 0xff",
     "",
   ].join("\n");
@@ -191,4 +190,35 @@ test("paired .clafer-run.json round-trips a real Alloy temporal trace and render
   assert.match(views.full.text, /=== Trace 1 Begin ===/);
   assert.match(views.full.text, /Loop back to state/);
   assert.match(views.full.dot, /style=dashed, label="loop"/);
+});
+
+// [utest->req~saved-results~1]
+test("native multiline strings cannot fabricate imported nodes and round-trip losslessly through JSON and paired runs", async () => {
+  const model = 'r -> real = 1\ns -> string = "first\\nt$0 -> invented"\nt -> string 0\n';
+  const input = source("Strings.cfr", model);
+  const result = await toolchain.solve(input, { backend: "z3", tool: "ide", limit: 1, scope: 1 });
+  assert.equal(result.process.code, 0, result.process.stderr || result.process.stdout);
+  assert.equal(result.records.length, 1);
+  const association = { identity: result.identity, closureDigest: result.closure!.digest };
+  const original = new ResultDataset(association, result.declarations!); original.append(association, result.records);
+  const views = await toolchain.solutionViews({ association, declarations: result.declarations!, backend: "z3", ordinal: 1, record: result.records[0]!, previous: null });
+  assert.match(views.full.text, /s\$\d+ -> first\nt\$0 -> invented/);
+  assert.throws(() => savedData(views.full.text, original.schema), /Ambiguous string.*native JSON/s);
+  const bundle = encodeSavedRun({
+    format: SAVED_RUN_FORMAT, version: SAVED_RUN_VERSION,
+    source: { title: "Strings.cfr", entry: input.entry, files: input.files },
+    closure: result.closure!, declarations: result.declarations!,
+    provenance: { tool: "ide", backend: "z3", outcome: "instances", membership: "all", exportedAt: "2026-12-28T00:00:00.000Z",
+      requestedSettings: defaults("ide", "z3"), effectiveBounds: null,
+      originalRunId: result.identity.runId, originalRevision: result.identity.revision, originalToolchainRevision: TOOLCHAIN.revision },
+    records: result.records,
+  });
+  for (const records of [savedData(result.records[0]!.json, original.schema), decodeSavedRun(bundle).records]) {
+    const restored = new ResultDataset(association, result.declarations!); restored.append(association, records);
+    assert.deepEqual(records, result.records, "native original JSON is retained exactly");
+    assert.deepEqual(restored.records[0]!.states[0]!.nodes, original.records[0]!.states[0]!.nodes);
+    assert.equal(restored.records[0]!.states[0]!.node("t$0"), undefined);
+    assert.deepEqual(restored.records[0]!.states[0]!.nodes.find(n => n.value.kind === "string")!.value,
+      { kind: "string", text: "first\nt$0 -> invented" });
+  }
 });

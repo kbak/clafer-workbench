@@ -1,9 +1,12 @@
 import { test } from "node:test";
+import { Worker } from "node:worker_threads";
 import assert from "node:assert/strict";
 import type { DeclarationMetadata } from "../src/sessions/contract.ts";
 import type { RunIdentity, SolutionRecord, SourceClosure } from "../src/toolchain/contract.ts";
 import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import { defaults } from "../src/toolchain/commands.ts";
+import { compareExact, decimal } from "../src/results/exact.ts";
+import { ResultSchema } from "../src/results/schema.ts";
 import { ResultDataset } from "../src/results/store.ts";
 import { MatrixModel } from "../src/results/matrix.ts";
 import { AnalysisSelection } from "../src/results/selection.ts";
@@ -128,7 +131,7 @@ test("legacy text .data import preserves bigints, exact decimals, rationals, dou
     "  cost$2 -> 42",
     "  rat$2 -> (root-obj (+ (^ x 2) (- 2)) 1)",
     "  dbl$2 -> NaN",
-    "  label$2 -> key = val -> end; café",
+    '  label$2 = "key = val -> end; café"',
     "  bits$2 -> 255",
     "  flag$2",
     "--- Instance 2 End ---",
@@ -261,4 +264,119 @@ test("paired .clafer-run.json round-trips static and trace runs, preserves Draft
   assert.throws(() => decodeSavedRun(encoded.replace('"version": 1', '"version": 2')), /Unsupported/);
   assert.throws(() => decodeSavedRun(encoded.replace('"format":', '"format":"x","format":')), /Duplicate/);
   assert.throws(() => decodeSavedRun(encoded.replace('9007199254740993', '\\"not-an-int\\"')), /Invalid int/);
+});
+
+// [utest->req~saved-results~1]
+// [utest->req~result-values~1]
+test("legacy real expansion is bounded before allocation and safe values remain exact", async () => {
+  const dataset = new ResultDataset(association, multiTypeMetadata);
+  const text = (value: string) => `=== Instance 1 Begin ===\nItem$0\n  rat$0 -> ${value}\n--- Instance 1 End ---\n`;
+  for (const value of ["1e10000", "-1e-10000", "0e100000000", "-0e-100000000", "1.25e2", "-1.25e-2"]) {
+    const restored = new ResultDataset(association, multiTypeMetadata);
+    restored.append(association, savedData(text(value), dataset.schema));
+    const actual = restored.records[0]!.states[0]!.node("rat$0")!.value;
+    assert.equal(actual.kind, "number");
+    if (actual.kind === "number") assert.equal(compareExact(actual.exact, decimal(value)), 0, value);
+  }
+  dataset.append(association, [makeItemRecord("5")]);
+  for (const value of ["1e10001", "1e-10001"]) {
+    assert.throws(() => dataset.append(association, savedData(text("1") + text(value), dataset.schema)), /supported decimal expansion/);
+    assert.equal(dataset.records.length, 1, "the entire failing import leaves retained data unchanged");
+  }
+  // Keep the adversarial case isolated so a regression cannot hang the test runner.
+  const worker = new Worker(`
+    const { parentPort, workerData } = require('node:worker_threads');
+    (async () => {
+      const { savedData } = await import(workerData.decoder);
+      const { ResultSchema } = await import(workerData.schemaModule);
+      const schema = new ResultSchema(workerData.declarations);
+      const errors = workerData.inputs.map(text => { try { savedData(text, schema); return null; } catch (e) { return e.message; } });
+      parentPort.postMessage(errors);
+    })();
+  `, { eval: true, resourceLimits: { maxOldGenerationSizeMb: 64 }, workerData: {
+    decoder: new URL("../src/results/saved-data.ts", import.meta.url).href,
+    schemaModule: new URL("../src/results/schema.ts", import.meta.url).href,
+    declarations: multiTypeMetadata.declarations, inputs: [text("1e100000000"), text("1e-100000000")],
+  } });
+  try {
+    const errors = await new Promise<string[]>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Legacy numeric import failed to reject promptly")), 3000);
+      worker.once("message", messages => { clearTimeout(timer); resolve(messages); });
+      worker.once("error", error => { clearTimeout(timer); reject(error); });
+    });
+    assert.equal(errors.length, 2);
+    for (const message of errors) assert.match(message, /supported decimal expansion/);
+  } finally { await worker.terminate(); }
+  // Native JSON decimal tokens remain compact; this limit only bounds legacy real conversion.
+  const json = '{"elements":[{"ident":"Item","uid":"Item$0","super":"Base","cardMin":0,"cardMax":-1,"elements":[{"ident":"dec","uid":"dec$0","reference":"decimal","cardMin":0,"cardMax":1,"value":1e100000000,"elements":[]}]}]}';
+  const records = savedData(json, dataset.schema);
+  const restored = new ResultDataset(association, multiTypeMetadata); restored.append(association, records);
+  assert.equal(restored.records[0]!.record.json, json);
+  const value = restored.records[0]!.states[0]!.node("dec$0")!.value;
+  assert.equal(value.kind, "number");
+  if (value.kind === "number") assert.equal(value.exact.exponent, 100000000n);
+});
+
+// [utest->req~saved-results~1]
+test("ambiguous native string text rejects instead of fabricating declarations; quoted legacy strings preserve escapes", () => {
+  const dataset = new ResultDataset(association, multiTypeMetadata);
+  dataset.append(association, [makeItemRecord("5")]);
+  for (const value of ['-> first\n  flag$9', '-> "looks quoted"', '= unquoted', '-> first\rsecond', '-> first\n--- Instance 1 End ---']) {
+    const text = `=== Instance 1 Begin ===\nItem$0\n  label$0 ${value}\n--- Instance 1 End ---\n`;
+    assert.throws(() => dataset.append(association, savedData(text, dataset.schema)));
+    assert.equal(dataset.records.length, 1);
+    assert.equal(dataset.records[0]!.states[0]!.node("flag$9"), undefined);
+  }
+  const payload = 'first\n  flag$9\r\n--- Instance 1 End ---\n"quoted"; café';
+  const text = `=== Instance 1 Begin ===\nItem$1\n  label$1 = ${JSON.stringify(payload)}\n--- Instance 1 End ---\n`;
+  dataset.append(association, savedData(text, dataset.schema));
+  assert.deepEqual(dataset.records[1]!.states[0]!.node("label$1")!.value, { kind: "string", text: payload });
+  assert.equal(dataset.records[1]!.states[0]!.nodes.length, 2);
+});
+
+// [utest->req~saved-results~1]
+test("paired append compares absent declarations and semantic shapes, independent of metadata ordering", () => {
+  const empty: SolutionRecord = { kind: "instance", json: '{"elements":[]}' };
+  const bundle: SavedRunBundle = {
+    format: SAVED_RUN_FORMAT, version: SAVED_RUN_VERSION,
+    source: { title: "A.cfr", entry: "A.cfr", files: { "A.cfr": "A ?\n" } }, closure,
+    declarations: multiTypeMetadata,
+    provenance: { tool: "optimize", backend: "z3", outcome: "instances", membership: "all", exportedAt: "2026-12-28T00:00:00.000Z",
+      requestedSettings: defaults("optimize", "z3"), effectiveBounds: null, originalRunId: identity.runId,
+      originalRevision: 1, originalToolchainRevision: TOOLCHAIN.revision }, records: [empty],
+  };
+  const ws = new Workspace(); const proposal = ws.proposeSavedRun(bundle, { tool: "optimize", slot: "reference" });
+  assert.equal(ws.open(proposal.id), "opened");
+  const run = ws.document({ tool: "optimize", slot: "reference" })!.runs[0]!;
+  const changed = (uid: string, change: (d: any) => void) => {
+    const declarations = structuredClone(multiTypeMetadata.declarations);
+    change(declarations.find(d => d.uid === uid)); return { ...multiTypeMetadata, declarations };
+  };
+  const incompatible = [
+    { ...multiTypeMetadata, declarations: multiTypeMetadata.declarations.filter(d => d.uid !== "flag") },
+    changed("flag", d => { d.abstract = true; }),
+    changed("flag", d => { d.shape.cardinality.max = 2; }),
+    changed("flag", d => { d.shape.groupCardinality.keyword = true; }),
+    changed("flag", d => { d.shape.parent = "Target"; d.path = ["Target", "flag"]; }),
+    changed("Item", d => { d.shape.super = null; }),
+    changed("link", d => { d.shape.reference.set = true; }),
+    changed("link", d => { d.shape.reference.targets = ["Item"]; d.shape.wireReference = "Item"; }),
+    changed("dec", d => { d.shape.reference.primitive = "real"; d.shape.wireReference = "real"; }),
+  ];
+  for (const declarations of incompatible) {
+    const incoming = encodeSavedRun({ ...bundle, declarations });
+    assert.throws(() => ws.appendData(run.ticket, "different.clafer-run.json", incoming), /different captured declaration schema/);
+    assert.equal(analysisRecords(ws.document({ tool: "optimize", slot: "reference" })!.runs[0]!).length, 1);
+  }
+  const unions = changed("link", d => { d.shape.reference.targets = ["Target", "Item"]; });
+  const reversedTargets = structuredClone(unions.declarations);
+  (reversedTargets.find(d => d.uid === "link")!.shape!.reference!.targets as string[]).reverse();
+  assert.equal(new ResultSchema(unions.declarations).compatibleWith(new ResultSchema(reversedTargets)), true);
+  const aliases = changed("cost", d => { d.shape.reference.primitive = "integer"; d.shape.wireReference = "integer"; });
+  assert.equal(new ResultSchema(aliases.declarations).compatibleWith(new ResultSchema(multiTypeMetadata.declarations)), true);
+  const reordered = JSON.parse(JSON.stringify(bundle, null, 2));
+  reordered.declarations.declarations.reverse();
+  for (const d of reordered.declarations.declarations) d.shape = Object.fromEntries(Object.entries(d.shape).reverse());
+  assert.equal(ws.appendData(run.ticket, "equivalent.clafer-run.json", JSON.stringify(Object.fromEntries(Object.entries(reordered).reverse()))), 1);
+  assert.equal(ws.appendData(run.ticket, "native.data", empty.json), 1, "raw native JSON remains bound to destination schema");
 });

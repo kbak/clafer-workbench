@@ -137,6 +137,16 @@ test("browser exports explicit all, working, matching and selected sets and reop
   assert.equal(apiPaths.length, requestsBeforeReopen, "Reopening a paired saved run must not call the server or start a solver");
   assert.match(await page.locator("#session-state").innerText(), /Saved run \(selected .* 3 restored · not re-verified by a solver/);
 
+  // A schema mismatch hidden by absent optional nodes must not append any records.
+  const incompatible = JSON.parse(savedRunDl.text);
+  incompatible.declarations.declarations.push({ uid: "foreignOptional", path: ["foreignOptional"], abstract: false,
+    shape: { parent: null, super: null, cardinality: { min: 0, max: 1 },
+      groupCardinality: { min: 0, max: -1, keyword: false }, reference: null, wireReference: null } });
+  await appendFile(page, "foreign.clafer-run.json", JSON.stringify(incompatible));
+  await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("different captured declaration schema"));
+  assert.match(await page.locator(".matrix-counts").innerText(), /3 matching \/ 3 working · 3 retained/);
+  assert.deepEqual(await boxes(page), before);
+
   // Verify Objectives, Spider and Run details all work on the reopened saved run.
   await page.locator('[data-view="objectives"]').click();
   assert.match(await page.locator("#results").innerText(), /Minimize/);
@@ -179,5 +189,37 @@ test("browser imports legacy c0_ text .data against a loaded model and atomicall
   await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("Truncated legacy instance 3"));
   await page.locator('[data-view="matrix"]').click();
   assert.match(await page.locator(".matrix-counts").innerText(), /2 matching \/ 2 working · 2 retained/);
+  await anchors(page);
+});
+
+// [utest->req~saved-results~1]
+test("unsafe legacy data rejects promptly without changing source, retained results or dock geometry", async t => {
+  const { page } = await pageFor(t, { width: 1280, height: 780 });
+  await page.locator('[data-tool="optimize"]').click();
+  const model = 'r -> real = 1\ns -> string = "first\\nt$0 -> invented"\nt -> string 0\n';
+  await open(page, model, "Strings.cfr");
+  await page.locator("#run-optimization").uncheck();
+  await page.locator("#run").click();
+  await waitStatus(page, /Model loaded · no solver run/);
+  const valid = '=== Instance 1 Begin ===\nr$0 -> 1\ns$0 = "first\\nt$0 -> invented"\n--- Instance 1 End ---\n';
+  await appendFile(page, "valid.data", valid);
+  await page.waitForFunction(() => document.querySelector(".matrix-counts")?.textContent?.includes("1 matching / 1 working · 1 retained"));
+  const before = await boxes(page);
+  for (const [bad, message] of [
+    ['=== Instance 2 Begin ===\nr$1 -> 1e100000000\n--- Instance 2 End ---\n', 'supported decimal expansion'],
+    ['=== Instance 2 Begin ===\ns$1 -> first\nt$0 -> invented\n--- Instance 2 End ---\n', 'Ambiguous string'],
+  ] as const) {
+    await appendFile(page, "bad.data", valid + bad);
+    await page.waitForFunction(text => document.querySelector("#notice")?.textContent?.includes(text), message);
+    assert.match(await page.locator(".matrix-counts").innerText(), /1 matching \/ 1 working · 1 retained/);
+    assert.equal(await source(page), model);
+    assert.deepEqual(await boxes(page), before);
+  }
+  await page.locator(".matrix-export").click();
+  const exported = await readDownload(page, () => page.locator(".export-download-data").click());
+  const record = JSON.parse(exported.text);
+  assert.equal(record.elements.length, 2);
+  assert.equal(record.elements.find((n: { ident: string }) => n.ident === "s").value, "first\nt$0 -> invented");
+  await page.keyboard.press("Escape");
   await anchors(page);
 });
