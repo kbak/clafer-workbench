@@ -1,29 +1,50 @@
-# Development
+# Contributing and Contributor Map
 
-The [GitHub Project](https://github.com/users/kbak/projects/6) owns sequencing and blocking dependencies. Keep acceptance criteria in issues and behavior in the specification; do not maintain duplicate implementation plans or planning exports.
+The [GitHub Project](https://github.com/users/kbak/projects/6) tracks delivery issues and dependencies. Keep behavioral obligations in `docs/spec.md`, architectural mapping in `docs/design.md` and parity evidence in `docs/parity/current-review.md`; do not add duplicate planning exports.
 
-Read the affected requirements in `docs/spec.md`, their design mapping and the relevant parity rows. Add `impl` and `utest` links beside actual behavior and meaningful assertions. The native adapter requirements demand design, implementation and tests; broader UI requirements remain explicitly unfinished.
+Read `docs/intent.md`, the affected requirements in `docs/spec.md`, `docs/design.md` and the relevant rows in `docs/parity/current-review.md` before changing code. Add `[impl->req~...]` and `[utest->req~...]` coverage tags beside actual behavior and meaningful assertions.
 
-## Native checks
+## Prerequisites & toolchain setup
 
-Use Node 24.12+ (24.x), a full Java 21 JDK and Maven. Set `JAVA_HOME` to that JDK when the default Java installation lacks compiler modules. Set `CLAFER_TOOLCHAIN_ROOT` to an absolute directory outside this repository, then run `npm run toolchain:prepare`. This builds the exact source revision pinned in `src/toolchain/contract.ts`. An existing checkout must match the pin and be clean. Set `MAVEN_EXECUTABLE` if Maven is not on PATH. The runtime assumes its prepared jars remain unchanged for the adapter instance's lifetime.
+- **Node.js 24.12+ (24.x)**, **Java 21 JDK**, **Maven** and **Graphviz** (`dot`).
+- Set `JAVA_HOME` to a full Java 21 JDK if the default Java installation lacks `javac`.
+- Set `CLAFER_TOOLCHAIN_ROOT` to an absolute directory **outside** this repository, then run:
 
-Run `npm ci` and `npm test`. Tests include actual compiler and Choco/Alloy/Z3 invocations; a missing toolchain fails rather than skipping them. `npm run test:unit` supports focused adapter development. Run `npm run browser:install` once to prepare Chromium. The full suite builds the shell and exercises real browser workflows against the pinned native toolchain; it does not replay recorded solver fixtures. The HTTP boundary also checks request isolation, cancellation and explicit limits.
+```bash
+npm run toolchain:prepare
+```
 
-## IntentBond
+This checks out and builds the exact `chocosolver` / `clafer-frontend` **0.6.2** commit pinned in `src/toolchain/contract.ts`. Existing checkouts must match the pin and be clean. Set `MAVEN_EXECUTABLE` if Maven is not on `PATH`.
 
-Install `requirements-dev.txt` into a Python environment outside the checkout, then run `ib install-oft`. Use the matching packaged workflow. Reuse your existing agent-level discovery installation; keep tool code and skills external.
+- Install Node dependencies and Chromium once:
 
-The initial `.intentbond/scope.json` and real native test command were adopted through [merged PR #18](https://github.com/kbak/clafer-workbench/pull/18), recorded in #3. Capture the target baseline before edits and run `ib check` against it, keeping `CLAFER_TOOLCHAIN_ROOT` set. The baseline owns checking scope; candidate policy changes cannot approve themselves.
+```bash
+npm ci
+npm run browser:install
+```
 
-IntentBond runs the native suite in a clean source snapshot. Keep detailed results outside the checkout and review semantic changes separately from automation. A pending semantic review is not approval.
+## Contributor map
 
-## Browser shell
+| Task | Command / entry point | Notes |
+|---|---|---|
+| Type-check TypeScript | `npm run typecheck` | Strict `tsc --noEmit` across `src/`, `server/`, `scripts/` and `tests/` |
+| Build bridges & shell | `npm run build` | Runs `scripts/build-native.ts` (`javac` against pinned JARs) and `scripts/build.ts` (`esbuild` bundle into `dist/`, ignored by git) |
+| Run unit tests (no Java/browser) | `npm run test:unit` | Pure contract, protocol, exact arithmetic, workspace, matrix, chart, saved-result, route and config tests |
+| Run native 0.6.2 integration tests | `npm run test:integration` | Real compiler, Choco/Alloy/Z3 REPL, import capture, assertions, temporal, optimization cache, corpus and deployment service tests (requires `CLAFER_TOOLCHAIN_ROOT`) |
+| Run Chromium browser tests | `npm run test:browser` | End-to-end Playwright workflows across Compact Dock, Matrix, IDE, Configure, Optimize charts, 500-declaration/12-level models and the 10,000-variant PT1 dataset |
+| Run full verification suite | `npm test` (or `bash scripts/check.sh`) | Type-check, build, and all unit + integration + browser tests |
+| Run local server | `npm start` | Starts `server/main.ts` with `CLAFER_TOOLCHAIN_ROOT` and optional `WORKBENCH_*` env vars (see `docs/deployment.md`) |
 
-`npm run build` bundles the editor and shell into `dist`; generated assets are ignored. `npm start` serves the build and native operations on loopback. Rebuild after frontend edits. Keep model/output text out of HTML interpolation; compiler HTML/SVG previews use sandboxed frames and a restrictive document policy, while raw artifacts remain downloadable. The Clafer editor mode retains the existing upstream syntax/folding rules and its attribution in `THIRD_PARTY_NOTICES.md`.
+## External IntentBond workflow
 
-The browser provides both exact native result text and a typed matrix with explicit row/variant paging. Persistent REPL controls, source reload, searchable declaration paths and per-run matrix filtering/inspection are connected. Temporal exploration and bounded assertion checks retain their active targets, captured bounds and matching witness views. Loaded Alloy model reports preserve native source/scope/unsat annotations separately from compiler exports. Configurator batches retain request-local progress separately from matrix membership, and native capability distinguishes static startup from length-one temporal configuration. Feature-choice constraints use captured, root-qualified containment paths and native round-trip checks; ambiguous and reference-traversing paths remain manual to avoid changing their meaning. Configurator Reload uses the loaded snapshot and preserves solver settings; Compile loads edited source. Successful reload resets generation and feature choices, retains compatible primitive value filters with explicit omission details, and waits for Get instances. Charts and saved-data round trips remain with their sequenced tickets. Browser checks prove the connected workflows, not full suite parity.
+Install `requirements-dev.txt` into a Python virtual environment **outside** the repository checkout, then run `ib install-oft`. Keep tool code, skills and detailed check output outside the checkout.
 
-Graph previews use the system Graphviz `dot` executable. Install Graphviz for the full local workflow and native/browser checks. If rendering fails, the workbench retains the compiler's DOT and reports the unavailable preview.
+The baseline `.intentbond/scope.json` and real native test command were adopted through [merged PR #18](https://github.com/kbak/clafer-workbench/pull/18) and recorded in #3. Before opening a PR, run `ib check --base main --candidate worktree --out <external-dir>` with `CLAFER_TOOLCHAIN_ROOT` set, verify `tests: passed` and `source=matched`, and review the full diff semantically. Automated checks do not substitute for semantic review.
 
-The build compiles small native import and REPL adapters against the pinned JARs; it does not copy their implementations. REPL checks compare command transcripts with the unwrapped CLI and exercise process lifetime, captured source identity and cleanup. Import integration checks exercise the actual native loader and an owned loopback HTTP fixture through a test-only harness. Production URL loading retains the native public-address restrictions. A Compile captures imports once for all representation passes; the same source revision can reuse that capture for solving. Folder/URL changes, import failures, optional export failures, diagnostic HTML and per-file browser editing have explicit coverage.
+## Architecture & safety invariants
+
+- **Source & Output anchors:** Keep Source and raw Output visible and stationary at desktop sizes down to 1024×720; put details, filters, scopes, exports and help inside ARIA dialog overlays (`#overlay`) with `Tab`/`Shift+Tab` focus trapping and focus restoration.
+- **Exact data & identity:** Never round numeric result tokens through JavaScript `Number` for storage, comparison, filtering, sorting or export; keep compiler UIDs, projected inheritance paths, concrete IDs, source revisions and effective bounds distinct.
+- **No silent caps:** Paginate Matrix and Objectives explicitly, keep Bubble/Parallel/Spider/Compare uncapped, and preserve explicit four-way export memberships (`all`, `working`, `matching`, `selected`).
+- **Isolation & security:** Never interpolate model or solver text into HTML; render compiler HTML and Graphviz SVG inside sandboxed frames under strict CSP. Preserve strict `Host`/`Origin` allowlist checks in `server/http.ts` and fail-fast config validation in `server/config.ts`.
+- **Attribution:** Keep third-party editor modes, examples and dependencies documented in `THIRD_PARTY_NOTICES.md`.

@@ -612,6 +612,17 @@ export class SolverSessions {
       else this.sessions.delete(key);
     }));
   }
+  stats(): { active: number; retained: number; maxActive: number; maxRetained: number; leaseMs: number } {
+    let active = 0;
+    for (const session of this.sessions.values()) if (session.active) active++;
+    return {
+      active,
+      retained: this.sessions.size,
+      maxActive: this.options.maxActive,
+      maxRetained: this.options.maxRetained,
+      leaseMs: this.options.leaseMs,
+    };
+  }
   async close(): Promise<void> {
     this.closing = true; clearInterval(this.timer);
     await Promise.all([...this.sessions.values()].map(session => session.shutdown()));

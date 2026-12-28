@@ -1,13 +1,26 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseServiceConfig } from "./config.ts";
 import { startService } from "./http.ts";
 import { ClaferToolchain, installationFromRoot } from "./toolchain.ts";
 
+// [impl->req~deployment-rollout~1]
 const root = process.env.CLAFER_TOOLCHAIN_ROOT;
 if (!root) throw new Error("Set CLAFER_TOOLCHAIN_ROOT to the prepared, pinned 0.6.2 toolchain");
+const config = parseServiceConfig(process.env);
 const client = new ClaferToolchain(installationFromRoot(root));
-await client.verifyInstallation();
-const service = await startService({ client, assets: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist"),
-  port: Number(process.env.WORKBENCH_PORT ?? 4173) });
-console.log(`Clafer Workbench: ${service.origin}`);
+const verified = await client.verifyInstallation();
+const service = await startService({
+  client,
+  assets: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist"),
+  host: config.host,
+  port: config.port,
+  basePath: config.basePath,
+  allowedOrigins: config.allowedOrigins,
+  maxConcurrentJobs: config.maxConcurrentJobs,
+  sessions: config.sessions,
+});
+console.log(`Clafer Workbench: ${service.baseUrl}`);
+console.log(`Toolchain: ${verified.compiler} | ${verified.solver}`);
+if (config.allowedOrigins.length) console.log(`Allowed external origins: ${config.allowedOrigins.join(", ")}`);
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => { void service.close(); });

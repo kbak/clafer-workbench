@@ -1,22 +1,58 @@
 # Clafer Workbench
 
-A shared user experience for the Clafer IDE, Configurator and multi-objective visualizer, targeting Clafer and chocosolver **0.6.2**.
+A shared web workbench for the **Clafer IDE**, **Clafer Configurator** and **Clafer Multi-Objective Visualizer (Optimize)**, targeting the pinned Clafer and chocosolver **0.6.2** toolchain.
 
-Compact Dock is the presentation baseline: explicit tool workspaces with source and raw output kept visible. The production foundation provides the pinned 0.6.2 toolchain adapter, independent Draft/Reference and per-tool state, explicit source handoffs, and native integration tests. The Compact Dock browser shell connects those operations with a real Clafer editor, explicit source handoffs, pinned raw output and resizable analysis panes. IDE and Configure retain native solver sessions with bounds, enumeration, lifecycle controls, reconnection and automatic reload after successful Compile. The full IDE/Configurator/optimization analysis views continue in the GitHub Project sequence.
+Compact Dock is the accepted workspace layout: explicit IDE, Configure and Optimize modes keep Source, applicable bounds/controls and raw Output visible and stationary across tool switches, errors, overlays and chart exploration. Draft and Reference retain independent edit histories, settings, output and results, with explicit confirmation before source replacement or cross-tool handoff.
 
-- [GitHub Project](https://github.com/users/kbak/projects/6) — implementation tickets, sequence and blocking dependencies. This is the implementation plan.
-- [Workflow parity and acceptance](docs/parity/current-review.md) — existing behavior, acceptance checks, remaining decisions and source citations.
-- [Intent](docs/intent.md), [requirements](docs/spec.md) and [design mapping](docs/design.md) — what the product must do and where its behavior will live.
-- [Contributing](CONTRIBUTING.md) — development and external IntentBond setup.
+## Documentation
 
-The [parity decisions](https://github.com/kbak/clafer-workbench/issues/1) and [traceability conventions](https://github.com/kbak/clafer-workbench/issues/2) are accepted. The earlier design mock is not a product dependency or test suite. See Contributing to prepare the external toolchain and run the native checks.
+- [GitHub Project](https://github.com/users/kbak/projects/6) — implementation sequence and accepted tickets.
+- [Deployment, configuration and rollback](docs/deployment.md) — environment variables, `/api/health`, `/api/version`, `Dockerfile`, reverse-proxy compatibility routes and zero-downtime rollback.
+- [Suite boundary](docs/suite-boundary.md) — complementary boundaries with ClaferWiki, VS Code (`clafer-ls`) and CLI/agent workflows.
+- [Workflow parity and acceptance](docs/parity/current-review.md) — closed parity ledger with accepted evidence, deliberate differences and source citations.
+- [Intent](docs/intent.md), [requirements](docs/spec.md) and [design mapping](docs/design.md) — behavioral specification and traceable architecture.
+- [Contributing](CONTRIBUTING.md) — local setup, native/browser test suites, external IntentBond verification and contributor map.
 
-## Run locally
+## Quick start
 
-Prepare the pinned external toolchain as described in [Contributing](CONTRIBUTING.md), then run `npm ci`, `npm run build` and `npm start` with `CLAFER_TOOLCHAIN_ROOT` set. Open the loopback address printed by the service. `WORKBENCH_PORT` selects a different port.
+### Local loopback server
 
-Compile prepares the native representations from one captured source/import closure. IDE Run and Configure Generate batch load the captured source, then Next/Get instances append the displayed batch size on that same solver. Stop finishes the current search; Quit then closes gracefully, while Kill interrupts immediately. Optimize batch remains a finite operation; a limited batch does not establish exhaustion or a complete Pareto front. Source edits retain old results with their original revision. The service is for trusted local modeling; public hosting and execution isolation are part of the deployment ticket.
+1. Prepare the pinned external 0.6.2 toolchain as described in [Contributing](CONTRIBUTING.md) (`CLAFER_TOOLCHAIN_ROOT=/abs/path/outside/repo npm run toolchain:prepare`).
+2. Install dependencies, build the browser bundle and native bridges, and start the service:
 
-Runtime scope Set/Inc and the Scopes panel show searchable declaration paths alongside exact native UIDs and read back effective bounds. Deep paths wrap within a paginated list. Alloy can round integer requests, and a Z3 global scope does not necessarily replace inferred named scopes. Results keep the source revision and bounds that produced them. Compile failures leave the loaded solver usable. A successful primary Compile reloads the session captured when compilation started, retaining scopes and integer settings. Old results remain visible until the replacement is ready; Cancel reload keeps the old solver. Optional export failures do not prevent a valid reload. Run details explains scope transfers and shows the captured source, requested settings and actual launch settings. Later edits and tool/Reference switches do not redirect the reload.
+```bash
+npm ci
+npm run build
+CLAFER_TOOLCHAIN_ROOT=/abs/path/outside/repo npm start
+```
 
-A transient disconnection retains the solver; Reconnect resumes output and retries only the same pending command identity. A service restart requires an explicit new Run. A replacement temporarily needs a second session slot; capacity failure preserves the loaded solver. The local service permits eight active sessions and retains up to sixteen sessions, with 64 MiB of event history per session and a fifteen-minute disconnected lease. Closed history expires after another idle lease or earlier capacity eviction. Each session permits 4,096 command identities; the service permits 100,000 created session identities before a restart. Reaching a limit reports an error or closes the affected process while retaining accepted events. Refreshing the page starts a fresh browser workspace; it does not reconnect another tab's session.
+Open the loopback URL printed by the server (default `http://127.0.0.1:4173`). Configure bind host, port, optional mount prefix (`WORKBENCH_BASE_PATH`), reverse-proxy origins (`WORKBENCH_ALLOWED_ORIGINS`) and session/job budgets via environment variables documented in [docs/deployment.md](docs/deployment.md).
+
+### Reproducible container
+
+```bash
+docker build -t clafer-workbench:0.6.2 .
+docker run --rm -p 127.0.0.1:4173:4173 clafer-workbench:0.6.2
+```
+
+## Capabilities
+
+- **IDE:** Separate one-click compilation of all native representations (JSON IR, Rich Explicit Clafer, Core Explicit Clafer with provenance, Alloy, self-contained HTML, Graphviz model/CVL graphs) over captured local/URL imports; persistent Choco/Alloy/Z3 REPL enumeration with default-on native Diff Text and Graph views, searchable/paginated declaration Scopes, automatic Compile reload, temporal trace navigation (`Fork`, `Next configuration`, `Set length`), bounded assertion checks with witnesses (`Check all`, `Check line`), and Alloy `Clafer Model` inspection.
+- **Configure:** Persistent batched configuration generation (default batch 10, including length-1 temporal Alloy configurations), shared feature/quality Matrix with exact numeric comparisons, case-sensitive semicolon-OR regex filters, Distinct dimming, undoable working removal, root-qualified feature constraint export, and Reload with compatible value-filter transfer.
+- **Optimize:** Full static Pareto-front enumeration (Auto/Choco/Z3) with optional scope/integer overrides, opt-in provenance-preserving result cache, model-only loading, lossless `.data` (native JSON and legacy text) and self-contained paired `.clafer-run.json` round trips, exact native objective evaluation, and coordinated Objectives, Bubble (4 dimensions + zoom/pan), Parallel coordinates (brushing + axis reorder + Min–Max/0–Max scales), Spider (common raw scale + negative clamping + unlimited legend) and Compare views with four-way export membership (`all`/`working`/`matching`/`selected`) validated up to 10,000 PT1 variants without silent caps.
+- **Compatibility & rollout:** Complete migrated per-tool example catalogues (`Copy URL`, `Copy import` with workspace `Examples/` staging, `pt2000.data`–`pt10000.data`), legacy entry routes (`/ClaferIDE`, `/ClaferConfigurator`, `/ClaferMooVisualizer`, `/ide`, `/config`, `/moo`) and ClaferWiki `?claferFileURL=` handoffs, plus `/api/health` and `/api/version`.
+
+## Implementation map
+
+| Area | Modules | Responsibility |
+|---|---|---|
+| Toolchain contract & protocol | `src/toolchain/{contract,commands,protocol}.ts` | Pinned 0.6.2 revision, backend defaults/validation, argv builders and conservative completion parsing |
+| Workspace & operations | `src/workspace/{workspace,operations}.ts` | Independent per-tool Draft/Reference histories, immutable operation captures, source-only handoffs and reload targeting |
+| Persistent sessions contract | `src/sessions/{contract,protocol,interruption,scope-transfer}.ts` | Typed REPL actions, bounds/outcome protocol, structured Z3/service interruption metadata and path-based scope transfer |
+| Result store, matrix & charts | `src/results/{json,exact,schema,store,analysis,matrix,constraints,selection,objectives,objective-model,range-bound,chart-scale,chart-viewport,bubble,parallel,spider,saved-data,saved-run,views}.ts` | Lossless JSON/exact arithmetic, declaration projection, shared matrix model, feature constraints, exact objective evaluation, chart models and `.data`/`.clafer-run.json` codecs |
+| Compatibility & catalogues | `src/compat/{catalogues,routes}.ts`, `examples/{ide,configure,optimize}/` | Migrated per-tool example catalogues, gzip-stored PT1 datasets, legacy route aliases, base-path handling and Wiki handoffs |
+| Browser transport & editor | `src/client/{native-client,solver-session}.ts`, `src/editor/clafer-mode.js` | NDJSON streaming operations, epoch-checked session polling/reconnect and Ace Clafer syntax/folding mode |
+| Compact Dock UI shell | `src/shell/{main,style.css,layout,editor,console,source-bundle,compiler-view,solution-view,assertions-view,model-report,matrix-view,optimization-view,objective-values-view,bubble-view,parallel-view,spider-view,comparison-view,chart-inspector}.ts` | Anchored Source/Output dock, ARIA dialog focus-trapped overlays, keyboard-accessible views and O(1) incremental chart updates |
+| Node service & native bridges | `server/{main,config,http,toolchain,compiler,imports,import-cache,declarations,examples,process,repl-process,native-session,sessions,session-transfer,temporal,assertions,model-report,solution-view,optimization-cache}.ts`, `server/native/org/clafer/**` | Validated deployment config, `/api/health` & `/api/version`, origin-checked HTTP transport, session/cache ownership and thin Java bridges over the pinned 0.6.2 JARs |
+| Build & packaging | `scripts/{prepare-toolchain,build-native,build,check.sh}`, `Dockerfile`, `.dockerignore` | Pinned toolchain preparation, Java bridge compilation, esbuild bundling, CI check runner and multi-stage container build |
+| Verification suites | `tests/*.test.ts` | Unit, native 0.6.2 integration and Playwright Chromium acceptance suites covering every requirement and parity workflow |
