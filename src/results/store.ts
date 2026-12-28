@@ -53,8 +53,13 @@ function valueOf(input: JsonValue | undefined, d: ResultDeclaration, schema: Res
     }
     if (type === "double") {
       const data = object(input); fields(data, ["type", "value"]);
-      if (data.type === "double" && (data.value === "NaN" || data.value === "Infinity" || data.value === "-Infinity")) {
-        return Object.freeze({ kind: "double-special", text: data.value });
+      if (data.type === "double") {
+        if (data.value === "NaN" || data.value === "Infinity" || data.value === "-Infinity") {
+          return Object.freeze({ kind: "double-special", text: data.value });
+        }
+        if (data.value instanceof JsonNumber) {
+          return Object.freeze({ kind: "number", type: "double", text: data.value.text, exact: binary64(data.value.text) });
+        }
       }
     }
     throw new Error(`Invalid ${type} value`);
@@ -77,11 +82,16 @@ function valueOf(input: JsonValue | undefined, d: ResultDeclaration, schema: Res
     return Object.freeze({ kind: "number", type, text, exact: rational(text) });
   }
   if (/^bv[1-9][0-9]*$/u.test(type)) {
-    const data = object(input); fields(data, ["type", "width", "hex", "unsigned"]);
-    const width = integer(data.width), hex = string(data.hex), unsigned = string(data.unsigned);
+    const data = object(input); fields(data, ["type", "width", "hex"], ["unsigned"]);
+    const width = integer(data.width), hex = string(data.hex);
     if (data.type !== "bv" || width < 1 || width > 65536 || String(width) !== type.slice(2) ||
-      !/^0x[0-9a-fA-F]+$/u.test(hex) || !/^(?:0|[1-9][0-9]*)$/u.test(unsigned) ||
-      hex.length - 2 !== Math.ceil(width / 4) || BigInt(hex) !== BigInt(unsigned) || BigInt(unsigned) >= 1n << BigInt(width)) {
+      !/^0x[0-9a-fA-F]+$/u.test(hex) || hex.length - 2 !== Math.ceil(width / 4)) {
+      throw new Error("Invalid bitvector value");
+    }
+    const parsedHex = BigInt(hex);
+    if (parsedHex >= 1n << BigInt(width)) throw new Error("Invalid bitvector value");
+    const unsigned = data.unsigned === undefined ? parsedHex.toString() : string(data.unsigned);
+    if (!/^(?:0|[1-9][0-9]*)$/u.test(unsigned) || BigInt(unsigned) !== parsedHex) {
       throw new Error("Invalid bitvector value");
     }
     return Object.freeze({ kind: "bitvector", width, hex, unsigned });
@@ -96,15 +106,35 @@ export class ResultState {
   readonly #byId = new Map<string, ResultNode>();
   readonly #byPath = new Map<string, readonly ResultNode[]>();
   constructor(input: JsonValue, schema: ResultSchema) {
-    const data = object(input); fields(data, ["elements"]);
+    const data = object(input); fields(data, ["elements"], ["formatVersion"]);
+    const formatVersion = data.formatVersion === undefined ? 1 : integer(data.formatVersion);
+    if (formatVersion !== 1 && formatVersion !== 2) throw new Error(`Unsupported JSON instance format version: ${formatVersion}`);
     const nodes: ResultNode[] = [], paths = new Map<string, ResultNode[]>();
     const visit = (raw: JsonValue, parent: ResultNode | null): void => {
-      const item = object(raw); fields(item, ["ident", "uid", "cardMin", "cardMax", "elements"], ["super", "reference", "value"]);
-      const id = string(item.uid), declaration = schema.concrete(id), shape = declaration.shape;
+      const item = object(raw);
+      if (formatVersion === 2) {
+        fields(item, ["uid", "declarationUid", "elements"], ["ident", "super", "reference", "cardMin", "cardMax", "value"]);
+      } else {
+        fields(item, ["ident", "uid", "cardMin", "cardMax", "elements"], ["declarationUid", "super", "reference", "value"]);
+      }
+      const id = string(item.uid);
+      if (!id) throw new Error("Empty concrete identity");
+      const declaration = item.declarationUid !== undefined
+        ? schema.declaration(string(item.declarationUid))
+        : schema.concrete(id);
+      const shape = declaration.shape;
       if (this.#byId.has(id)) throw new Error(`Duplicate concrete identity: ${id}`);
       const projectionPath = Object.freeze([...(parent?.projectionPath ?? []), declaration.uid]);
       if (!schema.hasChild(parent?.declarationUid ?? null, declaration.uid)) throw new Error(`Unknown declaration path: ${JSON.stringify(projectionPath)}`);
-      if (string(item.ident) !== declaration.path.at(-1) || (item.super ?? null) !== shape.super ||
+      if (formatVersion === 2) {
+        if ((item.ident !== undefined && string(item.ident) !== declaration.path.at(-1)) ||
+          (item.super !== undefined && (item.super ?? null) !== shape.super) ||
+          (item.reference !== undefined && (item.reference ?? null) !== shape.wireReference) ||
+          (item.cardMin !== undefined && integer(item.cardMin) !== shape.cardinality.min) ||
+          (item.cardMax !== undefined && integer(item.cardMax) !== shape.cardinality.max)) {
+          throw new Error(`Result metadata disagrees with declaration ${declaration.uid}`);
+        }
+      } else if (string(item.ident) !== declaration.path.at(-1) || (item.super ?? null) !== shape.super ||
         (item.reference ?? null) !== shape.wireReference || integer(item.cardMin) !== shape.cardinality.min || integer(item.cardMax) !== shape.cardinality.max) {
         throw new Error(`Result metadata disagrees with declaration ${declaration.uid}`);
       }

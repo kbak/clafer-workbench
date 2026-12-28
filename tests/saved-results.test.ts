@@ -380,3 +380,62 @@ test("paired append compares absent declarations and semantic shapes, independen
   assert.equal(ws.appendData(run.ticket, "equivalent.clafer-run.json", JSON.stringify(Object.fromEntries(Object.entries(reordered).reverse()))), 1);
   assert.equal(ws.appendData(run.ticket, "native.data", empty.json), 1, "raw native JSON remains bound to destination schema");
 });
+
+// [utest->req~saved-results~1]
+// [utest->req~result-values~1]
+test("savedData parses 0.6.x Choco/Z3 text (-> type = value), strips REPL prompts, accepts mixed JSON/text streams and unwraps single-state trace JSON losslessly", () => {
+  const dataset = new ResultDataset(association, multiTypeMetadata);
+  const schema = dataset.schema;
+
+  // 1. Mixed stream: REPL prompts + formatVersion 2 JSON + 0.6.x Choco/Z3 text + lossless single-state trace JSON.
+  const v2Json = '{"formatVersion":2,"elements":[{"uid":"Item#1","declarationUid":"Item","elements":[{"uid":"cost#1","declarationUid":"cost","value":9007199254740993,"elements":[]},{"uid":"bits#1","declarationUid":"bits","value":{"type":"bv","width":8,"hex":"0x0a"},"elements":[]}]}]}';
+  const chocoText = [
+    "=== Instance 2 Begin ===",
+    "Target$0",
+    "Item$0 : Base",
+    "  cost$0 -> int = 42 ",
+    "  dec$0 -> decimal = 250.0 ",
+    "  rat$0 -> real = 1/3 ",
+    "  dbl$0 -> double = 1.5 ",
+    "  bits$0 -> bv8 = 0xff ",
+    "  link$0 -> Target = Target$0 ",
+    "--- Instance 2 End ---",
+  ].join("\n");
+  const singleStateTrace = '{"states":[{"formatVersion":2,"elements":[{"uid":"Item#3","declarationUid":"Item","elements":[{"uid":"cost#3","declarationUid":"cost","value":9007199254740995,"elements":[]}]}]}],"loop":0}';
+  const mixed = [
+    "Choco> " + v2Json,
+    "Z3> ",
+    "ClaferChocoIG> " + chocoText,
+    "Alloy> claferIG> ClaferZ3IG> " + singleStateTrace,
+    "Choco>",
+  ].join("\n");
+
+  const records = savedData(mixed, schema);
+  assert.equal(records.length, 3);
+  assert.equal(records[0]!.json, v2Json);
+  assert.ok(records[2]!.json.includes("9007199254740995"), "single-state trace unwrapping preserves exact lossless integer token");
+  dataset.append(association, records);
+  assert.equal(dataset.records.length, 3);
+
+  const rec1 = dataset.records[0]!.states[0]!;
+  assert.equal((rec1.node("cost#1")!.value as { text: string }).text, "9007199254740993");
+  assert.deepEqual(rec1.node("bits#1")!.value, { kind: "bitvector", width: 8, hex: "0x0a", unsigned: "10" });
+
+  const rec2 = dataset.records[1]!.states[0]!;
+  assert.equal((rec2.node("cost$0")!.value as { text: string }).text, "42");
+  assert.equal((rec2.node("dec$0")!.value as { text: string }).text, "250.0");
+  assert.equal((rec2.node("rat$0")!.value as { text: string }).text, "1/3");
+  assert.equal((rec2.node("dbl$0")!.value as { text: string }).text, "1.5");
+  assert.deepEqual(rec2.node("bits$0")!.value, { kind: "bitvector", width: 8, hex: "0xff", unsigned: "255" });
+  assert.deepEqual(rec2.node("link$0")!.value, { kind: "reference", target: "Target$0" });
+
+  const rec3 = dataset.records[2]!.states[0]!;
+  assert.equal((rec3.node("cost#3")!.value as { text: string }).text, "9007199254740995");
+
+  // 2. Reject mismatched declared types, ambiguous -> string = ... lines (preserving #59), and multi-state or non-zero-loop traces.
+  assert.throws(() => savedData("=== Instance 1 Begin ===\nItem$0\n  cost$0 -> real = 42\n--- Instance 1 End ---\n", schema), /Value type real disagrees/);
+  assert.throws(() => savedData('=== Instance 1 Begin ===\nItem$0\n  label$0 -> string = "quoted"\n--- Instance 1 End ---\n', schema), /Ambiguous string/);
+  assert.throws(() => savedData('=== Instance 1 Begin ===\nItem$0\n  label$0 -> string = unquoted\n--- Instance 1 End ---\n', schema), /Ambiguous string/);
+  assert.throws(() => savedData('{"states":[{"elements":[]},{"elements":[]}],"loop":0}', schema), /single-state/);
+  assert.throws(() => savedData('{"states":[{"elements":[]}],"loop":1}', schema), /single-state/);
+});

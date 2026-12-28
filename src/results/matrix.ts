@@ -2,7 +2,7 @@ import { parseExactBound } from "./range-bound.ts";
 import type { ObjectiveRange } from "./objective-model.ts";
 import { ObjectiveModel } from "./objective-model.ts";
 import type { ObjectiveDeclaration } from "../sessions/contract.ts";
-import { compareExact, decimal, rational } from "./exact.ts";
+import { compareExact, decimal } from "./exact.ts";
 import type { ExactNumber } from "./exact.ts";
 import type { ResultDeclaration } from "./schema.ts";
 import type { ResultDataset, ResultNode, ResultValue, ResultVariant } from "./store.ts";
@@ -47,6 +47,7 @@ export const MATRIX_COLUMNS = 100, MATRIX_ROWS = 80;
 
 function numeric(value: ResultValue): Numeric | null {
   if (value.kind === "number") return { exact: value.exact };
+  if (value.kind === "bitvector") return { exact: decimal(value.unsigned) };
   if (value.kind === "double-special" && value.text !== "NaN") return { infinity: value.text === "Infinity" ? 1 : -1 };
   return null;
 }
@@ -56,16 +57,19 @@ function compare(a: Numeric, b: Numeric): number {
   return compareExact(a.exact, b.exact);
 }
 function bound(text: string): Numeric | null {
+  text = text.trim();
   if (!text) return null;
-  if (text === "Infinity" || text === "-Infinity") return { infinity: text === "Infinity" ? 1 : -1 };
-  return { exact: text.includes("/") ? rational(text) : decimal(text) };
+  if (text === "Infinity" || text === "+Infinity") return { infinity: 1 };
+  if (text === "-Infinity") return { infinity: -1 };
+  const exact = parseExactBound(text);
+  return exact ? { exact } : null;
 }
 export function valueText(value: ResultValue): string {
   switch (value.kind) {
     case "presence": return "yes";
     case "unavailable": return "(value unavailable)";
     case "reference": return value.target;
-    case "bitvector": return value.hex;
+    case "bitvector": return value.unsigned;
     default: return value.text;
   }
 }
@@ -109,7 +113,7 @@ export class MatrixModel {
     const declarations = this.dataset.schema.project(path), declaration = declarations.at(-1)!;
     const reference = this.dataset.schema.reference(declaration.uid);
     const row: MatrixRow = Object.freeze({ key, path: Object.freeze([...path]), names: Object.freeze(declarations.map(d => d.path.at(-1)!)), declaration,
-      recursive: path.slice(0, -1).includes(declaration.uid), numeric: /^(?:int|integer|decimal|real|double)$/u.test(reference?.primitive ?? ""),
+      recursive: path.slice(0, -1).includes(declaration.uid), numeric: /^(?:int|integer|decimal|real|double|bv[1-9][0-9]*)$/u.test(reference?.primitive ?? ""),
       valued: reference !== null, quality: this.dataset.qualityAttributes.includes(declaration.uid) && !declaration.uid.includes("total_") });
     if (path.length > 1) this.#addRow(path.slice(0, -1), structural);
     const parent = path.length > 1 ? JSON.stringify(path.slice(0, -1)) : null;

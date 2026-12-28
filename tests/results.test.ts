@@ -238,3 +238,51 @@ test("finite records of a recursive declaration graph project each occurrence wi
   assert.equal(data.schema.children("child")[0]!.uid, "child");
   assert.equal(variant.states[0]!.occurrences(["Root", "child", "child"]).length, 1);
 });
+
+// [utest->req~result-schema~1]
+// [utest->req~result-values~1]
+test("JSON formatVersion 2 resolves declarationUid with opaque uids, finite double objects and bv omitting unsigned while rejecting invalid v2 nodes", () => {
+  const declarations: Declaration[] = [
+    declaration("Item"),
+    declaration("cost", ["Item", "cost"], { parent: "Item", reference: { primitive: "real", targets: [], set: true }, wireReference: "real" }),
+    declaration("code", ["Item", "code"], { parent: "Item", reference: { primitive: "bv8", targets: [], set: true }, wireReference: "bv8" }),
+    declaration("ratio", ["Item", "ratio"], { parent: "Item", reference: { primitive: "double", targets: [], set: true }, wireReference: "double" }),
+  ];
+  const data = store(declarations);
+  const v2: SolutionRecord = {
+    kind: "instance",
+    json: JSON.stringify({
+      formatVersion: 2,
+      elements: [{
+        uid: "Item#opaque",
+        declarationUid: "Item",
+        elements: [
+          { uid: "Item__cost", declarationUid: "cost", value: { type: "real", exact: "7/2" }, elements: [] },
+          { uid: "Item__code", declarationUid: "code", value: { type: "bv", width: 8, hex: "0x0f" }, elements: [] },
+          { uid: "Item__ratio", declarationUid: "ratio", value: { type: "double", value: 1.5 }, elements: [] },
+        ],
+      }],
+    }),
+  };
+  const added = data.append(association, [v2])[0]!.states[0]!;
+  assert.equal(added.node("Item__cost")!.declarationUid, "cost");
+  assert.deepEqual(added.node("Item__code")!.value, { kind: "bitvector", width: 8, hex: "0x0f", unsigned: "15" });
+  const ratioVal = added.node("Item__ratio")!.value;
+  assert.equal(ratioVal.kind, "number");
+  if (ratioVal.kind === "number") {
+    assert.equal(ratioVal.type, "double");
+    assert.equal(ratioVal.text, "1.5");
+    assert.equal(compareExact(ratioVal.exact, rational("3/2")), 0);
+  }
+  // Reject missing declarationUid in formatVersion 2, unsupported formatVersion, mismatched optional metadata, and invalid bv hex.
+  for (const bad of [
+    { formatVersion: 2, elements: [{ uid: "Item$0", elements: [] }] },
+    { formatVersion: 3, elements: [] },
+    { formatVersion: 2, elements: [{ uid: "Item#1", declarationUid: "Item", ident: "Wrong", elements: [] }] },
+    { formatVersion: 2, elements: [{ uid: "Item#1", declarationUid: "Item", elements: [{ uid: "c", declarationUid: "code", value: { type: "bv", width: 8, hex: "0xf" }, elements: [] }] }] },
+    { formatVersion: 2, elements: [{ uid: "Item#1", declarationUid: "Item", elements: [{ uid: "r", declarationUid: "ratio", value: { type: "double", value: "1.5" }, elements: [] }] }] },
+  ]) {
+    assert.throws(() => data.append(association, [{ kind: "instance", json: JSON.stringify(bad) }]));
+  }
+  assert.equal(data.records.length, 1);
+});

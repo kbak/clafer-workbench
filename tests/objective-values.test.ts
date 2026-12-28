@@ -30,20 +30,26 @@ test('missing and opaque values stay unavailable while genuinely empty sets are 
 });
 
 // [utest->req~objective-values~1]
-test('leading-zero decimal constants normalize cleanly and absent unsupported reference types stay unavailable rather than becoming zero', () => {
+test('leading-zero decimal constants normalize cleanly and absent unsupported or scalar-only reference types stay unavailable', () => {
   const data = dataset([]);
   const parsed = objectiveProjection({ kind: 'constant', type: 'decimal', text: '00.5' }, data.schema);
   assert.deepEqual(parsed, { kind: 'constant', type: 'decimal', text: '0.5' });
   const lit = objectiveValue(data, data.records[0]!, goal(parsed));
   assert.equal(lit.kind, 'number');
   if (lit.kind === 'number') assert.equal(compareExact(lit.exact, decimal('0.5')), 0);
-  for (const type of ['bv8', 'double', 'string']) {
+  for (const type of ['double', 'string']) {
     const emptyUnsupported = dataset([], type);
     assert.equal(objectiveValue(emptyUnsupported, emptyUnsupported.records[0]!, goal(ref)).kind, 'unavailable', `${type} reference must not become 0 when absent`);
     assert.equal(objectiveValue(emptyUnsupported, emptyUnsupported.records[0]!, goal({ kind: 'sum', argument: name })).kind, 'unavailable', `sum over absent ${type} must not become 0`);
     const card = objectiveValue(emptyUnsupported, emptyUnsupported.records[0]!, goal({ kind: 'cardinality', argument: name }));
     assert.equal(card.kind, 'number', `cardinality over ${type} remains supported`);
   }
+  const emptyBv = dataset([], 'bv8');
+  assert.equal(objectiveValue(emptyBv, emptyBv.records[0]!, goal(ref)).kind, 'unavailable', 'absent scalar bv8 extraction stays unavailable');
+  const emptyBvSum = objectiveValue(emptyBv, emptyBv.records[0]!, goal({ kind: 'sum', argument: name }));
+  assert.equal(emptyBvSum.kind === 'number' ? emptyBvSum.text : '', '0', 'sum over absent bv8 uses zero bitvector identity');
+  const emptyBvProd = objectiveValue(emptyBv, emptyBv.records[0]!, goal({ kind: 'product', argument: name }));
+  assert.equal(emptyBvProd.kind === 'number' ? emptyBvProd.text : '', '1', 'product over absent bv8 uses unit bitvector identity');
 });
 
 // [utest->req~objective-values~1]
@@ -119,4 +125,49 @@ test('expanded arithmetic, product, min/max, set operations and conditionals pre
     { kind: 'quantify', quantifier: 'all', argument: name },
     { kind: 'conditional', condition: name, then: c('1') },
   ]) assert.throws(() => objectiveProjection(bad, data.schema));
+});
+
+// [utest->req~objective-values~1]
+test('bitvector objectives preserve width-specific wrapping and reject cross-width/non-bv mixing; double objectives stay unavailable while double subexpressions in real retain binary64 rounding', () => {
+  const bvData = dataset([
+    JSON.stringify({ type: 'bv', width: 8, hex: '0xc8', unsigned: '200' }),
+    JSON.stringify({ type: 'bv', width: 8, hex: '0xc8', unsigned: '200' }),
+  ], 'bv8');
+  const bvConst = (text: string, width = 8): ObjectiveProjection => ({ kind: 'constant', type: 'bv', width, text });
+  const evalBv = (p: ObjectiveProjection, ds = bvData) => objectiveValue(ds, ds.records[0]!, goal(objectiveProjection(p, ds.schema)));
+
+  assert.equal(evalBv({ kind: 'add', arguments: [bvConst('255'), bvConst('1')] }).kind === 'number' ? (evalBv({ kind: 'add', arguments: [bvConst('255'), bvConst('1')] }) as any).text : '', '0');
+  assert.equal((evalBv({ kind: 'subtract', arguments: [bvConst('1'), bvConst('2')] }) as any).text, '255');
+  assert.equal((evalBv({ kind: 'negate', argument: bvConst('1') }) as any).text, '255');
+  assert.equal((evalBv({ kind: 'multiply', arguments: [bvConst('16'), bvConst('16')] }) as any).text, '0');
+  assert.equal((evalBv({ kind: 'divide', arguments: [bvConst('7'), bvConst('2')] }) as any).text, '3');
+  assert.equal((evalBv({ kind: 'modulo', arguments: [bvConst('7'), bvConst('2')] }) as any).text, '1');
+  assert.equal((evalBv({ kind: 'sum', argument: name }) as any).text, '144');
+  assert.equal((evalBv({ kind: 'product', argument: name }) as any).text, '64');
+  // Reject implicit mixing of different bit widths or bitvectors with ints.
+  assert.equal(evalBv({ kind: 'add', arguments: [bvConst('1', 8), bvConst('1', 16)] }).kind, 'unavailable');
+  assert.equal(evalBv({ kind: 'add', arguments: [bvConst('1', 8), { kind: 'constant', type: 'int', text: '1' }] }).kind, 'unavailable');
+  assert.equal(evalBv({ kind: 'divide', arguments: [bvConst('7'), bvConst('0')] }).kind, 'unavailable');
+
+  // Top-level double objectives stay unavailable; binary64 subexpressions inside real keep binary64 rounding before promotion.
+  const decls: Declaration[] = [
+    { uid: 'r', path: ['r'], abstract: false, shape: { parent: null, super: null, cardinality: { min: 1, max: 1 }, groupCardinality: { min: 0, max: -1, keyword: false }, wireReference: 'real', reference: { primitive: 'real', targets: [], set: false } } },
+    { uid: 'x', path: ['x'], abstract: false, shape: { parent: null, super: null, cardinality: { min: 1, max: 1 }, groupCardinality: { min: 0, max: -1, keyword: false }, wireReference: 'double', reference: { primitive: 'double', targets: [], set: false } } },
+    { uid: 'y', path: ['y'], abstract: false, shape: { parent: null, super: null, cardinality: { min: 1, max: 1 }, groupCardinality: { min: 0, max: -1, keyword: false }, wireReference: 'double', reference: { primitive: 'double', targets: [], set: false } } },
+  ];
+  const rdData = new ResultDataset(association, { declarations: decls, error: null });
+  rdData.append(association, [{ kind: 'instance', json: JSON.stringify({ elements: [
+    { ident: 'r', uid: 'r$0', cardMin: 1, cardMax: 1, reference: 'real', value: { type: 'real', exact: '0' }, elements: [] },
+    { ident: 'x', uid: 'x$0', cardMin: 1, cardMax: 1, reference: 'double', value: 9007199254740992, elements: [] },
+    { ident: 'y', uid: 'y$0', cardMin: 1, cardMax: 1, reference: 'double', value: 1, elements: [] },
+  ] }) }]);
+  const rRef: ObjectiveProjection = { kind: 'reference', argument: { kind: 'name', uid: 'r' } };
+  const xRef: ObjectiveProjection = { kind: 'reference', argument: { kind: 'name', uid: 'x' } };
+  const yRef: ObjectiveProjection = { kind: 'reference', argument: { kind: 'name', uid: 'y' } };
+  const topDouble = objectiveValue(rdData, rdData.records[0]!, goal({ kind: 'add', arguments: [xRef, yRef] }));
+  assert.equal(topDouble.kind, 'unavailable');
+  if (topDouble.kind === 'unavailable') assert.match(topDouble.reason, /Double objectives are not supported/i);
+  const roundedInReal = objectiveValue(rdData, rdData.records[0]!, goal({ kind: 'add', arguments: [rRef, { kind: 'add', arguments: [xRef, yRef] }] }));
+  assert.equal(roundedInReal.kind, 'number');
+  if (roundedInReal.kind === 'number') assert.equal(roundedInReal.text, '9007199254740992');
 });

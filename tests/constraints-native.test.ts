@@ -107,3 +107,17 @@ test("nested clafers named ref are rejected consistently with native dereference
   const topConstrained = await load(topSource + topReport.text);
   assert.deepEqual(occurrenceCounts(topConstrained, "ref"), new Set([1]));
 });
+
+// [utest->req~feature-constraints~1]
+test("valid non-reserved 0.6.2 identifiers export cleanly and recompile natively", async () => {
+  const names = ["H", "O", "P", "R", "S", "T", "previously", "release"];
+  const source = names.map(name => `${name} ?\n`).join("") + names.slice(1).map(name => `[ H <=> ${name} ]\n`).join("");
+  const model = await load(source);
+  assert.equal(model.dataset.records.length, 2);
+  for (const name of names) model.setFilter(row(model, name).key, { choice: "require" });
+  const report = featureConstraints(model);
+  assert.equal(report.issues.length, 0);
+  const constrained = await load(source + report.text);
+  assert.equal(constrained.dataset.records.length, 1);
+  for (const name of names) assert.deepEqual(occurrenceCounts(constrained, name), new Set([1]));
+});

@@ -411,7 +411,7 @@ export class MatrixPanel {
       const exact = node.value.exact;
       paragraph(section, "Exact mathematical value", `${exact.numerator}${exact.denominator === 1n ? "" : `/${exact.denominator}`}${exact.exponent === 0n ? "" : ` × 10^${exact.exponent}`}`);
     }
-    if (node.value.kind === "bitvector") paragraph(section, "Unsigned value", `${node.value.unsigned} (${node.value.width} bits)`);
+    if (node.value.kind === "bitvector") paragraph(section, "Hexadecimal", `${node.value.hex} (${node.value.width} bits)`);
     if (node.value.kind === "reference") {
       const target = variant.states[this.model.state]!.node(node.value.target)!;
       section.append(action(`Inspect target ${target.id}`, () => {

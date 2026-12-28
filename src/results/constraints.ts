@@ -18,13 +18,17 @@ export function featureConstraints(model: MatrixModel): FeatureConstraints {
   // Names originate in native declaration metadata. Match the pinned lexer's
   // letters/digits/apostrophes and reject keywords/special names so exports stay valid.
   const name = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ0-9_']*$/u;
+  // Reserved words from pinned 0.6.2 ClaferLexer.Keywords plus built-in special and primitive names.
   const reserved = new Set([
     "root", "this", "parent", "children", "dref", "noclafer", "clafer",
-    "abstract", "all", "assert", "decimal", "disj", "double", "else", "enum", "eventually",
-    "F", "final", "G", "globally", "H", "historically", "if", "in", "initial", "int", "integer",
-    "let", "lone", "max", "min", "mux", "next", "no", "not", "O", "once", "one", "opt", "or",
-    "P", "previously", "product", "R", "real", "release", "S", "since", "some", "string", "sum",
-    "T", "then", "triggered", "U", "until", "W", "weakuntil", "X", "xor",
+    "decimal", "double", "int", "integer", "real", "string",
+    "F", "G", "U", "W", "X",
+    "abstract", "after", "all", "always", "and", "assert", "before", "between", "disj", "each",
+    "else", "enum", "eventually", "final", "finally", "finalref", "finaltarget", "follow",
+    "globally", "historically", "if", "in", "initial", "initially", "let", "lonce", "lone",
+    "max", "maximize", "min", "minimize", "must", "mux", "never", "next", "no", "not", "once",
+    "one", "opt", "or", "precede", "previous", "product", "since", "some", "sometime", "sum",
+    "then", "together", "triggered", "until", "weakuntil", "xor",
   ]);
   const namespaces = new Map<string | null, readonly ResultDeclaration[]>();
   const declarationsAt = (parent: string | null): readonly ResultDeclaration[] => {

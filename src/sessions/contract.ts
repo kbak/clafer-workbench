@@ -32,7 +32,8 @@ export interface AssertionDeclaration {
   readonly nativeLabel: string;
 }
 export type ObjectiveProjection =
-  | { readonly kind: "constant"; readonly type: "int" | "decimal"; readonly text: string }
+  | { readonly kind: "constant"; readonly type: "int" | "decimal" | "double"; readonly text: string }
+  | { readonly kind: "constant"; readonly type: "bv"; readonly width: number; readonly text: string }
   | { readonly kind: "name"; readonly uid: string }
   | { readonly kind: "root" | "empty" }
   | { readonly kind: "join"; readonly left: ObjectiveProjection; readonly uid: string }
