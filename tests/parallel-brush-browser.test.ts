@@ -22,6 +22,16 @@ test('native parallel brushes share exact ranges across views and preserve separ
   await page.locator('[data-view="parallel"]').click();await clearAxis(page,'0');assert.equal(await page.locator('.parallel-line').count(),6);assert.equal(await page.locator('.parallel-brush-hit[data-axis="0"]').getAttribute('data-min'),'');assert.notEqual(await page.locator('.parallel-brush-hit[data-axis="1"]').getAttribute('data-max'),'');
   await page.locator('.parallel-clear-ranges').click();assert.equal(await page.locator('.parallel-line').count(),8);
   await brush(page,'variant',.2,.6);assert.deepEqual(await page.locator('.parallel-line').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Variant 3','Variant 4','Variant 5']);
+  // Drag inside the active brush extent (midpoint ~0.4) upward by +0.3 to slide the window cleanly.
+  await brush(page,'variant',.4,.7);
+  assert.deepEqual(await page.locator('.parallel-line').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Variant 5','Variant 6','Variant 7'],'dragging inside an active brush box slides the range window');
+  // Drag the top handle (near ~0.9) down to ~0.7 to shrink only the upper bound while keeping the lower bound.
+  const movedMin = await page.locator('.parallel-brush-hit[data-axis="variant"]').getAttribute('data-min');
+  await brush(page,'variant',.9,.72);
+  assert.equal(await page.locator('.parallel-brush-hit[data-axis="variant"]').getAttribute('data-min'), movedMin, 'resizing the top handle preserves the lower bound');
+  assert.deepEqual(await page.locator('.parallel-line').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Variant 5','Variant 6']);
+  await clearAxis(page,'variant');
+  await brush(page,'variant',.2,.6);assert.deepEqual(await page.locator('.parallel-line').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Variant 3','Variant 4','Variant 5']);
   await page.locator('[data-view="objectives"]').click();await page.getByRole('textbox',{name:'Objective 1 minimum',exact:true}).fill('9007199254740993');await page.getByRole('button',{name:'Clear objective ranges',exact:true}).click();await page.locator('[data-view="matrix"]').click();assert.match(await page.locator('.matrix-counts').innerText(),/3 matching/);assert.match(await page.locator('.matrix-objective-filters').innerText(),/Variant ID range/);
   await page.locator('.matrix-reset').click();assert.match(await page.locator('.matrix-counts').innerText(),/8 matching/);
   await page.getByRole('combobox',{name:'Choice for extra',exact:true}).selectOption('require');await page.locator('[data-view="parallel"]').click();await brush(page,'0',.4,1);assert.equal(await page.locator('.parallel-line').count(),2);await page.locator('.parallel-clear-ranges').click();assert.equal(await page.locator('.parallel-line').count(),4,'clearing ranges preserves feature choices');

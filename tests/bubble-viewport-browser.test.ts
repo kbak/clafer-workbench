@@ -16,7 +16,7 @@ test('native bubble viewport zooms and pans raw axes while exact values, selecti
   const encodings = await points.locator('circle').evaluateAll(nodes => nodes.map(n => [n.getAttribute('r'),n.getAttribute('fill')]));
   const positions = await points.evaluateAll(nodes => nodes.map(n => n.getAttribute('transform')));
   await page.getByRole('button',{name:'Zoom in',exact:true}).click(); assert.equal(await plot.getAttribute('data-scale'),'2');
-  assert.deepEqual(await page.locator('.bubble-domain[data-axis="x"] title').allTextContents(),['9007199254740993.75','9007199254740994.5','9007199254740995.25']);
+  assert.deepEqual(await page.locator('.bubble-domain[data-axis="x"] title').allTextContents(),['9007199254740993.75','9007199254740994.125','9007199254740994.5','9007199254740994.875','9007199254740995.25']);
   assert.deepEqual(await points.locator('circle').evaluateAll(nodes => nodes.map(n => [n.getAttribute('r'),n.getAttribute('fill')])),encodings);
   assert.ok(await points.first().evaluate((node,old)=>node===old,original),'zoom preserves interactive point nodes');
   await plot.focus(); await page.keyboard.press('ArrowRight'); assert.equal(await plot.getAttribute('data-pan-x'),'-0.6');

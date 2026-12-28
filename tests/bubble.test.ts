@@ -42,8 +42,12 @@ test('one through five objectives retain native default assignments and the one-
 test('raw domains and encodings ignore minimize direction and filters; removal and Undo update working domains', () => {
   const { matrix, bubble } = fixture([['0','-5','0','0'], ['2','-3','1','2'], ['4','-1','2','4']]);
   const full = bubble.snapshot(); assert.deepEqual(full.points.map(p => [p.x,p.y,p.color,p.radius]), [[0,0,'rgb(255, 0, 0)',8],[.5,.5,'rgb(255, 255, 0)',12],[1,1,'rgb(0, 128, 0)',16]]);
+  assert.equal(full.ghostPoints.length, 0);
+  assert.deepEqual(full.points[1]!.values, { x: '2', y: '-3', color: '1', size: '2' });
   matrix.objectives.setRange(0, { min: '2' }); const narrowed = bubble.snapshot(); assert.deepEqual(narrowed.points.map(p => p.x), [.5,1]); assert.equal(narrowed.domains.x!.min.text, '0');
-  matrix.remove(matrix.dataset.records[0]!.id); assert.deepEqual(bubble.snapshot().points.map(p => p.x), [0,1]); matrix.undo(); assert.deepEqual(bubble.snapshot().points.map(p => p.x), [.5,1]);
+  assert.deepEqual(narrowed.ghostPoints.map(p => [p.variant.ordinal, p.x, p.y]), [[1, 0, 0]], 'filtered-out working variants remain ghost points on the raw working domain');
+  matrix.remove(matrix.dataset.records[0]!.id); const removed = bubble.snapshot(); assert.deepEqual(removed.points.map(p => p.x), [0,1]); assert.equal(removed.ghostPoints.length, 0, 'removed variants are excluded from ghost points');
+  matrix.undo(); assert.deepEqual(bubble.snapshot().points.map(p => p.x), [.5,1]); assert.equal(bubble.snapshot().ghostPoints.length, 1);
   const constant = fixture([['-4','-4','-4','-4']]).bubble.snapshot().points[0]!; assert.deepEqual([constant.x,constant.y,constant.color,constant.radius], [.5,.5,'rgb(255, 255, 0)',12]);
 });
 // [utest->req~bubble-chart~1]

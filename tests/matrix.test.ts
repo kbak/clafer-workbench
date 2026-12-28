@@ -35,6 +35,12 @@ test("rows follow native own-before-inherited ordering with independent search, 
   m.search("device/branch/leaf, OTHER/leaf"); assert.deepEqual(paths(), ["Device/branch/leaf", "Other/leaf"]);
   m.search(""); assert.deepEqual(paths(), ["Device", "Other", "Other/leaf"], "search must not expand the saved tree");
   m.expandAll(); assert.equal(paths().length, 6); m.collapseAll(); assert.deepEqual(paths(), ["Device", "Other"]);
+  const withValues = model([d("Flag"), valued("label", "string"), valued("price")], [
+    rec([element("Flag$0"), element("label$0", { reference: "string", value: "Titanium" }), element("price$0", { reference: "int", value: 425 })]),
+  ]);
+  withValues.search("TITANIUM"); assert.deepEqual(withValues.snapshot().rows.map(r => r.names.join("/")), ["label"]);
+  withValues.search("425, titanium"); assert.deepEqual(withValues.snapshot().rows.map(r => r.names.join("/")), ["label", "price"]);
+  withValues.search("yes"); assert.deepEqual(withValues.snapshot().rows.map(r => r.names.join("/")), [], "presence-only text does not produce false cell-value matches");
 });
 
 // [utest->req~matrix-rows~1]

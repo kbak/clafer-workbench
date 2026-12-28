@@ -11,6 +11,7 @@ test('objective values retain native order, exact inspection, unavailable states
   const download = page.waitForEvent('download'); await page.locator('.matrix-save').click(); const stream = await (await download).createReadStream(), chunks: Buffer[] = []; for await (const chunk of stream!) chunks.push(chunk); const original = Buffer.concat(chunks).toString('utf8');
   const before = await boxes(page); await page.locator('[data-view="objectives"]').click();
   assert.deepEqual(await page.locator('.objective-values thead th > div').allTextContents(), ['1 · Maximize', '2 · Minimize', '3 · Maximize']);
+  assert.deepEqual(await page.locator('.objective-values thead th .objective-expression').allTextContents(), ['n.dref', 'sum n.dref', 'sum x : n where (x.dref >= 0) | (x.dref + 0)']);
   assert.deepEqual(await page.locator('.objective-values tbody tr').first().locator('td button').allTextContents(), ['9007199254740993', '9007199254740993', 'Unavailable']);
   await page.getByRole('button', { name: 'Inspect objective 3, variant 1', exact: true }).click(); assert.match(await page.locator('#overlay-body').innerText(), /Value unavailable.*not yet available/s); await page.keyboard.press('Escape');
   await page.locator('.objective-list details summary').first().click();

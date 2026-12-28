@@ -182,7 +182,11 @@ test('explicit Alloy Configure distinguishes static batches, one-state traces an
   assert.equal(await page.locator('.matrix-state').isVisible(), false); assert.deepEqual(await boxes(page), initial);
   const temporal = 'initial Anchor\nfinal Feature ?\n'; await open(page, temporal); await page.locator('#run').click();
   await waitStatus(page, /Search exhausted within these bounds · Batch: 2 of 10 · 2 retained/); await matrixReady(page, 2);
-  assert.equal(await page.locator('.matrix-state select option').count(), 1); assert.equal(await page.locator('.trace-fork').isVisible(), false);
+  assert.equal(await page.locator('.matrix-state select option').count(), 1); assert.equal(await page.locator('.matrix-state').isVisible(), false, 'inert 1-option State picker stays hidden in Configure');
+  assert.equal(await page.getByRole('button', { name: 'Inspect variant 1', exact: true }).count(), 1, 'length-1 Configure columns label Variant rather than Trace');
+  assert.equal(await page.locator('.trace-fork').isVisible(), false);
+  await page.locator('.matrix-table thead th[data-variant]').first().hover();
+  assert.ok(await page.locator('.matrix-table td[data-variant].analysis-hovered').count() >= 1, 'hovering a Configure variant header highlights its column');
   const infeasible = 'Machine\n  xor mode\n    initial idle\n    active\n  [ mode.idle --> mode.active ]\n';
   await open(page, infeasible); await page.locator('#run').click();
   await waitStatus(page, /No feasible instance within these bounds · Batch: 0 of 10 · 0 retained/);

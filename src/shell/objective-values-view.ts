@@ -80,7 +80,9 @@ export class ObjectiveValuesPanel {
     if (!this.get("thead").children.length) {
       const header = make("tr"), first = make("th", "Retained variant"); first.scope = "col"; header.append(first);
       for (const goal of goals) {
-        const th = make("th"), heading = make("div", `${goal.index + 1} · ${goal.direction === "min" ? "Minimize" : "Maximize"}`); th.scope = "col"; heading.title = goal.source; th.append(heading);
+        const th = make("th"), heading = make("div", `${goal.index + 1} · ${goal.direction === "min" ? "Minimize" : "Maximize"}`); th.scope = "col"; heading.title = goal.source;
+        const expression = make("code", goal.expression); expression.className = "objective-expression"; expression.title = goal.source;
+        th.append(heading, expression);
         const inputs = {} as { min: HTMLInputElement; max: HTMLInputElement };
         for (const bound of ["min", "max"] as const) {
           const label = make("label", bound === "min" ? "Min " : "Max "), input = make("input"); input.type = "text"; input.className = `objective-${bound}`;

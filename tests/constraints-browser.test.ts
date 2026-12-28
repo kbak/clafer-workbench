@@ -17,6 +17,7 @@ test('Configure constraints copy hidden feature choices, exclude value filters a
   await page.locator('[data-tool="configure"]').click();
   const model = 'Product\n  feature ?\n  cost -> int\n  [ cost >= 1 && cost <= 2 ]\n'; await configure(page, model);
   await page.getByRole('combobox', { name: 'Choice for Product/feature', exact: true }).selectOption('require');
+  assert.equal(await page.locator('.matrix-constraints').innerText(), 'Constraints (1)…');
   await page.getByRole('button', { name: 'Value filter for Product/cost', exact: true }).click();
   await page.locator('[name="min"]').fill('2'); await page.getByRole('button', { name: 'Apply filter', exact: true }).click(); await page.keyboard.press('Escape');
   await page.locator('.matrix-remove').click();
@@ -36,6 +37,7 @@ test('Configure constraints copy hidden feature choices, exclude value filters a
   await page.keyboard.press('Escape'); assert.equal(await page.evaluate(() => document.activeElement?.className), 'matrix-constraints');
   await page.locator('.matrix-search').fill(''); await page.locator('.matrix-expand').click();
   await page.getByRole('combobox', { name: 'Choice for Product/feature', exact: true }).selectOption('any');
+  assert.equal(await page.locator('.matrix-constraints').innerText(), 'Constraints…');
   assert.equal(await constraints(page), ''); assert.match(await page.locator('#overlay-body').innerText(), /No feature choices yet/);
   assert.equal(await page.getByRole('button', { name: 'Copy constraints', exact: true }).isDisabled(), true); await page.keyboard.press('Escape');
   await page.getByRole('combobox', { name: 'Choice for Product/feature', exact: true }).selectOption('require');
