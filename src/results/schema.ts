@@ -64,6 +64,22 @@ export class ResultSchema {
     }
     Object.freeze(this);
   }
+  // [impl->req~saved-results~1]
+  compatibleWith(other: ResultSchema): boolean {
+    // Compare the full captured schema, including declarations absent from records.
+    // Use fixed field order and sorted set-valued targets, not object serialization order.
+    const signature = (d: ResultDeclaration): string => {
+      const s = d.shape, r = s.reference;
+      const primitive = (p: string | null) => p === "integer" ? "int" : p;
+      return JSON.stringify([d.uid, d.path, d.abstract, s.parent, s.super,
+        s.cardinality.min, s.cardinality.max, s.groupCardinality.min, s.groupCardinality.max, s.groupCardinality.keyword,
+        primitive(s.wireReference), r && [primitive(r.primitive), [...r.targets].sort(), r.set]]);
+    };
+    return this.declarations.length === other.declarations.length && this.declarations.every(d => {
+      const target = other.#byUid.get(d.uid);
+      return target !== undefined && signature(d) === signature(target);
+    });
+  }
   declaration(uid: string): ResultDeclaration {
     const result = this.#byUid.get(uid); if (!result) throw new Error(`Unknown declaration: ${uid}`); return result;
   }
