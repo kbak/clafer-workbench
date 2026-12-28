@@ -645,8 +645,8 @@ export class Workspace {
     const view = this.document(ticket)!.runs.find(item => item.ticket.operationId === ticket.operationId)!;
     const dataset = analysisDataset(view); if (!dataset) throw new Error("Load a static model before adding instances");
     // [impl->req~saved-results~1]
-    const records = savedData(text, dataset.schema), existing = analysisRecords(view);
-    const bytes = [...existing, ...records].reduce((sum, record) => sum + new TextEncoder().encode(record.json).length, 0);
+    const records = savedData(text, dataset.schema), existing = analysisRecords(view), encoder = new TextEncoder();
+    const bytes = [...existing, ...records].reduce((sum, record) => sum + encoder.encode(record.json).length, 0);
     if (bytes > DATA_BYTES) throw new Error("The combined analysis exceeds the 64 MiB data limit; previous results are retained");
     // Validation is atomic, independent of the visible matrix and its current filters.
     dataset.append(dataset.association, [...existing, ...records]);

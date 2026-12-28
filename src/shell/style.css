@@ -401,3 +401,13 @@ dialog p { line-height:1.7; }
 .spider-legend-select { flex:1; text-align:left; border:0; background:transparent; padding:1px 2px; min-height:20px; font-size:11px; cursor:pointer; }
 .spider-legend-remove { min-height:20px; padding:0 5px; font-size:11px; }
 .spider-legend-meta { font-size:10px; color:#526579; padding-left:15px; overflow-wrap:anywhere; }
+@media(max-width:760px) {
+ .analysis { max-width:100%; overflow-x:hidden; }
+ .analysis:has(.matrix-host, .objectives-host, .native-host) .analysis-viewbar { flex-wrap:wrap; min-width:0; max-width:100%; }
+ .analysis:has(.matrix-host, .objectives-host, .native-host) .analysis-toolbar { min-width:0; max-width:100%; }
+ .analysis-toolbar [aria-label="Analysis view"] { max-width:100%; }
+ .bubble-plot { min-width:0; }
+ .spider-body { flex-direction:column; }
+ .spider-plot { min-width:0; }
+ .spider-legend { width:auto; max-height:150px; border-left:0; border-top:1px solid #e1e8ed; }
+}

@@ -13,6 +13,7 @@ const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 };
 const dragType = "application/x-clafer-objective";
 // [impl->req~bubble-chart~1]
+// [impl->req~scale-accessibility~1]
 export class BubblePanel {
   readonly element = make("section");
   readonly matrix: MatrixPanel;
@@ -32,6 +33,17 @@ export class BubblePanel {
   #drag: { id: number; x: number; y: number; moved: boolean } | null = null;
   #suppressClick = false;
   #restoringFocus = false;
+  #pointNodes = new Map<string, SVGGElement>();
+  #pointList: SVGGElement[] = [];
+  #pointById = new Map<string, BubbleSnapshot["points"][number]>();
+  #pointIndex = new Map<string, number>();
+  #unavailableById = new Map<string, BubbleSnapshot["unavailable"][number]>();
+  #matchingIds = new Set<string>();
+  #selected = new Set<string>();
+  #hovered: string | null = null;
+  #tabStop: string | null = null;
+  #pointerOver: string | null = null;
+  #highlight: SVGGElement | null = null;
   constructor(matrix: MatrixPanel, run: RunView, overlay: (title: string) => HTMLElement) {
     this.matrix = matrix; this.model = new BubbleModel(matrix.model); this.#run = run; this.#overlay = overlay;
     this.element.className = "bubble-panel"; this.element.setAttribute("aria-label", "Bubble objective analysis");
@@ -100,7 +112,7 @@ export class BubblePanel {
     };
     plot.onpointercancel = plot.onlostpointercapture = () => { this.#drag = null; };
     plot.addEventListener("click", event => { if (this.#suppressClick) { event.preventDefault(); event.stopPropagation(); this.#suppressClick = false; } }, true);
-    this.#unsubscribe = matrix.selection!.subscribe(change => { if (change === "data") this.render(); else this.paintState(); });
+    this.#unsubscribe = matrix.selection!.subscribe(change => { if (change === "data") this.render(); else this.paintState(change === "hover"); });
     this.#resize = new ResizeObserver(() => this.render()); this.#resize.observe(this.get(".bubble-plot"));
   }
   dispose(): void { this.#unsubscribe(); this.#resize.disconnect(); }
@@ -115,27 +127,54 @@ export class BubblePanel {
     const goal = this.matrix.model.objectives.goals[dimension]!; return `${goal.index + 1} · ${goal.direction === "min" ? "Minimize" : "Maximize"}`;
   }
   private inspect(variant: ResultVariant): void {
-    const unavailable = this.#snapshot?.unavailable.find(p => p.variant.id === variant.id);
+    const unavailable = this.#unavailableById.get(variant.id);
     inspectChartVariant(this.matrix, this.#run, variant, this.#overlay, unavailable ? `Not plotted: ${unavailable.reason}` : undefined);
   }
-  private paintState(): void {
+  private activate(id: string): void {
+    const prev = this.matrix.selection!.hovered;
+    this.#active = id;
+    this.matrix.selection!.hover(id);
+    if (prev === id) this.paintState(true);
+  }
+  private paintState(hoverOnly = false): void {
     const selection = this.matrix.selection!, snapshot = this.#snapshot;
     if (!snapshot) return;
-    const selected = selection.size;
-    this.get(".bubble-counts").textContent = `${snapshot.points.length} plotted · ${snapshot.matching.length} matching / ${snapshot.working} working · ${selected} selected`;
-    const message = this.#error || (!this.matrix.model.objectives.goals.length ? "This model has no objectives; no front axes are inferred." : snapshot.unavailable.length ? `${snapshot.unavailable.length} matching variants cannot be plotted with these assignments. Choose a variant and Inspect for the exact values and reason.` : !snapshot.matching.length ? "No matching variants. Check filters, working removals and the retained run outcome." : "");
-    const notice = this.get(".bubble-message"); notice.hidden = !message; notice.textContent = message;
-    const tabStop = snapshot.points.some(p => p.variant.id === this.#active) ? this.#active : snapshot.points[0]?.variant.id;
-    for (const node of this.element.querySelectorAll<SVGGElement>(".bubble-point")) {
-      const id = node.dataset.variant!;
-      node.classList.toggle("analysis-selected", selection.has(id)); node.classList.toggle("analysis-hovered", selection.hovered === id);
-      node.setAttribute("aria-pressed", String(selection.has(id))); node.setAttribute("tabindex", id === tabStop ? "0" : "-1");
+    if (!hoverOnly) {
+      const selected = selection.size;
+      this.get(".bubble-counts").textContent = `${snapshot.points.length} plotted · ${snapshot.matching.length} matching / ${snapshot.working} working · ${selected} selected`;
+      const message = this.#error || (!this.matrix.model.objectives.goals.length ? "This model has no objectives; no front axes are inferred." : snapshot.unavailable.length ? `${snapshot.unavailable.length} matching variants cannot be plotted with these assignments. Choose a variant and Inspect for the exact values and reason.` : !snapshot.matching.length ? "No matching variants. Check filters, working removals and the retained run outcome." : "");
+      const notice = this.get(".bubble-message"); notice.hidden = !message; notice.textContent = message;
+      for (const id of this.#selected) {
+        if (selection.has(id)) continue;
+        const node = this.#pointNodes.get(id);
+        if (node) { node.classList.remove("analysis-selected"); node.setAttribute("aria-pressed", "false"); }
+        this.#selected.delete(id);
+      }
+      for (const variant of selection.selected()) {
+        if (this.#selected.has(variant.id)) continue;
+        const node = this.#pointNodes.get(variant.id);
+        if (node) { node.classList.add("analysis-selected"); node.setAttribute("aria-pressed", "true"); this.#selected.add(variant.id); }
+      }
     }
-    const chart = this.element.querySelector(".bubble-points"); chart?.querySelector(".bubble-highlight")?.remove();
-    if (selection.hovered) {
-      const original = this.element.querySelector<SVGGElement>(`.bubble-point[data-variant="${CSS.escape(selection.hovered)}"]`);
-      if (original && chart) {
-        const highlight = original.cloneNode(true) as SVGGElement; highlight.setAttribute("class", "bubble-highlight"); highlight.setAttribute("aria-hidden", "true"); highlight.setAttribute("role", "presentation"); highlight.removeAttribute("tabindex"); highlight.removeAttribute("data-variant"); chart.append(highlight);
+    const tabStop = this.#active && this.#pointNodes.has(this.#active) ? this.#active : snapshot.points[0]?.variant.id ?? null;
+    if (this.#tabStop !== tabStop) {
+      if (this.#tabStop) this.#pointNodes.get(this.#tabStop)?.setAttribute("tabindex", "-1");
+      this.#tabStop = tabStop;
+      if (tabStop) this.#pointNodes.get(tabStop)?.setAttribute("tabindex", "0");
+    }
+    const nextHover = selection.hovered;
+    if (this.#hovered !== nextHover) {
+      if (this.#hovered) this.#pointNodes.get(this.#hovered)?.classList.remove("analysis-hovered");
+      this.#hovered = nextHover;
+      this.#highlight?.remove(); this.#highlight = null;
+      if (nextHover) {
+        const original = this.#pointNodes.get(nextHover), chart = this.element.querySelector(".bubble-points");
+        if (original) {
+          original.classList.add("analysis-hovered");
+          if (chart) {
+            const highlight = original.cloneNode(true) as SVGGElement; highlight.setAttribute("class", "bubble-highlight"); highlight.setAttribute("aria-hidden", "true"); highlight.setAttribute("role", "presentation"); highlight.removeAttribute("tabindex"); highlight.removeAttribute("data-variant"); chart.append(highlight); this.#highlight = highlight;
+          }
+        }
       }
     }
     this.get<HTMLSelectElement>(".bubble-variant").value = this.#active ?? "";
@@ -146,7 +185,7 @@ export class BubblePanel {
   private zoom(factor: number, x = .5, y = .5): void { this.viewport.zoom(factor, x, y); this.paintViewport(); }
   private reveal(id: string): void {
     if (this.#restoringFocus) return;
-    const point = this.#snapshot?.points.find(p => p.variant.id === id);
+    const point = this.#pointById.get(id);
     if (point && this.viewport.reveal(point.x, point.y)) this.paintViewport();
   }
   private paintViewport(): void {
@@ -154,11 +193,15 @@ export class BubblePanel {
     if (!snapshot || !image) return;
     const b = this.#bounds, assignments = this.model.assignments, transform = this.viewport.value;
     image.dataset.scale = String(transform.scale); image.dataset.panX = String(transform.x); image.dataset.panY = String(transform.y);
-    const nodes = image.querySelectorAll<SVGGElement>(".bubble-point");
-    snapshot.points.forEach((point, index) => {
-      const p = this.viewport.position(point.x, point.y);
-      nodes[index]?.setAttribute("transform", `translate(${b.left + p.x * (b.right - b.left)},${b.bottom - p.y * (b.bottom - b.top)})`);
-    });
+    const spanX = b.right - b.left, spanY = b.bottom - b.top;
+    for (let index = 0; index < snapshot.points.length; index++) {
+      const point = snapshot.points[index]!, p = this.viewport.position(point.x, point.y);
+      this.#pointList[index]?.setAttribute("transform", `translate(${b.left + p.x * spanX},${b.bottom - p.y * spanY})`);
+    }
+    if (this.#highlight && this.#hovered) {
+      const transformAttr = this.#pointNodes.get(this.#hovered)?.getAttribute("transform");
+      if (transformAttr) this.#highlight.setAttribute("transform", transformAttr);
+    }
     const axes = image.querySelector(".bubble-axes")!; axes.replaceChildren();
     const line = (x1: number, y1: number, x2: number, y2: number) => axes.append(svg("line", { x1, y1, x2, y2, stroke: "#cad8df" }));
     const text = (value: string, attrs: Record<string, string | number>, length: number) => {
@@ -169,15 +212,15 @@ export class BubblePanel {
       const domain = snapshot.domains[slot]; if (!domain) continue;
       const constant = compareExact(domain.min.exact, domain.max.exact) === 0;
       const constantPos = constant ? this.viewport.position(.5, .5)[slot] : 0;
-      const fractions = constant ? (constantPos >= 0 && constantPos <= 1 ? [constantPos] : []) : slot === "x" && b.right - b.left < 400 || slot === "y" && b.bottom - b.top < 90 ? [0, 1] : [0, .5, 1];
+      const fractions = constant ? (constantPos >= 0 && constantPos <= 1 ? [constantPos] : []) : slot === "x" && spanX < 400 || slot === "y" && spanY < 90 ? [0, 1] : [0, .5, 1];
       if (slot === "x") line(b.left, b.bottom, b.right, b.bottom); else line(b.left, b.top, b.left, b.bottom);
       for (const fraction of fractions) {
         let value: string;
         try { value = constant ? domain.min.text : chartTick(domain.min.exact, domain.max.exact, this.viewport.coordinate(fraction, slot)); }
         catch (error) { value = `Unavailable: ${error instanceof Error ? error.message : String(error)}`; }
-        const x = slot === "x" ? b.left + fraction * (b.right - b.left) : b.left - 5, y = slot === "y" ? b.bottom - fraction * (b.bottom - b.top) : b.bottom + 14;
+        const x = slot === "x" ? b.left + fraction * spanX : b.left - 5, y = slot === "y" ? b.bottom - fraction * spanY : b.bottom + 14;
         const anchor = slot === "y" ? "end" : fraction >= .95 ? "end" : fraction <= .05 ? "start" : "middle";
-        text(value, { x, y: slot === "y" ? y + 3 : y, "text-anchor": anchor, "data-axis": slot, "data-fraction": fraction }, slot === "y" ? Math.floor((b.left - 8) / 6) : Math.max(8, Math.floor((b.right - b.left) / (fractions.length * 6))));
+        text(value, { x, y: slot === "y" ? y + 3 : y, "text-anchor": anchor, "data-axis": slot, "data-fraction": fraction }, slot === "y" ? Math.floor((b.left - 8) / 6) : Math.max(8, Math.floor(spanX / (fractions.length * 6))));
       }
       axes.append(svg("text", slot === "x" ? { x: (b.left + b.right) / 2, y: b.height - 5, "text-anchor": "middle", class: "bubble-axis-label" } : { x: 7, y: 11, class: "bubble-axis-label" }, `${this.label(assignments[slot])}${constant ? " · constant" : ""}`));
     }
@@ -196,11 +239,14 @@ export class BubblePanel {
     this.#rendered = key;
     const activeElement = document.activeElement, focused = activeElement instanceof SVGElement ? activeElement.dataset.variant : undefined;
     const snapshot = this.model.snapshot(); this.#snapshot = snapshot;
-    if (!snapshot.matching.some(v => v.id === this.#active)) this.#active = snapshot.matching[0]?.id ?? null;
+    this.#matchingIds = new Set(snapshot.matching.map(v => v.id));
+    this.#unavailableById = new Map(snapshot.unavailable.map(p => [p.variant.id, p]));
+    if (!this.#active || !this.#matchingIds.has(this.#active)) this.#active = snapshot.matching[0]?.id ?? null;
     const assignments = this.model.assignments;
     for (const slot of bubbleSlots) { const select = this.get<HTMLSelectElement>(`[data-assignment="${slot}"]`); select.value = assignments[slot] === null ? "none" : String(assignments[slot]); const d = assignments[slot]; select.title = typeof d === "number" ? this.matrix.model.objectives.goals[d]!.source : this.label(d); }
-    const picker = this.get<HTMLSelectElement>(".bubble-variant"), missing = new Set(snapshot.unavailable.map(p => p.variant.id));
-    picker.replaceChildren(); for (const v of snapshot.matching) { const option = make("option", `Variant ${v.ordinal}${missing.has(v.id) ? " · unplotted" : ""}`); option.value = v.id; picker.append(option); } picker.disabled = !snapshot.matching.length;
+    const picker = this.get<HTMLSelectElement>(".bubble-variant"), pickerFrag = document.createDocumentFragment();
+    for (const v of snapshot.matching) { const option = make("option", `Variant ${v.ordinal}${this.#unavailableById.has(v.id) ? " · unplotted" : ""}`); option.value = v.id; pickerFrag.append(option); }
+    picker.replaceChildren(pickerFrag); picker.disabled = !snapshot.matching.length;
     const image = svg("svg", { viewBox: `0 0 ${width} ${height}`, width, height, role: "group", tabindex: 0, "aria-label": "Bubble plot; plus or minus zooms, arrows pan, Home resets" });
     const left = Math.min(125, width / 3), right = width - 20, top = 18, bottom = Math.max(top + 20, height - 40);
     this.#bounds = { left, right, top, bottom, width, height };
@@ -218,21 +264,56 @@ export class BubblePanel {
       } else return;
       event.preventDefault();
     };
-    for (const [index, point] of snapshot.points.entries()) {
-      if (!this.matrix.model.objectives.goals.length) break;
-      const id = point.variant.id, node = svg("g", { class: "bubble-point", transform: `translate(${left + point.x * (right - left)},${bottom - point.y * (bottom - top)})`, role: "button", "aria-label": `Variant ${point.variant.ordinal}`, "data-variant": id });
-      node.append(svg("circle", { r: point.radius, fill: point.color }), svg("text", { "text-anchor": "middle", y: 3, "aria-hidden": "true" }, String(point.variant.ordinal)), svg("title", {}, `Variant ${point.variant.ordinal} · click or Enter/Space to select; Inspect shows exact values`));
-      const activate = () => { const prev = this.matrix.selection!.hovered; this.#active = id; this.matrix.selection!.hover(id); if (prev === id) this.paintState(); };
-      node.onmouseenter = activate; node.onmouseleave = () => this.matrix.selection!.hover(null); node.onfocus = () => { this.reveal(id); activate(); }; node.onblur = () => this.matrix.selection!.hover(null);
-      node.onclick = () => { activate(); this.matrix.selection!.set(id, !this.matrix.selection!.has(id)); };
-      node.ondblclick = () => this.inspect(point.variant);
-      node.onkeydown = event => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.matrix.selection!.set(id, !this.matrix.selection!.has(id)); return; }
-        const next = event.key === "Home" ? 0 : event.key === "End" ? snapshot.points.length - 1 : ["ArrowRight", "ArrowDown"].includes(event.key) ? Math.min(index + 1, snapshot.points.length - 1) : ["ArrowLeft", "ArrowUp"].includes(event.key) ? Math.max(0, index - 1) : -1;
-        if (next >= 0) { event.preventDefault(); const id = snapshot.points[next]!.variant.id; this.element.querySelector<SVGGElement>(`.bubble-point[data-variant="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); }
-      };
-      points.append(node);
+    this.#pointNodes = new Map(); this.#pointList = []; this.#pointById = new Map(); this.#pointIndex = new Map();
+    this.#selected.clear(); this.#hovered = null; this.#tabStop = null; this.#pointerOver = null; this.#highlight = null;
+    const pointsFrag = document.createDocumentFragment();
+    if (this.matrix.model.objectives.goals.length) {
+      for (let index = 0; index < snapshot.points.length; index++) {
+        const point = snapshot.points[index]!, id = point.variant.id;
+        const node = svg("g", { class: "bubble-point", transform: `translate(${left + point.x * (right - left)},${bottom - point.y * (bottom - top)})`, role: "button", tabindex: -1, "aria-pressed": "false", "aria-label": `Variant ${point.variant.ordinal}`, "data-variant": id });
+        node.append(svg("circle", { r: point.radius, fill: point.color }), svg("text", { "text-anchor": "middle", y: 3, "aria-hidden": "true" }, String(point.variant.ordinal)), svg("title", {}, `Variant ${point.variant.ordinal} · click or Enter/Space to select; Inspect shows exact values`));
+        this.#pointNodes.set(id, node); this.#pointList.push(node); this.#pointById.set(id, point); this.#pointIndex.set(id, index);
+        pointsFrag.append(node);
+      }
     }
+    points.append(pointsFrag);
+    points.addEventListener("mouseover", event => {
+      const node = (event.target as Element).closest<SVGGElement>(".bubble-point"), id = node?.dataset.variant ?? null;
+      if (!id || id === this.#pointerOver) return;
+      this.#pointerOver = id; this.activate(id);
+    });
+    points.addEventListener("mouseout", event => {
+      const node = (event.target as Element).closest<SVGGElement>(".bubble-point");
+      if (!node || (event.relatedTarget instanceof Node && node.contains(event.relatedTarget))) return;
+      if (this.#pointerOver === node.dataset.variant) { this.#pointerOver = null; this.matrix.selection!.hover(null); }
+    });
+    points.addEventListener("focusin", event => {
+      const node = (event.target as Element).closest<SVGGElement>(".bubble-point"), id = node?.dataset.variant;
+      if (!id) return;
+      this.reveal(id); this.activate(id);
+    });
+    points.addEventListener("focusout", event => {
+      const node = (event.target as Element).closest<SVGGElement>(".bubble-point");
+      if (!node || (event.relatedTarget instanceof Node && node.contains(event.relatedTarget))) return;
+      this.matrix.selection!.hover(null);
+    });
+    points.addEventListener("click", event => {
+      const node = (event.target as Element).closest<SVGGElement>(".bubble-point"), id = node?.dataset.variant;
+      if (!id) return;
+      this.activate(id); this.matrix.selection!.set(id, !this.matrix.selection!.has(id));
+    });
+    points.addEventListener("dblclick", event => {
+      const node = (event.target as Element).closest<SVGGElement>(".bubble-point"), point = node?.dataset.variant ? this.#pointById.get(node.dataset.variant) : undefined;
+      if (point) this.inspect(point.variant);
+    });
+    points.addEventListener("keydown", event => {
+      const node = (event.target as Element).closest<SVGGElement>(".bubble-point"), id = node?.dataset.variant;
+      if (!id) return;
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.matrix.selection!.set(id, !this.matrix.selection!.has(id)); return; }
+      const index = this.#pointIndex.get(id); if (index === undefined) return;
+      const next = event.key === "Home" ? 0 : event.key === "End" ? this.#pointList.length - 1 : ["ArrowRight", "ArrowDown"].includes(event.key) ? Math.min(index + 1, this.#pointList.length - 1) : ["ArrowLeft", "ArrowUp"].includes(event.key) ? Math.max(0, index - 1) : -1;
+      if (next >= 0) { event.preventDefault(); this.#pointList[next]?.focus({ preventScroll: true }); }
+    });
     viewport.replaceChildren(image);
     const legend = this.get(".bubble-legend"); legend.replaceChildren(); legend.hidden = !this.matrix.model.objectives.goals.length;
     for (const slot of ["color", "size"] as const) {
@@ -244,7 +325,7 @@ export class BubblePanel {
     if (activeElement?.getAttribute("aria-label") === image.getAttribute("aria-label")) image.focus({ preventScroll: true });
     if (focused) {
       this.#restoringFocus = true;
-      try { (this.element.querySelector<SVGGElement>(`.bubble-point[data-variant="${CSS.escape(focused)}"]`) ?? picker).focus({ preventScroll: true }); }
+      try { (this.#pointNodes.get(focused) ?? picker).focus({ preventScroll: true }); }
       finally { this.#restoringFocus = false; }
     }
   }

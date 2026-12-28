@@ -103,7 +103,7 @@ export class ResultState {
       const id = string(item.uid), declaration = schema.concrete(id), shape = declaration.shape;
       if (this.#byId.has(id)) throw new Error(`Duplicate concrete identity: ${id}`);
       const projectionPath = Object.freeze([...(parent?.projectionPath ?? []), declaration.uid]);
-      schema.project(projectionPath);
+      if (!schema.hasChild(parent?.declarationUid ?? null, declaration.uid)) throw new Error(`Unknown declaration path: ${JSON.stringify(projectionPath)}`);
       if (string(item.ident) !== declaration.path.at(-1) || (item.super ?? null) !== shape.super ||
         (item.reference ?? null) !== shape.wireReference || integer(item.cardMin) !== shape.cardinality.min || integer(item.cardMax) !== shape.cardinality.max) {
         throw new Error(`Result metadata disagrees with declaration ${declaration.uid}`);

@@ -948,3 +948,21 @@ Covers:
 
 Needs: dsn, impl, utest
 
+
+### Validate scale, layout stability, accessibility and failure recovery
+`req~scale-accessibility~1`
+
+Keep large, deeply inherited and high-cardinality workflows responsive without silent result, selection or rendering caps. Models with hundreds of declarations, twelve or more levels of inheritance and nesting, repeated leaf names and long references must remain navigable across editor indentation folding, searchable paginated Scopes overlays with wrapped paths, and row-paged Matrix views with bounded indentation, full projected paths and exact reference inspection, without horizontal page overflow or geometry shift.
+
+The bundled 10,000-record PT1 optimization dataset (`pt.cfr` with `pt10000.data`) must retain, filter, sort, page (beyond the first 100 variants through page 100), plot across Objectives, Bubble and Parallel coordinates, select four or more variants across pages for Compare and Spider, and export named memberships without silent caps or quadratic hover lag.
+
+All core analysis workflows (`open → run → filter → select → compare → export`) must be operable by keyboard alone without requiring pointer drag or hover on charts. Modal workspace overlays expose dialog ARIA semantics (`role="dialog"`, `aria-modal="true"`, `aria-labelledby`), trap `Tab`/`Shift+Tab` focus while open, guard `Escape` when a confirmation dialog is stacked above them, and restore keyboard focus to their trigger on dismissal. Desktop viewports down to 1024×720 keep Source, controls, Analysis and Output visible and stationary; narrow viewports stack usable panes and charts without horizontal overflow. Reading or selecting Output suspends auto-scroll through live streaming chunks; compilation errors, transport disconnections and expired sessions retain Source, Output and prior results with explicit recovery actions.
+
+Refines `req~layout~1`, `req~data~1` and `req~review~1`.
+
+Covers:
+- `intent~human-workspace~1`
+- `intent~workflow-parity~1`
+- `intent~trusted-analysis~1`
+
+Needs: dsn, impl, utest

@@ -16,6 +16,7 @@ export class ResultSchema {
   readonly declarations: readonly ResultDeclaration[];
   readonly #byUid = new Map<string, ResultDeclaration>();
   readonly #children = new Map<string | null, readonly ResultDeclaration[]>();
+  readonly #childMaps = new Map<string | null, ReadonlyMap<string, ResultDeclaration>>();
   readonly #lineages = new Map<string, readonly ResultDeclaration[]>();
   constructor(input: readonly Declaration[]) {
     if (!Array.isArray(input)) throw new Error("Invalid declaration metadata");
@@ -57,7 +58,9 @@ export class ResultSchema {
     }
     for (const parent of [null, ...this.declarations.map(d => d.uid)]) {
       const parents = parent === null ? [null] : this.lineage(parent).map(d => d.uid);
-      this.#children.set(parent, Object.freeze(parents.flatMap(uid => this.declarations.filter(d => !d.abstract && d.shape.parent === uid))));
+      const list = Object.freeze(parents.flatMap(uid => this.declarations.filter(d => !d.abstract && d.shape.parent === uid)));
+      this.#children.set(parent, list);
+      this.#childMaps.set(parent, new Map(list.map(d => [d.uid, d])));
     }
     Object.freeze(this);
   }
@@ -69,11 +72,15 @@ export class ResultSchema {
   children(uid: string | null): readonly ResultDeclaration[] {
     if (uid !== null) this.declaration(uid); return this.#children.get(uid)!;
   }
+  hasChild(parentUid: string | null, childUid: string): boolean {
+    if (parentUid !== null) this.declaration(parentUid);
+    return this.#childMaps.get(parentUid)!.has(childUid);
+  }
   project(path: readonly string[]): readonly ResultDeclaration[] {
     if (!path.length) throw new Error("An empty path is not a declaration projection");
     let parent: string | null = null; const result: ResultDeclaration[] = [];
     for (const uid of path) {
-      const d = this.children(parent).find(d => d.uid === uid);
+      const d = this.#childMaps.get(parent)?.get(uid);
       if (!d) throw new Error(`Unknown declaration path: ${JSON.stringify(path)}`);
       result.push(d); parent = uid;
     }
