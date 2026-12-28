@@ -102,5 +102,25 @@ test("legacy base-prefixed routes and Wiki ?claferFileURL handoffs open the inte
   await page.waitForFunction(() => document.querySelector('[data-tool="configure"]')?.getAttribute("aria-pressed") === "true");
   await page.waitForFunction(() => document.querySelector("#filename")?.textContent === "ACC.cfr");
   assert.match(await source(page), /ACC/);
+  // Loading a bundled PT2000 dataset preserves the user's Run optimization choice for subsequent .cfr models.
+  await page.locator('[data-tool="optimize"]').click();
+  await page.locator('#example-select').selectOption('pt2000.data');
+  await page.locator('#load-example').click();
+  await page.waitForFunction(() => document.querySelector('#notice')?.textContent?.includes('appended 2000 instances'));
+  assert.equal(await page.locator('#run-optimization').isChecked(), true);
+  await page.locator('#example-select').selectOption('Car4D.cfr');
+  await page.locator('#load-example').click();
+  await page.waitForFunction(() => (document.querySelector('#confirm') as HTMLDialogElement).open || document.querySelector('#filename')?.textContent === 'Car4D.cfr');
+  if (await page.locator('#confirm').evaluate(node => (node as HTMLDialogElement).open)) await page.locator('#confirm-accept').click();
+  await page.waitForFunction(() => document.querySelector('#filename')?.textContent === 'Car4D.cfr');
+  assert.equal(await page.locator('#run-optimization').isChecked(), true);
+  assert.equal(await page.locator('#run').innerText(), 'Optimize');
+
+  // Malformed ?claferFileURL= shows an error notice without an unhandled page error.
+  const pageErrors: string[] = [];
+  page.on('pageerror', err => pageErrors.push(err.message));
+  await page.goto(`${local.origin}/clafer/ide/?claferFileURL=${encodeURIComponent('http://[::1')}`);
+  await page.waitForFunction(() => document.querySelector('#notice')?.textContent?.includes('invalid URL'));
+  assert.deepEqual(pageErrors, []);
   await anchors(page);
 });

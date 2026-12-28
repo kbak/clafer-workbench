@@ -50,7 +50,7 @@ export function compilerDiagnostics(source: SourceDocument, process: ProcessResu
 }
 
 export async function clearCompilerMetadata(source: SourceDocument, root: string): Promise<void> {
-  const base = path.join(root, source.entry.slice(0, -4));
+  const base = path.join(root, source.entry.replace(/\.cfr$/iu, ""));
   await Promise.all(sidecars.map(([extension]) => rm(`${base}.${extension}`, { force: true })));
 }
 
@@ -61,11 +61,11 @@ export async function collectCompilation(source: SourceDocument, format: Compile
   if (process.end !== "exited" || process.code !== 0) {
     const end = process.stdout.lastIndexOf("</html>");
     const diagnosticArtifact = format === "html" && process.end === "exited" && process.stdout.startsWith("<!DOCTYPE html>") && end >= 0
-      ? { name: `${path.basename(source.entry, ".cfr")}.errors.html`, label: "HTML diagnostics", mediaType: "text/html", text: process.stdout.slice(0, end + 7) } : undefined;
+      ? { name: `${path.basename(source.entry).replace(/\.cfr$/iu, "")}.errors.html`, label: "HTML diagnostics", mediaType: "text/html", text: process.stdout.slice(0, end + 7) } : undefined;
     return { artifact: null, artifacts: [], diagnostics, ...(diagnosticArtifact ? { diagnosticArtifact } : {}) };
   }
-  const base = path.join(root, source.entry.slice(0, -4));
-  const name = path.basename(source.entry, ".cfr"), artifacts: CompilerArtifact[] = [];
+  const base = path.join(root, source.entry.replace(/\.cfr$/iu, ""));
+  const name = path.basename(source.entry).replace(/\.cfr$/iu, ""), artifacts: CompilerArtifact[] = [];
   for (const [extension, label, mediaType] of sidecars) {
     const file = `${base}.${extension}`;
     try {
@@ -81,7 +81,7 @@ export async function collectCompilation(source: SourceDocument, format: Compile
   if (format !== "graph" && format !== "cvlgraph") return { artifact, artifacts, diagnostics };
   const dot = path.join(root, "workbench-preview.dot");
   await writeFile(dot, artifact);
-  const rendered = await runProcess("dot", ["-Tsvg", dot], { cwd: root, timeoutMs: 15_000,
+  const rendered = await runProcess("dot", ["-Tsvg", "-Gfontsize=9", "-Nfontsize=9", "-Efontsize=9", dot], { cwd: root, timeoutMs: 15_000,
     ...(signal ? { signal } : {}) });
   if (rendered.end === "exited" && rendered.code === 0 && rendered.stdout.includes("<svg")) {
     return { artifact, artifacts, diagnostics, preview: rendered.stdout };

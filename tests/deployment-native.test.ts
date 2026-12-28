@@ -247,3 +247,87 @@ test("health endpoint reflects live solver sessions and configured concurrent jo
     await bounded.close();
   }
 });
+
+// [utest->req~deployment-rollout~1]
+// [utest->req~shell-transport~1]
+test("allowedModelUrls permits configured private Wiki prefixes with per-hop redirect checks and clients handle non-JSON proxy errors", async () => {
+  const { createServer } = await import("node:http");
+  const { NativeClient } = await import("../src/client/native-client.ts");
+  const wiki = createServer((req, res) => {
+    if (req.url === "/clafer/Model.CFR") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("WikiModel\n  opt ?\n");
+    } else if (req.url === "/clafer/redirect-ok") {
+      res.writeHead(302, { Location: "/clafer/Model.CFR" });
+      res.end();
+    } else if (req.url === "/clafer/redirect-escape") {
+      res.writeHead(302, { Location: "/secret/private.cfr" });
+      res.end();
+    } else if (req.url === "/clafer/page.html") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end("<html>not a model</html>");
+    } else if (req.url === "/api/compile") {
+      res.writeHead(502, { "Content-Type": "text/html" });
+      res.end("<html><body>502 Bad Gateway</body></html>");
+    } else {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("Secret\n");
+    }
+  });
+  await new Promise<void>(resolve => wiki.listen(0, "127.0.0.1", resolve));
+  const addr = wiki.address();
+  assert.ok(addr && typeof addr !== "string");
+  const wikiOrigin = `http://127.0.0.1:${addr.port}`;
+
+  const client: AnalysisClient = {
+    compile: async () => { throw new Error("unused"); },
+    solve: async () => { throw new Error("unused"); },
+  };
+  const service = await startService({
+    client,
+    assets: path.resolve("dist"),
+    allowedModelUrls: [`${wikiOrigin}/clafer/`],
+  });
+  try {
+    const loadUrl = async (url: string) => {
+      const res = await fetch(`${service.origin}/api/load-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Workbench-Session": crypto.randomUUID() },
+        body: JSON.stringify({ requestId: crypto.randomUUID(), url }),
+      });
+      const lines = (await res.text()).trim().split("\n").map(line => JSON.parse(line));
+      return lines.at(-1);
+    };
+
+    const ok = await loadUrl(`${wikiOrigin}/clafer/Model.CFR`);
+    assert.equal(ok.type, "result");
+    assert.equal(ok.value.entry, "Model.CFR");
+    assert.equal(ok.value.files["Model.CFR"], "WikiModel\n  opt ?\n");
+
+    const okRedirect = await loadUrl(`${wikiOrigin}/clafer/redirect-ok`);
+    assert.equal(okRedirect.type, "result");
+    assert.equal(okRedirect.value.entry, "Model.CFR");
+
+    const blockedPrefix = await loadUrl(`${wikiOrigin}/secret/private.cfr`);
+    assert.equal(blockedPrefix.type, "error");
+    assert.match(blockedPrefix.message, /WORKBENCH_ALLOWED_MODEL_URLS/);
+
+    const blockedRedirect = await loadUrl(`${wikiOrigin}/clafer/redirect-escape`);
+    assert.equal(blockedRedirect.type, "error");
+    assert.match(blockedRedirect.message, /Redirect target is not permitted/);
+
+    const blockedHtml = await loadUrl(`${wikiOrigin}/clafer/page.html`);
+    assert.equal(blockedHtml.type, "error");
+    assert.match(blockedHtml.message, /HTML, JSON or XML/);
+
+    // NativeClient surfaces clean HTTP status error on non-JSON 502 HTML from a reverse proxy.
+    const nc = new NativeClient(wikiOrigin, crypto.randomUUID());
+    await assert.rejects(
+      nc.compile({ documentId: "d", revision: 0, entry: "A.CFR", files: { "A.CFR": "A\n" } }, "html", { signal: new AbortController().signal, onOutput: () => {} }),
+      /Request failed \(502/,
+    );
+  } finally {
+    await service.close();
+    await new Promise<void>(resolve => wiki.close(() => resolve()));
+  }
+});

@@ -41,7 +41,8 @@ export function stripBasePath(pathname: string, basePath = ""): string | null {
 }
 
 export function toolFromAlias(segment: string): Tool | null {
-  return TOOL_ALIASES[segment.toLowerCase()] ?? null;
+  const alias = segment.toLowerCase();
+  return Object.hasOwn(TOOL_ALIASES, alias) ? TOOL_ALIASES[alias]! : null;
 }
 
 // [impl->req~catalogues-routes~1]

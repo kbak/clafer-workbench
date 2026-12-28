@@ -119,7 +119,7 @@ public final class WorkbenchImports {
     }
     private static void validateRelative(String name) throws IOException {
         Path file = Path.of(name);
-        if (file.isAbsolute() || name.contains("\\") || name.contains(":") || !name.endsWith(".cfr") ||
+        if (file.isAbsolute() || name.contains("\\") || name.contains(":") || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".cfr") ||
                 file.normalize().startsWith("..")) throw new IOException("Invalid captured source path: " + name);
     }
     private static String quoteArgument(String arg) { return "\"" + arg.replace("\"", "\\\"") + "\""; }

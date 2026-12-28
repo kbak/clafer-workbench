@@ -81,6 +81,11 @@ test("HTTP service serves base-prefixed legacy aliases, tool-specific Examples a
     assert.ok(html.includes('src="/clafer/assets/main.js"'), alias);
   }
   assert.equal((await fetch(`${service.origin}/ide/`)).status, 404, "Outside configured basePath must 404");
+  for (const alias of ["constructor", "__proto__", "Constructor", "__PROTO__"]) {
+    assert.equal((await fetch(`${service.baseUrl}/${alias}`)).status, 404);
+    assert.equal((await fetch(`${service.baseUrl}/${alias}/Examples/Bike.cfr`)).status, 404);
+    assert.equal((await fetch(`${service.baseUrl}/Examples/${alias}/Bike.cfr`)).status, 404);
+  }
 
   const url = exampleUrl(service.origin, "/clafer", "configure", "Phone(SPLC).cfr");
   const exRes = await fetch(url);
