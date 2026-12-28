@@ -333,6 +333,8 @@ The accepted deliberate workflow differences are Compact Dock's resizable panes 
 
 **Implementation:** Model-only native loading and compatible native JSON `.data`, legacy text `.data` (Choco `c0_... = ...` and 0.6.2 `SolutionView` `... -> ...`) and paired `.clafer-run.json` appends are connected, with atomic rejection, exact data preservation, captured Draft/Reference targeting and unknown-provenance labels. Existing matrix filters and original records survive appends and failed loads. Opt-in cache provenance preserves full identities and native records; paired `.clafer-run.json` bundles export and reopen self-contained source, closure, declarations, provenance and exact records into Draft or Reference without invoking a solver, alongside explicit four-way (`all`/`working`/`matching`/`selected`) export membership.
 
+**Export provenance review:** Saved-run exports use the current captured run snapshot after acknowledged bounds/outcome changes. Reopening and re-exporting preserves the original solver run ID, source revision and toolchain identity; local restoration IDs do not replace original provenance.
+
 **Related features:** O03, O04, O05, O19, M13, N04.
 
 ### F14 · Cancel, stop, recover and inspect output
