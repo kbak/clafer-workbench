@@ -14,7 +14,7 @@ interface MatrixActions {
   readonly overlay: (title: string) => HTMLElement;
   readonly download: (text: string, name: string, type?: string) => void;
   readonly notify: (text: string) => void;
-  readonly savedRun?: (membership: ExportMembership, records: readonly SolutionRecord[]) => string;
+  readonly savedRun?: (run: RunView, membership: ExportMembership, records: readonly SolutionRecord[]) => string;
 }
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node;
@@ -348,7 +348,7 @@ export class MatrixPanel {
       if (!this.#actions.savedRun) return;
       try {
         const records = this.model.exportRecords(chosen, this.selection);
-        const text = this.#actions.savedRun(chosen, records);
+        const text = this.#actions.savedRun(this.#run, chosen, records);
         const name = `${stem}.${chosen}.clafer-run.json`;
         this.#actions.download(text, name, "application/json;charset=utf-8");
         const msg = `Exported paired saved run (${records.length} ${chosen} records) to ${name}.`;
