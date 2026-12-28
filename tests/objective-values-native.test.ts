@@ -180,3 +180,44 @@ test('leading-zero decimal literals extract cleanly and absent optional unsuppor
   dblData.append(assoc, [{ kind: 'instance', json: JSON.stringify({ elements: [{ ident: 'r', uid: `${rDecl.uid}$0`, cardMin: 1, cardMax: 1, reference: 'real', value: { type: 'real', exact: '1' }, elements: [] }] }) }]);
   assert.equal(objectiveValue(dblData, dblData.records[0]!, loaded.declarations!.objectives![0]!).kind, 'unavailable');
 });
+
+// [utest->req~objective-values~1]
+test('Z3 static real promotion survives empty values, branch selection and numeric set deduplication', async () => {
+  const cases = [
+    ['(empty + 3) / 2', '3/2'],
+    ['(sum empty + 3) / 2', '3/2'],
+    ['(product empty) / 2', '1/2'],
+    ['(min empty + 3) / 2', '3/2'],
+    ['(max empty + 3) / 2', '3/2'],
+    ['(if some Absent then r else 3) / 2', '3/2'],
+    ['(if no Absent then 3 else r) / 2', '3/2'],
+    ['(i ++ r) / 2', '1/2'],
+    ['(r ++ i) / 2', '1/2'],
+    ['(i & r) / 2', '1/2'],
+    ['(r & i) / 2', '1/2'],
+    ['(i -- empty) / 2', '1/2'],
+    ['(min (i ++ r)) / 2', '1/2'],
+    ['(max (r ++ i)) / 2', '1/2'],
+    ['(7 / 2 + sum empty) / 2', '3/2'],
+    ['if (i ++ r) / 2 < 1 then 11 else 13', '11'],
+    ['(product (empty ++ i)) / 2', '1/2'],
+    ['(product (i ++ empty)) / 2', '1/2'],
+  ];
+  const text = [
+    'Absent 0', 'empty -> real 0', 'i -> int = 1', 'r -> real = 1',
+    ...cases.map(([expression], i) => `h${i} -> real = ${expression}`),
+    ...cases.map(([expression]) => `<< max ${expression} >>`),
+  ].join('\n') + '\n';
+  const { dataset, goals } = await solve(text, 'z3'), variant = dataset.records[0]!;
+  assert.equal(goals.length, cases.length);
+  for (const [i, [expression, expected]] of cases.entries()) {
+    const helper = variant.states[0]!.nodes.find(n => dataset.schema.declaration(n.declarationUid).path.at(-1) === `h${i}`)!.value;
+    const actual = objectiveValue(dataset, variant, goals[i]!);
+    assert.equal(helper.kind, 'number', expression);
+    assert.equal(actual.kind, 'number', `${expression}: ${actual.kind === 'unavailable' ? actual.reason : ''}`);
+    if (helper.kind === 'number' && actual.kind === 'number') {
+      assert.equal(compareExact(helper.exact, expected!.includes("/") ? rational(expected!) : decimal(expected!)), 0, `native helper: ${expression}`);
+      assert.equal(compareExact(actual.exact, helper.exact), 0, `${expression}: expected ${helper.text}, got ${actual.text}`);
+    }
+  }
+});
