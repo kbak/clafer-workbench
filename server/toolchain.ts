@@ -10,10 +10,11 @@ import { compilerArguments, solverArguments, replArguments } from "../src/toolch
 import { observedBackend, readSolutions, solveOutcome } from "../src/toolchain/protocol.ts";
 import { captureImports, stagedSource, originalDiagnostics, importArguments } from "./imports.ts";
 import { stageExamples } from "./examples.ts";
-import { collectCompilation, clearCompilerMetadata } from "./compiler.ts";
+import { collectCompilation, clearCompilerMetadata, compilerDiagnostics } from "./compiler.ts";
 import { runProcess } from "./process.ts";
 import { NativeSession } from "./native-session.ts";
 import { declarations } from "./declarations.ts";
+import { loadAllowedModelUrl, normalizeAllowedModelUrls, parseAllowedModelUrlPrefixes } from "./url-policy.ts";
 import type { DeclarationMetadata } from "../src/sessions/contract.ts";
 
 // [impl->req~configuration-batches~1]
@@ -41,10 +42,15 @@ export interface ToolchainInstallation {
   readonly java?: string;
 }
 
+export interface ToolchainOptions {
+  readonly allowedModelUrls?: readonly string[];
+}
+
 export interface RunOptions {
   readonly tool?: Tool;
   readonly imports?: SourceClosure;
   readonly compiler?: CompilerOptions;
+  readonly allowedModelUrls?: readonly string[];
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
   readonly maxOutputBytes?: number;
@@ -108,10 +114,18 @@ export function installationFromRoot(root: string): ToolchainInstallation {
 
 export class ClaferToolchain {
   readonly installation: Readonly<ToolchainInstallation>;
+  readonly allowedModelUrls: readonly string[];
   private verification: Promise<{ compiler: string; solver: string }> | undefined;
 
-  constructor(installation: ToolchainInstallation) {
+  constructor(installation: ToolchainInstallation, options: ToolchainOptions = {}) {
     this.installation = Object.freeze({ ...installation });
+    this.allowedModelUrls = normalizeAllowedModelUrls(options.allowedModelUrls);
+  }
+
+  private effectiveAllowedModelUrls(options: RunOptions): readonly string[] {
+    return options.allowedModelUrls !== undefined
+      ? normalizeAllowedModelUrls(options.allowedModelUrls)
+      : this.allowedModelUrls;
   }
 
   // [impl->req~native-commands~1]
@@ -138,7 +152,13 @@ export class ClaferToolchain {
   }
 
   // [impl->req~source-imports~1]
+  // [impl->req~deployment-rollout~1]
   async loadSourceUrl(url: string, options: RunOptions = {}): Promise<LoadedSource> {
+    const allowedModelUrls = this.effectiveAllowedModelUrls(options);
+    if (allowedModelUrls.length > 0) {
+      await this.verifyInstallation();
+      return loadAllowedModelUrl(url, parseAllowedModelUrlPrefixes(allowedModelUrls), options.signal, options.timeoutMs);
+    }
     const parsed = new URL(url);
     if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash) throw new Error("Use a public HTTP(S) model URL without credentials or a fragment");
     await this.verifyInstallation();
@@ -162,11 +182,46 @@ export class ClaferToolchain {
   }
 
   // [impl->req~native-source-identity~1]
+  // [impl->req~deployment-rollout~1]
   async compile(source: SourceDocument, format: CompilerFormat = "json", options: RunOptions = {}): Promise<CompileResult> {
     const captured = snapshot(source);
     const requested = Object.freeze({ ...options.compiler });
+    const allowedModelUrls = this.effectiveAllowedModelUrls(options);
     compilerArguments(source.entry, ".", format, source.importBase, requested);
     await this.verifyInstallation();
+    if (allowedModelUrls.length > 0 || options.imports) {
+      options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
+      let sequence = 0;
+      const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
+      return withWorkspace(captured.source, async (_entry, root) => {
+        const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root,
+          { ...options, allowedModelUrls, onOutput });
+        if (!imports.closure) {
+          return {
+            identity: captured.identity,
+            format,
+            requested,
+            process: imports.process,
+            artifact: null,
+            artifacts: [],
+            diagnostics: compilerDiagnostics(captured.source, imports.process, root),
+          };
+        }
+        const staged = stagedSource(captured.source, imports.closure);
+        const process = await runProcess(this.installation.java ?? "java",
+          ["-jar", this.installation.compilerJar, ...compilerArguments(staged.entry, imports.directory, format, undefined, requested)],
+          { ...options, cwd: imports.directory, onOutput });
+        const compiled = await collectCompilation(staged, format, process, imports.directory, options.signal);
+        return {
+          identity: captured.identity,
+          format,
+          requested,
+          process,
+          ...compiled,
+          diagnostics: originalDiagnostics(compiled.diagnostics, imports.closure),
+        };
+      }, options.tool);
+    }
     return withWorkspace(captured.source, async (_entry, root) => {
       const process = await runProcess(this.installation.java ?? "java",
         ["-jar", this.installation.compilerJar, ...compilerArguments(captured.source.entry, root, format, captured.source.importBase, requested)],
@@ -178,16 +233,18 @@ export class ClaferToolchain {
 
   // [impl->req~compiler-workflow~1]
   // [impl->req~source-imports~1]
+  // [impl->req~deployment-rollout~1]
   async compileAll(source: SourceDocument, options: RunOptions = {}): Promise<CompileAllResult> {
     options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
     const captured = snapshot(source), requested = Object.freeze({ ...options.compiler });
+    const allowedModelUrls = this.effectiveAllowedModelUrls(options);
     compilerArguments(source.entry, ".", "json", source.importBase, requested);
     await this.verifyInstallation();
     let sequence = 0;
     const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
     return withWorkspace(captured.source, async (_entry, root) => {
       const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root,
-        { ...options, onOutput });
+        { ...options, allowedModelUrls, onOutput });
       if (!imports.closure) return { identity: captured.identity, requested, closure: null, imports: imports.process,
         outputs: [], status: imports.process.end === "cancelled" ? "cancelled" : "failed" };
       const staged = stagedSource(captured.source, imports.closure), outputs: CompileResult[] = [];
@@ -210,13 +267,17 @@ export class ClaferToolchain {
   }
 
   // [impl->req~model-data~1]
+  // [impl->req~deployment-rollout~1]
   async loadModel(source: SourceDocument, options: RunOptions = {}): Promise<LoadedModel> {
     options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
-    const captured = snapshot(source); await this.verifyInstallation();
+    const captured = snapshot(source);
+    const allowedModelUrls = this.effectiveAllowedModelUrls(options);
+    await this.verifyInstallation();
     let sequence = 0;
     const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
     return withWorkspace(captured.source, async (_entry, root) => {
-      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
+      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root,
+        { ...options, allowedModelUrls, onOutput });
       const metadata = imports.closure ? originalMetadata(await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, "choco"), imports.closure) : null;
       const message = metadata?.error ?? (metadata?.temporal === true ? "Optimization analysis supports static models only; use IDE for temporal exploration" : null)
         ?? (!imports.closure ? imports.process.error ?? (imports.process.stderr || `Import capture ${imports.process.end}`) : null);
@@ -226,11 +287,13 @@ export class ClaferToolchain {
   }
 
   // [impl->req~session-source~1]
+  // [impl->req~deployment-rollout~1]
   async openSession(source: SourceDocument, settings: SolverSettings, options: SessionRunOptions = {}): Promise<{
     identity: RunIdentity; requested: Readonly<SolverSettings>; imports: ProcessResult; session: NativeSession | null;
   }> {
     options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
     const captured = snapshot(source), requested = Object.freeze({ ...settings });
+    const allowedModelUrls = this.effectiveAllowedModelUrls(options);
     replArguments(source.entry, ".", requested);
     if (options.retainedZ3Domain !== undefined && (!["source", "choco-range"].includes(options.retainedZ3Domain) || !["auto", "z3"].includes(requested.backend))) throw new Error("Invalid retained Z3 dispatch policy");
     await this.verifyInstallation();
@@ -239,7 +302,8 @@ export class ClaferToolchain {
     let sequence = 0;
     const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
     try {
-      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
+      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root,
+        { ...options, allowedModelUrls, onOutput });
       if (!imports.closure) {
         await cleanup();
         return { identity: captured.identity, requested, imports: imports.process, session: null };
@@ -262,17 +326,20 @@ export class ClaferToolchain {
   // [impl->req~native-source-identity~1]
   // [impl->req~native-results~1]
   // [impl->req~native-outcomes~1]
+  // [impl->req~deployment-rollout~1]
   async solve(source: SourceDocument, settings: SolverSettings, options: RunOptions = {}): Promise<SolveResult> {
     options = { ...options, ...(options.imports ? { imports: structuredClone(options.imports) } : {}) };
     const captured = snapshot(source);
     const requested = Object.freeze({ ...settings });
+    const allowedModelUrls = this.effectiveAllowedModelUrls(options);
     // Validate before allocating a workspace or starting a process.
     solverArguments(source.entry, ".", requested, source.importBase);
     await this.verifyInstallation();
     let sequence = 0;
     const onOutput = (event: RawOutput) => options.onOutput?.({ ...event, sequence: sequence++, identity: captured.identity });
     const { process, closure, metadata } = await withWorkspace(captured.source, async (_entry, root) => {
-      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root, { ...options, onOutput });
+      const imports = await captureImports(this.installation, captured.source, captured.identity.sourceDigest, root,
+        { ...options, allowedModelUrls, onOutput });
       if (!imports.closure) return { process: imports.process, closure: null, metadata: null };
       const metadata = originalMetadata(await declarations(this.installation, imports.closure.entry, { ...options, cwd: imports.directory, onOutput }, requested.backend), imports.closure);
       const process = await runProcess(this.installation.java ?? "java",
