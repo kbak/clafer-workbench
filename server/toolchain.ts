@@ -63,7 +63,7 @@ function snapshot(source: SourceDocument): { identity: RunIdentity; source: Sour
   }
   const files = Object.freeze({ ...source.files });
   for (const [name, contents] of Object.entries(files)) {
-    if (!name.endsWith(".cfr") || name.includes("\\") || name.includes(":" ) || name.includes("\0") ||
+    if (!/\.cfr$/iu.test(name) || name.includes("\\") || name.includes(":" ) || name.includes("\0") ||
         name.startsWith("/") || name.split("/").some((part) => part === "" || part === "." || part === "..") ||
         typeof contents !== "string") {
       throw new TypeError("Source files must have relative .cfr paths and text contents");
@@ -151,7 +151,7 @@ export class ClaferToolchain {
       const { text } = JSON.parse(await readFile(output, "utf8")) as { text: string };
       if (Buffer.byteLength(text, "utf8") > 2 * 1024 * 1024) throw new Error("The model exceeds the 2 MiB source limit");
       const basename = path.posix.basename(decodeURIComponent(parsed.pathname));
-      const entry = basename.endsWith(".cfr") && !/[\\:\0]/.test(basename) ? basename : "model.cfr";
+      const entry = /\.cfr$/iu.test(basename) && !/[\\:\0]/.test(basename) ? basename : "model.cfr";
       return { title: entry, entry, files: { [entry]: text }, importBase: parsed.href };
     } finally { await rm(directory, { recursive: true, force: true }); }
   }

@@ -179,3 +179,25 @@ test('startup trace bounds can recover an empty temporal search and no-alternati
   await page.locator('#next').click(); await waitStatus(page, /Search exhausted within these bounds/);
   assert.equal(await page.locator('.solution-total').innerText(), '/ 1'); await anchors(page);
 });
+
+// [utest->req~session-reload~1]
+// [utest->req~temporal-dock~1]
+test('IDE Reload preserves scopes without compiling dirty edits, Enter submits inline bounds, and Settings preserves default scope inference', async t => {
+  const { page } = await pageFor(t, { width: 1024, height: 720 }, true);
+  await open(page, 'Item ?\n');
+  await page.locator('#settings').click();
+  assert.equal(await page.locator('#scope-strategy').inputValue(), '');
+  await page.locator('#apply-settings').click();
+  await page.locator('#backend').selectOption('choco');
+  await page.locator('#run').click(); await solutionReady(page, 1);
+  // Enter submits inline #scope control.
+  await page.locator('#scope').fill('2');
+  await page.locator('#scope').press('Enter');
+  await page.waitForFunction(() => document.querySelector('#effective-bounds')?.textContent?.includes('scope 2'));
+  // Introduce a broken uncommitted edit; manual IDE Reload keeps the loaded revision and preserved scope 2.
+  await edit(page, 'Item\n  [ broken_uncommitted ]\n');
+  await page.locator('#reload-model').click();
+  await page.waitForFunction(() => document.querySelector('#session-state')?.textContent?.includes('editor has newer edits') && document.querySelector('#effective-bounds')?.textContent?.includes('scope 2') && !document.querySelector<HTMLButtonElement>('#next')?.disabled, undefined, { timeout: 30_000 });
+  await solutionReady(page, 1);
+  await anchors(page);
+});

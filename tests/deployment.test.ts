@@ -76,6 +76,12 @@ test("parseServiceConfig rejects invalid host, port, base path, origins and reso
     { WORKBENCH_ALLOWED_ORIGINS: "https://clafer.example.org/clafer" },
     { WORKBENCH_ALLOWED_ORIGINS: "https://clafer.example.org?a=1" },
     { WORKBENCH_ALLOWED_ORIGINS: "https://clafer.example.org#top" },
+    { WORKBENCH_ALLOWED_MODEL_URLS: "not-a-url" },
+    { WORKBENCH_ALLOWED_MODEL_URLS: "ftp://wiki.local/clafer" },
+    { WORKBENCH_ALLOWED_MODEL_URLS: "http://user:pass@wiki.local/clafer" },
+    { WORKBENCH_ALLOWED_MODEL_URLS: "http://wiki.local/clafer?x=1" },
+    { WORKBENCH_ALLOWED_MODEL_URLS: "http://wiki.local/clafer#top" },
+    { WORKBENCH_ALLOWED_MODEL_URLS: "http://wiki.local/clafer/../secret" },
     { WORKBENCH_MAX_CONCURRENT_JOBS: "0" },
     { WORKBENCH_MAX_CONCURRENT_JOBS: "65" },
     { WORKBENCH_MAX_ACTIVE_SESSIONS: "0" },
@@ -86,6 +92,11 @@ test("parseServiceConfig rejects invalid host, port, base path, origins and reso
   ]) {
     assert.throws(() => parseServiceConfig(invalid), Error, `Expected rejection for ${JSON.stringify(invalid)}`);
   }
+
+  const withModels = parseServiceConfig({
+    WORKBENCH_ALLOWED_MODEL_URLS: "http://127.0.0.1:8091/clafer/, https://wiki.internal/models, http://127.0.0.1:8091/clafer",
+  });
+  assert.deepEqual(withModels.allowedModelUrls, ["http://127.0.0.1:8091/clafer", "https://wiki.internal/models"]);
 });
 
 // [utest->req~deployment-rollout~1]
@@ -110,6 +121,7 @@ test("deployment packaging, rollout documentation and contributor maps are publi
     "WORKBENCH_PORT",
     "WORKBENCH_BASE_PATH",
     "WORKBENCH_ALLOWED_ORIGINS",
+    "WORKBENCH_ALLOWED_MODEL_URLS",
     "/api/health",
     "/api/version",
     "/ClaferIDE/",

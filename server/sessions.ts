@@ -470,7 +470,9 @@ class ManagedSession {
     if (action.kind === "optimize" && this.startInput.settings.tool !== "optimize") throw new SessionError(409, "Continue optimization requires an optimization session");
     let command: string | undefined;
     if (action.kind === "clafer-model") {
-      if (this.startInput.settings.tool !== "ide" || this.generation.backend !== "alloy") throw new SessionError(409, "Clafer Model requires a loaded Alloy IDE session");
+      if (!["ide", "configure"].includes(this.startInput.settings.tool) || this.generation.backend !== "alloy") {
+        throw new SessionError(409, "Clafer Model requires a loaded Alloy IDE or Configure session");
+      }
     } else if (action.kind === "check") {
       if (this.startInput.settings.tool !== "ide" || !this.generation.backend) throw new SessionError(409, "Check requires a loaded IDE session");
     } else if (["fork", "next-configuration", "trace-length"].includes(action.kind)) {
@@ -480,7 +482,10 @@ class ManagedSession {
       } else if (action.kind === "fork" || action.kind === "next-configuration") {
         const current = this.generation.currentTrace;
         if (!current || action.ordinal !== current.ordinal || action.boundsRevision !== current.boundsRevision || current.boundsRevision !== this.generation.boundsRevision) throw new SessionError(409, "Select the active trace in the current bounds before this action");
-        if (action.kind === "fork" && action.state >= current.states) throw new SessionError(400, "Choose a zero-based state in the active trace");
+        const maxForkState = this.generation.backend === "alloy"
+          ? Math.min(current.states, Math.max(1, this.traceLength ?? current.states) - 1)
+          : current.states - 1;
+        if (action.kind === "fork" && action.state > maxForkState) throw new SessionError(400, "Choose a zero-based state in the active trace");
         command = action.kind === "fork" ? `fork ${action.state}` : "config";
       }
     } else if (!["optimize", "next", "bounds", "stop", "quit", "kill"].includes(action.kind)) {

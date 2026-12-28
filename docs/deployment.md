@@ -13,6 +13,7 @@ The Node 24 server (`server/main.ts`) verifies the pinned external toolchain che
 | `WORKBENCH_PORT` | `4173` | Integer `0`–`65535` | HTTP listen port |
 | `WORKBENCH_BASE_PATH` | `""` | Clean path prefix (e.g. `/clafer`) | Optional mount prefix injected into `<meta name="workbench-base">`, asset URLs, example URLs and API paths |
 | `WORKBENCH_ALLOWED_ORIGINS` | `""` | Comma-separated bare `http(s)://host[:port]` origins | External reverse-proxy origins permitted in `Host` and `Origin` checks (leave empty for strict loopback-only operation) |
+| `WORKBENCH_ALLOWED_MODEL_URLS` | `""` | Comma-separated `http(s)://host[:port][/prefix]` URL prefixes | Optional external `?claferFileURL=` / Open URL prefix allowlist (enabling co-deployed private/LAN ClaferWiki handoffs with per-hop redirect validation while rejecting unlisted URLs; leave empty for default public-only fetching) |
 | `WORKBENCH_MAX_CONCURRENT_JOBS` | `4` | Integer `1`–`64` | Maximum concurrent finite compile/load/render/solve jobs |
 | `WORKBENCH_MAX_ACTIVE_SESSIONS` | `8` | Integer `1`–`128` | Maximum live persistent solver REPL sessions |
 | `WORKBENCH_MAX_RETAINED_SESSIONS` | `16` | Integer `>= maxActive`, `<= 512` | Maximum retained session histories (active + closed) |

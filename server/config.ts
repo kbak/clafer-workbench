@@ -5,6 +5,7 @@ export interface ServiceConfig {
   readonly port: number;
   readonly basePath: string;
   readonly allowedOrigins: readonly string[];
+  readonly allowedModelUrls: readonly string[];
   readonly maxConcurrentJobs: number;
   readonly sessions: {
     readonly maxActive: number;
@@ -19,6 +20,7 @@ export const DEFAULT_SERVICE_CONFIG: ServiceConfig = Object.freeze({
   port: 4173,
   basePath: "",
   allowedOrigins: Object.freeze([]),
+  allowedModelUrls: Object.freeze([]),
   maxConcurrentJobs: 4,
   sessions: Object.freeze({
     maxActive: 8,
@@ -65,6 +67,27 @@ function parseAllowedOrigins(raw: string | undefined): readonly string[] {
   return Object.freeze([...seen]);
 }
 
+function parseAllowedModelUrls(raw: string | undefined): readonly string[] {
+  if (raw === undefined || raw.trim() === "") return Object.freeze([]);
+  const seen = new Set<string>();
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    if (/[\s\\]/u.test(trimmed) || /(?:^|\/)\.\.(?:\/|$)/u.test(trimmed)) {
+      throw new Error(`Invalid URL prefix in WORKBENCH_ALLOWED_MODEL_URLS: ${trimmed}`);
+    }
+    let parsed: URL;
+    try { parsed = new URL(trimmed); }
+    catch { throw new Error(`Invalid URL prefix in WORKBENCH_ALLOWED_MODEL_URLS: ${trimmed}`); }
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error(`WORKBENCH_ALLOWED_MODEL_URLS entries must be http(s) URL prefixes without credentials, query or fragment: ${trimmed}`);
+    }
+    const normalizedPath = parsed.pathname.replace(/\/+$/u, "");
+    seen.add(`${parsed.origin}${normalizedPath}`);
+  }
+  return Object.freeze([...seen]);
+}
+
 // [impl->req~deployment-rollout~1]
 export function parseServiceConfig(env: Readonly<Record<string, string | undefined>>): ServiceConfig {
   const host = (env.WORKBENCH_HOST ?? DEFAULT_SERVICE_CONFIG.host).trim();
@@ -74,6 +97,7 @@ export function parseServiceConfig(env: Readonly<Record<string, string | undefin
   const port = parseIntSetting(env.WORKBENCH_PORT, "WORKBENCH_PORT", DEFAULT_SERVICE_CONFIG.port, 0, 65535);
   const basePath = parseBasePath(env.WORKBENCH_BASE_PATH);
   const allowedOrigins = parseAllowedOrigins(env.WORKBENCH_ALLOWED_ORIGINS);
+  const allowedModelUrls = parseAllowedModelUrls(env.WORKBENCH_ALLOWED_MODEL_URLS);
   const maxConcurrentJobs = parseIntSetting(env.WORKBENCH_MAX_CONCURRENT_JOBS, "WORKBENCH_MAX_CONCURRENT_JOBS", DEFAULT_SERVICE_CONFIG.maxConcurrentJobs, 1, 64);
   const maxActive = parseIntSetting(env.WORKBENCH_MAX_ACTIVE_SESSIONS, "WORKBENCH_MAX_ACTIVE_SESSIONS", DEFAULT_SERVICE_CONFIG.sessions.maxActive, 1, 128);
   const retainedDefault = Math.max(DEFAULT_SERVICE_CONFIG.sessions.maxRetained, maxActive);
@@ -88,6 +112,7 @@ export function parseServiceConfig(env: Readonly<Record<string, string | undefin
     port,
     basePath,
     allowedOrigins,
+    allowedModelUrls,
     maxConcurrentJobs,
     sessions: Object.freeze({ maxActive, maxRetained, leaseMs, historyBytes }),
   });

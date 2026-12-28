@@ -135,7 +135,7 @@ function sameContent(a: SourceContent | null, b: SourceContent): boolean {
 function captureContent(content: SourceContent): SourceContent {
   if (!content.title || !Object.hasOwn(content.files, content.entry)) throw new TypeError("A titled source with an entry file is required");
   for (const [name, value] of Object.entries(content.files)) {
-    if (!name.endsWith(".cfr") || /[\\:\0]/.test(name) || name.split("/").some(p => !p || p === "." || p === "..") || typeof value !== "string") {
+    if (!/\.cfr$/iu.test(name) || /[\\:\0]/.test(name) || name.split("/").some(p => !p || p === "." || p === "..") || typeof value !== "string") {
       throw new TypeError("Source files must be relative .cfr paths with text contents");
     }
   }
@@ -487,14 +487,15 @@ export class Workspace {
     compiled.reloadAttempted = true; doc.lanes.reload = ticket.operationId; doc.epoch++;
     return operation;
   }
+  // [impl->req~session-reload~1]
   // [impl->req~configuration-reset~1]
   beginLoadedReload(captured: OperationTicket): Operation {
     const doc = this.find(captured), previous = doc?.runs.get(captured.operationId);
-    if (captured.sessionId !== this.sessionId || captured.tool !== "configure" || !doc || doc.id !== captured.documentId ||
+    if (captured.sessionId !== this.sessionId || !["ide", "configure"].includes(captured.tool) || !doc || doc.id !== captured.documentId ||
       doc.lanes.session !== captured.operationId || !previous || previous.operation.ticket.revision !== captured.revision ||
       !isActive(previous) || previous.session?.connection !== "connected" || previous.session.snapshot?.state !== "ready" ||
       !previous.session.closure || (doc.lanes.reload && isActive(doc.runs.get(doc.lanes.reload)!))) {
-      throw new Error("Reload requires the captured, ready Configurator session");
+      throw new Error("Reload requires the captured, ready IDE or Configurator session");
     }
     const controller = new AbortController(), ticket = Object.freeze({ ...captured, operationId: crypto.randomUUID() });
     const operation: Operation = Object.freeze({ ...previous.operation, ticket, reloadFrom: captured.operationId,

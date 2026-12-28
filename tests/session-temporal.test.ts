@@ -37,7 +37,8 @@ for (const backend of ["alloy", "z3"] as const) {
     assert.equal(first.snapshot.generation.bounds!.traceLength, 3);
     const current = first.snapshot.generation.currentTrace!; assert.ok(current.states >= 2); assert.equal(current.ordinal, 1);
     const commandCount = commands.length;
-    for (const action of [{ kind: "fork", state: current.states, ordinal: 1, boundsRevision: 0 }, { kind: "fork", state: 1, ordinal: 99, boundsRevision: 0 }, { kind: "next-configuration", ordinal: 1, boundsRevision: 1 }]) assert.throws(() => sessions.action("owner", run.input.sessionId, crypto.randomUUID(), action));
+    const outOfRangeFork = backend === "alloy" ? Math.min(current.states, 2) + 1 : current.states;
+    for (const action of [{ kind: "fork", state: outOfRangeFork, ordinal: 1, boundsRevision: 0 }, { kind: "fork", state: 1, ordinal: 99, boundsRevision: 0 }, { kind: "next-configuration", ordinal: 1, boundsRevision: 1 }]) assert.throws(() => sessions.action("owner", run.input.sessionId, crypto.randomUUID(), action));
     assert.equal(commands.length, commandCount);
     const requestId = crypto.randomUUID(), action = { kind: "fork" as const, state: 1, ordinal: 1, boundsRevision: 0 };
     sessions.action("owner", run.input.sessionId, requestId, action);
@@ -200,3 +201,19 @@ for (const backend of ["alloy", "z3"] as const) {
     const fork = await session.command("fork 0"); assert.match(fork.stdout, /"states"/);
   });
 }
+
+// [utest->req~temporal-controls~1]
+test("alloy: Fork at k == current.states extends a 1-state looping trace while keeping state 0", async t => {
+  const sessions = new SolverSessions({ client: native }); t.after(() => sessions.close());
+  const loopModel = '//# OPTIONS --tl=3\nMachine\n  xor mode\n    initial idle\n    active\n';
+  const run = open(sessions, "alloy", loopModel);
+  const first = await run.ready();
+  const current = first.snapshot.generation.currentTrace!;
+  assert.equal(current.states, 1, "Expected initial 1-state looping Alloy trace");
+  assert.throws(() => sessions.action("owner", run.input.sessionId, crypto.randomUUID(), { kind: "fork", state: 2, ordinal: 1, boundsRevision: 0 }), /zero-based state/);
+  const forked = await run.act({ kind: "fork", state: 1, ordinal: 1, boundsRevision: 0 });
+  assert.equal(forked.snapshot.generation.outcome, "instances");
+  const firstTrace = JSON.parse(records(first)[0]!.json), forkedTrace = JSON.parse(records(forked)[1]!.json);
+  assert.deepEqual(forkedTrace.states[0], firstTrace.states[0], "Fork 1 must retain state 0 from the 1-state loop");
+  assert.ok(forkedTrace.states.length >= 2, "Fork 1 should extend past the 1-state loop");
+});

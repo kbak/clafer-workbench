@@ -41,10 +41,14 @@ test("native unsat markings are retained, unsupported backends/tools reject insp
   const infeasible = open(sessions, "A\n[no A]\n"); await infeasible.wait();
   const report = reports(await infeasible.act({ kind: "clafer-model" }))[0]!.report;
   assert.equal(report.outcome, "complete"); assert.match(report.stdout, /2\. > \[no A\] +<UnSAT/);
-  for (const settings of [{ backend: "choco" }, { backend: "z3" }, { tool: "configure" }]) {
-    const run = open(sessions, "tool" in settings ? "B ?\n[G some B]\n" : "B ?\n", settings); await run.wait();
-    assert.throws(() => sessions.action("owner", run.id, crypto.randomUUID(), { kind: "clafer-model" }), /loaded Alloy IDE/);
+  for (const settings of [{ backend: "choco" }, { backend: "z3" }, { tool: "configure", backend: "choco" }]) {
+    const run = open(sessions, "B ?\n", settings); await run.wait();
+    assert.throws(() => sessions.action("owner", run.id, crypto.randomUUID(), { kind: "clafer-model" }), /loaded Alloy IDE or Configure/);
   }
+  const configAlloy = open(sessions, "B ?\n[G some B]\n", { tool: "configure", backend: "alloy" }); await configAlloy.wait();
+  const configReport = reports(await configAlloy.act({ kind: "clafer-model" }))[0]!.report;
+  assert.equal(configReport.outcome, "complete");
+  assert.match(configReport.stdout, /B \?/);
   const auto = open(sessions, "//# OPTIONS --tl=2\nA ?\n[initially no A]\n[X some A]\nFlag ?\n", { backend: "auto" });
   const before = await auto.wait(); assert.equal(before.snapshot.generation.backend, "alloy");
   const after = await auto.act({ kind: "clafer-model" }); assert.deepEqual(after.snapshot.generation, before.snapshot.generation);
