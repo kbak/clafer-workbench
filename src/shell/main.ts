@@ -214,9 +214,9 @@ function buildSavedRun(run: RunView, membership: ExportMembership, records: read
       exportedAt: new Date().toISOString(),
       requestedSettings: run.settings,
       effectiveBounds,
-      originalRunId: context.identity.runId,
-      originalRevision: run.ticket.revision,
-      originalToolchainRevision: context.identity.toolchainRevision,
+      originalRunId: run.savedRun?.originalRunId ?? context.identity.runId,
+      originalRevision: run.savedRun?.originalRevision ?? run.ticket.revision,
+      originalToolchainRevision: run.savedRun?.originalToolchainRevision ?? context.identity.toolchainRevision,
     },
     records,
   });
@@ -235,7 +235,7 @@ async function startSession(operation: Operation): Promise<void> {
       try {
         const dataset = matrixDataset(candidate), previous = matrices.get(candidate.reloadFrom);
         if (dataset) {
-          const panel = new MatrixPanel(candidate, dataset, { overlay: showOverlay, download, notify, savedRun: (m, r) => buildSavedRun(candidate, m, r) });
+          const panel = new MatrixPanel(candidate, dataset, { overlay: showOverlay, download, notify, savedRun: buildSavedRun });
           if (previous) panel.retainValueFilters(previous); matrices.set(candidate.ticket.operationId, panel);
         }
       } catch { /* Rendering exposes rejected metadata alongside retained raw results. */ }
@@ -417,7 +417,7 @@ function analysisMatrix(run: RunView): MatrixPanel | undefined {
   if (!panel) {
     const dataset = matrixDataset(run);
     if (dataset) {
-      panel = new MatrixPanel(run, dataset, { overlay: showOverlay, download, notify, savedRun: (m, r) => buildSavedRun(run, m, r) });
+      panel = new MatrixPanel(run, dataset, { overlay: showOverlay, download, notify, savedRun: buildSavedRun });
       if (run.ticket.tool === "configure" && run.reloadFrom && run.session?.snapshot?.reload?.status === "committed") {
         const previous = matrices.get(run.reloadFrom); if (previous) panel.retainValueFilters(previous);
       }

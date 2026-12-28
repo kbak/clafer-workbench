@@ -75,7 +75,8 @@ interface StaticShape {
 const numShape = (hasDecimal = false, hasReal = false): StaticShape => ({ declarations: new Set(), hasNumber: true, hasDecimal, hasReal, hasRoot: false, isBool: false });
 const boolShape = (): StaticShape => ({ declarations: new Set(), hasNumber: false, hasDecimal: false, hasReal: false, hasRoot: false, isBool: true });
 
-function checkProjectionTypes(projection: ObjectiveProjection, schema: ResultSchema): void {
+function checkProjectionTypes(projection: ObjectiveProjection, schema: ResultSchema): ReadonlyMap<ObjectiveProjection, StaticShape> {
+  const shapes = new Map<ObjectiveProjection, StaticShape>();
   const instantiable = (uid: string): string[] => {
     const concrete = schema.declarations.filter(d => !d.abstract && schema.lineage(d.uid).some(a => a.uid === uid)).map(d => d.uid);
     return concrete.length ? concrete : [uid];
@@ -121,6 +122,13 @@ function checkProjectionTypes(projection: ObjectiveProjection, schema: ResultSch
     return { hasDecimal, hasReal };
   };
   const infer = (p: ObjectiveProjection): StaticShape => {
+    const cached = shapes.get(p);
+    if (cached) return cached;
+    const shape = inferShape(p);
+    shapes.set(p, shape);
+    return shape;
+  };
+  const inferShape = (p: ObjectiveProjection): StaticShape => {
     switch (p.kind) {
       case "unavailable": throw new Error(p.reason);
       case "constant": return numShape(p.type === "decimal", false);
@@ -223,6 +231,7 @@ function checkProjectionTypes(projection: ObjectiveProjection, schema: ResultSch
   };
   const top = infer(projection);
   requireNumeric(top);
+  return shapes;
 }
 
 export function objectiveProjectionDiagnostic(projection: ObjectiveProjection | undefined, schema?: ResultSchema): string | null {
@@ -360,7 +369,14 @@ export function objectiveValue(dataset: ResultDataset, variant: ResultVariant, o
     if (variant.record.kind !== "instance") throw new Error("Static objective values cannot be inferred from a trace");
     if (!objective.projection) throw new Error("This captured model has no objective-value projection");
     const state = variant.states[0]!, schema = dataset.schema;
-    checkProjectionTypes(objective.projection, schema);
+    const shapes = checkProjectionTypes(objective.projection, schema);
+    // Numeric kind belongs to the captured expression, including absent values and
+    // unchosen branches. Runtime atoms alone can lose real promotion at deduplication.
+    const promote = (p: ObjectiveProjection, atom: NumberAtom): NumberAtom => {
+      const shape = shapes.get(p)!;
+      const type = combineType(atom.type, shape.hasReal ? "real" : shape.hasDecimal ? "decimal" : "int");
+      return type === atom.type ? atom : { ...atom, type };
+    };
     const matches = (node: ResultNode, uid: string) => schema.lineage(node.declarationUid).some(d => d.uid === uid);
     const reference = (atoms: readonly Atom[]): Atom[] => atoms.map(atom => {
       if (atom.kind !== "object") throw new Error("A numeric reference needs a concrete clafer instance");
@@ -371,7 +387,7 @@ export function objectiveValue(dataset: ResultDataset, variant: ResultVariant, o
       if (value.kind === "number" && value.type !== "double") return { kind: "number", type: value.type, exact: value.exact, text: value.text };
       throw new Error(value.kind === "unavailable" ? "A referenced value is unavailable in this record" : "This reference has no supported exact numeric or object value");
     });
-    const scalar = (p: ObjectiveProjection): NumberAtom => sum(evaluate(p), true);
+    const scalar = (p: ObjectiveProjection): NumberAtom => promote(p, sum(evaluate(p), true));
     const truth = (p: ObjectiveProjection): boolean => {
       switch (p.kind) {
         case "not": return !truth(p.argument);
@@ -412,7 +428,8 @@ export function objectiveValue(dataset: ResultDataset, variant: ResultVariant, o
       const values = reference(distinct(evaluate(p)));
       return isProduct ? multiplyAtoms(values) : sum(values, false);
     };
-    const evaluate = (p: ObjectiveProjection): Atom[] => {
+    const evaluate = (p: ObjectiveProjection): Atom[] => evaluateRaw(p).map(atom => atom.kind === "number" ? promote(p, atom) : atom);
+    const evaluateRaw = (p: ObjectiveProjection): Atom[] => {
       switch (p.kind) {
         case "unavailable": throw new Error(p.reason);
         case "constant": { const text = p.type === "decimal" ? normalizeDecimal(p.text) : p.text; return [{ kind: "number", type: p.type, text, exact: decimal(text) }]; }
@@ -470,6 +487,6 @@ export function objectiveValue(dataset: ResultDataset, variant: ResultVariant, o
         default: throw new Error("This objective does not provide numeric values");
       }
     };
-    return sum(evaluate(objective.projection), true);
+    return scalar(objective.projection);
   } catch (error) { return { kind: "unavailable", reason: error instanceof Error ? error.message : String(error) }; }
 }

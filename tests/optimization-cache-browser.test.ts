@@ -18,6 +18,8 @@ test('opt-in native cache hits remain exact and visibly cached across Draft/Refe
   assert.equal(await page.locator('#use-cache').isChecked(), false); await page.locator('#use-cache').check(); const before = await boxes(page);
   await page.locator('#run').click(); await waitStatus(page, /Fresh result · cache miss · Complete Pareto front/); assert.equal(starts, 1);
   const original = await working(page); assert.match(original, /9007199254740993/);
+  // Exhaustion precedes native cleanup/cache publication. This control enables only after session closure.
+  await page.waitForFunction(() => !(document.querySelector('#add-instances') as HTMLButtonElement).disabled);
   await page.locator('#run-details').click(); assert.match(await page.locator('#overlay-body').innerText(), /Fresh complete result stored/); await page.keyboard.press('Escape');
   await page.locator('#run').click(); await waitStatus(page, /Cached result · Complete Pareto front/); assert.equal(starts, 1); assert.equal(await working(page), original);
   assert.match(await page.locator('.output-log').innerText(), /Cached optimization.*original solver output/s);
