@@ -120,6 +120,8 @@ public final class WorkbenchDeclarations {
         if (depth >= 512) return "{\"kind\":\"unavailable\",\"reason\":" + quote("This objective expression exceeds the supported nesting depth") + "}";
         if (expression instanceof Ir.IntLit n) return "{\"kind\":\"constant\",\"type\":\"int\",\"text\":" + quote(Long.toString(n.value())) + "}";
         if (expression instanceof Ir.DecimalLit n) return "{\"kind\":\"constant\",\"type\":\"decimal\",\"text\":" + quote(normalizeDecimal(n.text())) + "}";
+        if (expression instanceof Ir.DoubleLit n) return "{\"kind\":\"constant\",\"type\":\"double\",\"text\":" + quote(n.text()) + "}";
+        if (expression instanceof Ir.BitVecLit n) return "{\"kind\":\"constant\",\"type\":\"bv\",\"width\":" + n.width() + ",\"text\":" + quote(n.value().toString()) + "}";
         if (expression instanceof Ir.NameExp n && ids.contains(n.name())) return "{\"kind\":\"name\",\"uid\":" + quote(n.name()) + "}";
         if (expression instanceof Ir.NameExp n && n.name().equals("root")) return "{\"kind\":\"root\"}";
         if (expression instanceof Ir.NoClafer) return "{\"kind\":\"empty\"}";

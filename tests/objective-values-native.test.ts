@@ -164,13 +164,15 @@ test('context-relative native goals remain explicit rather than guessing a globa
 });
 
 // [utest->req~objective-values~1]
-test('leading-zero decimal literals extract cleanly and absent optional unsupported reference types stay unavailable', async () => {
-  const { dataset, goals } = await solve('b -> bv8 ?\n[ no b ]\n<< max 00.5 >>\n<< max sum b >>\n', 'z3');
+test('leading-zero decimal literals extract cleanly, empty bv sum matches Z3 zero, and absent scalar double stays unavailable', async () => {
+  const { dataset, goals } = await solve('b -> bv8 ?\n[ no b ]\nexpected -> bv8 = sum b\n<< max 00.5 >>\n<< max sum b >>\n', 'z3');
   assert.equal(goals.length, 2);
   const literal = objectiveValue(dataset, dataset.records[0]!, goals[0]!);
   assert.equal(literal.kind, 'number', literal.kind === 'unavailable' ? literal.reason : '');
   if (literal.kind === 'number') assert.equal(compareExact(literal.exact, decimal('0.5')), 0);
-  assert.equal(objectiveValue(dataset, dataset.records[0]!, goals[1]!).kind, 'unavailable');
+  const emptyBvSum = objectiveValue(dataset, dataset.records[0]!, goals[1]!);
+  assert.equal(emptyBvSum.kind, 'number');
+  if (emptyBvSum.kind === 'number') assert.equal(emptyBvSum.text, '0');
 
   const loaded = await native.loadModel({ documentId: 'draft', revision: 1, entry: 'Model.cfr', files: { 'Model.cfr': 'd -> double ?\nr -> real = 1\n<< max (d + r) >>\n' } });
   assert.equal(loaded.status, 'loaded', loaded.message ?? '');
@@ -220,4 +222,87 @@ test('Z3 static real promotion survives empty values, branch selection and numer
       assert.equal(compareExact(actual.exact, helper.exact), 0, `${expression}: expected ${helper.text}, got ${actual.text}`);
     }
   }
+});
+
+// [utest->req~objective-values~1]
+test('Z3 bitvector wrapping arithmetic and binary64-rounded double subexpressions inside real objectives match native helpers, while top-level double objectives stay unavailable', async () => {
+  const bvModel = [
+    'x -> bv8 = 255',
+    'y -> bv8 = 1',
+    'a -> bv8 = 7',
+    'b -> bv8 = 2',
+    'Item 2',
+    '  v -> bv8',
+    '[ all i : Item | i.v = 200 ]',
+    'hWrapAdd -> bv8 = x + y',
+    'hWrapNeg -> bv8 = -y',
+    'hWrapSub -> bv8 = y - b',
+    'hWrapMul -> bv8 = x * x',
+    'hDiv -> bv8 = a / b',
+    'hMod -> bv8 = a % b',
+    'hSum -> bv8 = sum Item.v',
+    '<< max (x + y) >>',
+    '<< max (-y) >>',
+    '<< max (y - b) >>',
+    '<< max (x * x) >>',
+    '<< max (a / b) >>',
+    '<< max (a % b) >>',
+    '<< max (sum Item.v) >>',
+  ].join('\n') + '\n';
+  const bv = await solve(bvModel, 'z3'), bvVariant = bv.dataset.records[0]!;
+  const bvHelpers = [
+    ['hWrapAdd', '0'], ['hWrapNeg', '255'], ['hWrapSub', '255'], ['hWrapMul', '1'],
+    ['hDiv', '3'], ['hMod', '1'], ['hSum', '144'],
+  ] as const;
+  for (let i = 0; i < bvHelpers.length; i++) {
+    const [name, expected] = bvHelpers[i]!;
+    const helper = bvVariant.states[0]!.nodes.find(n => bv.dataset.schema.declaration(n.declarationUid).path.at(-1) === name)!.value;
+    const actual = objectiveValue(bv.dataset, bvVariant, bv.goals[i]!);
+    assert.equal(helper.kind, 'bitvector', name);
+    assert.equal(actual.kind, 'number', `${name}: ${actual.kind === 'unavailable' ? actual.reason : ''}`);
+    if (helper.kind === 'bitvector' && actual.kind === 'number') {
+      assert.equal(helper.unsigned, expected, `native Z3 helper ${name}`);
+      assert.equal(actual.text, helper.unsigned, `${name} must match native width-specific wrapping`);
+    }
+  }
+
+  const dblInRealModel = [
+    'r0 -> real',
+    '[ r0 = 0 ]',
+    'r2 -> real',
+    '[ r2 = 2 ]',
+    'dx -> double = 9007199254740992',
+    'dy -> double = 1',
+    'd -> double = 1.5e0',
+    'hRounded -> real = r0 + (dx + dy)',
+    'hMixed -> real = r2 + d',
+    '<< max (r0 + (dx + dy)) >>',
+    '<< max (r2 + d) >>',
+  ].join('\n') + '\n';
+  const rd = await solve(dblInRealModel, 'z3'), rdVariant = rd.dataset.records[0]!;
+  for (const [i, name, expected] of [[0, 'hRounded', '9007199254740992'], [1, 'hMixed', '7/2']] as const) {
+    const helper = rdVariant.states[0]!.nodes.find(n => rd.dataset.schema.declaration(n.declarationUid).path.at(-1) === name)!.value;
+    const actual = objectiveValue(rd.dataset, rdVariant, rd.goals[i]!);
+    assert.equal(helper.kind, 'number', name);
+    assert.equal(actual.kind, 'number', `${name}: ${actual.kind === 'unavailable' ? actual.reason : ''}`);
+    if (helper.kind === 'number' && actual.kind === 'number') {
+      assert.equal(compareExact(helper.exact, expected.includes('/') ? rational(expected) : decimal(expected)), 0, `native Z3 helper ${name}`);
+      assert.equal(compareExact(actual.exact, helper.exact), 0, `${name} must match native binary64 rounding before real promotion`);
+    }
+  }
+
+  // Native Z3 rejects top-level double objectives; saved-data analysis must keep them explicitly unavailable too.
+  const dblLoaded = await native.loadModel({ documentId: 'draft', revision: 1, entry: 'Model.cfr', files: { 'Model.cfr': 'x -> double = 9007199254740992\ny -> double = 1\n<< max (x + y) >>\n' } });
+  assert.equal(dblLoaded.status, 'loaded', dblLoaded.message ?? '');
+  const assoc = { identity: dblLoaded.identity, closureDigest: dblLoaded.closure!.digest };
+  const dblData = new ResultDataset(assoc, dblLoaded.declarations!);
+  const xDecl = dblData.schema.declarations.find(d => d.path.at(-1) === 'x')!;
+  const yDecl = dblData.schema.declarations.find(d => d.path.at(-1) === 'y')!;
+  dblData.append(assoc, [{ kind: 'instance', json: JSON.stringify({ elements: [
+    { ident: 'x', uid: `${xDecl.uid}$0`, cardMin: 1, cardMax: 1, reference: 'double', value: 9007199254740992, elements: [] },
+    { ident: 'y', uid: `${yDecl.uid}$0`, cardMin: 1, cardMax: 1, reference: 'double', value: 1, elements: [] },
+  ] }) }]);
+  const topDbl = objectiveValue(dblData, dblData.records[0]!, dblLoaded.declarations!.objectives![0]!);
+  assert.equal(topDbl.kind, 'unavailable');
+  if (topDbl.kind === 'unavailable') assert.match(topDbl.reason, /Double objectives are not supported/i);
 });

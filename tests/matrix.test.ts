@@ -192,3 +192,41 @@ test("reload maps inherited recursive projections but rejects a projection whose
   const changed = model(declarations.map(x => x.uid === "Root" ? d("Root") : x));
   assert.match(changed.retainValueFilters(old).omitted[0]!.reason, /inheritance projection changed/);
 });
+
+// [utest->req~matrix-filters~1]
+// [utest->req~result-values~1]
+test("bitvector rows are numeric with exact unsigned sorting/range filtering and Matrix range bounds accept parseExactBound forms", () => {
+  const m = model([valued("code", "bv8"), valued("wide", "bv65"), valued("ratio", "real")], [
+    rec([
+      element("code$0", { reference: "bv8", value: { type: "bv", width: 8, hex: "0x0a", unsigned: "10" } }),
+      element("wide$0", { reference: "bv65", value: { type: "bv", width: 65, hex: "0x1ffffffffffffffff", unsigned: "36893488147419103231" } }),
+      element("ratio$0", { reference: "real", value: { type: "real", exact: "1/3" } }),
+    ]),
+    rec([
+      element("code$0", { reference: "bv8", value: { type: "bv", width: 8, hex: "0x02", unsigned: "2" } }),
+      element("wide$0", { reference: "bv65", value: { type: "bv", width: 65, hex: "0x1fffffffffffffffe", unsigned: "36893488147419103230" } }),
+      element("ratio$0", { reference: "real", value: { type: "real", exact: "5" } }),
+    ]),
+    rec([
+      element("code$0", { reference: "bv8", value: { type: "bv", width: 8, hex: "0xff" } }),
+      element("wide$0", { reference: "bv65", value: { type: "bv", width: 65, hex: "0x00000000000000001" } }),
+      element("ratio$0", { reference: "real", value: { type: "real", exact: "1/2" } }),
+    ]),
+  ]);
+  const codeRow = row(m, ["code"]), wideRow = row(m, ["wide"]), ratioRow = row(m, ["ratio"]);
+  assert.equal(codeRow.numeric, true);
+  assert.equal(wideRow.numeric, true);
+  assert.deepEqual(m.dataset.records.map(v => m.cell(codeRow, v).text), ["10", "2", "255"]);
+  m.sort(codeRow.key, "ascending");
+  assert.deepEqual(m.snapshot().variants.map(v => v.ordinal), [2, 1, 3]);
+  m.sort(wideRow.key, "descending");
+  assert.deepEqual(m.snapshot().variants.map(v => v.ordinal), [1, 2, 3]);
+  m.setFilter(codeRow.key, { min: "+05", max: "255." });
+  assert.deepEqual(m.snapshot().matching.map(v => v.ordinal), [1, 3]);
+  m.clearFilter(codeRow.key);
+  // Shared parseExactBound forms: spaced fraction, leading dot, trailing dot, leading '+', leading zero, +Infinity.
+  m.setFilter(ratioRow.key, { min: "1 / 3", max: ".5" });
+  assert.deepEqual(m.snapshot().matching.map(v => v.ordinal), [1, 3]);
+  m.setFilter(ratioRow.key, { min: "+05.", max: "+Infinity" });
+  assert.deepEqual(m.snapshot().matching.map(v => v.ordinal), [2]);
+});
