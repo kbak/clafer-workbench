@@ -9,6 +9,7 @@ The accepted deliberate workflow differences are Compact Dock's resizable panes 
 ## Implementation evidence
 
 - **Saved-data review (#58, #59):** Legacy real conversion bounds nonzero exponents and cumulative expansion before allocation. Native `->` string text and unquoted legacy `=` strings are rejected because multiline payloads can fabricate nodes; JSON-quoted legacy strings and lossless JSON/paired runs retain full string contents. Numeric/reference-only native text stays supported. Native and browser regressions verify rejection without changing retained analysis or dock geometry.
+- **Objective arithmetic review (#57):** Native Z3 helper comparisons exposed lost real promotion for empty collections/aggregates, conditionals and mixed numeric sets. The evaluator now retains captured static numeric types through those operations; regressions include both operand orders, empty product, nested conditions and integer-only intermediate division. Fixed-point decimal multiplication/division/product remain explicitly unavailable.
 
 - **Toolchain, compilation & imports (#3, #6):** `src/toolchain` and `server/` invoke the verified pinned 0.6.2 compiler and Choco/Alloy/Z3 directly with immutable source/run identities, companion folders, public-URL imports, one-click complete representation compilation (JSON IR, Rich/Core Explicit Clafer, Alloy, HTML, Graphviz model/CVL graphs), independent optional-export failure handling, diagnostic HTML and line-linked Problems navigation.
 - **Workspace, shell & persistent sessions (#4, #5, #7):** `src/workspace`, `src/client`, `src/shell` and `server/sessions.ts` isolate tabs, tools and Draft/Reference documents; retain native REPL processes across enumeration, default/named scope Set/Inc, integer bounds, Stop/Quit/Kill, HTTP reconnection and automatic Compile reload with path-based scope transfer; and anchor Source and Output at desktop widths down to 1024×720 with stacked narrow viewports.
@@ -334,6 +335,8 @@ The accepted deliberate workflow differences are Compact Dock's resizable panes 
 **Recovery and semantic boundaries:** Report missing model, empty or malformed records, mismatches and unknown provenance. Do not label imported instances as a newly proved complete Pareto front.
 
 **Implementation:** Model-only native loading and compatible native JSON `.data`, legacy text `.data` (Choco `c0_... = ...` and 0.6.2 `SolutionView` `... -> ...`) and paired `.clafer-run.json` appends are connected, with atomic rejection, exact data preservation, captured Draft/Reference targeting and unknown-provenance labels. Existing matrix filters and original records survive appends and failed loads. Opt-in cache provenance preserves full identities and native records; paired `.clafer-run.json` bundles export and reopen self-contained source, closure, declarations, provenance and exact records into Draft or Reference without invoking a solver, alongside explicit four-way (`all`/`working`/`matching`/`selected`) export membership.
+
+**Export provenance review:** Saved-run exports use the current captured run snapshot after acknowledged bounds/outcome changes. Reopening and re-exporting preserves the original solver run ID, source revision and toolchain identity; local restoration IDs do not replace original provenance.
 
 **Related features:** O03, O04, O05, O19, M13, N04.
 
