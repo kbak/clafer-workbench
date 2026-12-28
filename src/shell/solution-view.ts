@@ -36,19 +36,30 @@ export class SolutionPanel {
   #temporalAllowed = false;
   #actionPending = false;
   #actionError = "";
+  #stateDraft: string | null = null;
   #lengthDraft: string | null = null;
   constructor(run: RunView, actions: Actions) {
     this.#run = run; this.#actions = actions;
     this.element.className = "solution-panel";
     this.element.innerHTML = `<div class="solution-tools"><button class="solution-previous" aria-label="Previous retained solution">‹</button><label>Solution <input class="solution-index" aria-label="Retained solution number" type="number" min="1" value="1"></label><span class="solution-total"></span><button class="solution-next" aria-label="Next retained solution">›</button><label><input class="solution-follow" type="checkbox" checked>Follow latest</label><span class="spacer"></span><button class="solution-text-download">Text ↓</button><button class="solution-dot-download">DOT ↓</button><button class="solution-svg-download">SVG ↓</button></div>
-<div class="solution-temporal" hidden><div class="solution-temporal-tools"><label class="trace-state-label">State <input class="trace-state" aria-label="Fork state (zero-based)" type="number" min="0" value="0"></label><button class="trace-fork" title="Keep the prefix before the selected zero-based state and request another trace">Fork</button><button class="trace-config" title="Request a trace with another time-invariant configuration">Next configuration</button><button class="trace-active" hidden>Return to active trace</button><span class="spacer"></span><label>Max trace length <input class="trace-length" aria-label="Maximum trace length" type="number" min="1"></label><button class="trace-set">Set length</button></div><div class="trace-status" role="status"></div></div>
+<div class="solution-temporal" hidden><div class="solution-temporal-tools"><label class="trace-state-label">State <input class="trace-state" aria-label="Fork state (zero-based)" type="number" min="0" value="1"></label><button class="trace-fork" title="Keep the prefix before the selected zero-based state and request another trace">Fork</button><button class="trace-config" title="Request a trace with another time-invariant configuration">Next configuration</button><button class="trace-active" hidden>Return to active trace</button><span class="spacer"></span><label>Max trace length <input class="trace-length" aria-label="Maximum trace length" type="number" min="1"></label><button class="trace-set">Set length</button></div><div class="trace-status" role="status"></div></div>
 <div class="solution-info"><span class="solution-context"></span><span class="spacer"></span><button class="solution-cancel" hidden>Cancel render</button><button class="solution-retry" hidden>Retry view</button></div><div class="solution-content" tabindex="0" aria-label="Retained solution view"></div>`;
     this.get<HTMLButtonElement>(".trace-active").onclick = () => {
       const target = this.#run.session?.snapshot?.generation.currentTrace;
       if (target) this.select(target.ordinal - 1);
     };
-    this.get<HTMLInputElement>(".trace-state").oninput = () => this.renderTemporal();
+    this.get<HTMLInputElement>(".trace-state").oninput = event => {
+      const raw = (event.target as HTMLInputElement).value;
+      this.#stateDraft = raw === "" ? null : raw;
+      this.renderTemporal();
+    };
+    this.get<HTMLInputElement>(".trace-state").addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); this.get<HTMLButtonElement>(".trace-fork").click(); }
+    });
     this.get<HTMLInputElement>(".trace-length").oninput = event => { this.#lengthDraft = (event.target as HTMLInputElement).value; this.renderTemporal(); };
+    this.get<HTMLInputElement>(".trace-length").addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); this.get<HTMLButtonElement>(".trace-set").click(); }
+    });
     for (const kind of ["fork", "next-configuration", "trace-length"] as const) {
       this.get<HTMLButtonElement>(kind === "fork" ? ".trace-fork" : kind === "next-configuration" ? ".trace-config" : ".trace-set").onclick = () => { void this.temporalAction(kind); };
     }
@@ -66,7 +77,7 @@ export class SolutionPanel {
     this.get<HTMLButtonElement>(".solution-retry").onclick = () => { this.#errors.delete(this.#selected); this.render(); this.load(); };
     for (const type of ["text", "dot", "svg"] as const) this.get<HTMLButtonElement>(`.solution-${type}-download`).onclick = () => {
       const value = this.artifact()?.[type]; if (typeof value !== "string") return;
-      const record = this.records()[this.#selected]!, name = `${this.#run.source.entry.split("/").at(-1)!.replace(/\.cfr$/u, "")}.${record.kind}.${this.#selected + 1}.${this.#diff ? "diff" : "full"}.${type === "text" ? "txt" : type}`;
+      const record = this.records()[this.#selected]!, name = `${this.#run.source.entry.split("/").at(-1)!.replace(/\.cfr$/iu, "")}.${record.kind}.${this.#selected + 1}.${this.#diff ? "diff" : "full"}.${type === "text" ? "txt" : type}`;
       this.#actions.download(value, name, type === "svg" ? "image/svg+xml" : type === "dot" ? "text/vnd.graphviz" : "text/plain;charset=utf-8");
     };
   }
@@ -103,11 +114,19 @@ export class SolutionPanel {
     const state = this.get<HTMLInputElement>(".trace-state"), length = this.get<HTMLInputElement>(".trace-length");
     const hasTrace = selected?.record.kind === "trace" || !!current;
     for (const selector of [".trace-state-label", ".trace-fork", ".trace-config"]) this.get(selector).hidden = !hasTrace;
-    state.disabled = !ready || !active; state.max = String(Math.max(0, (current?.states ?? 1) - 1));
+    const bound = generation?.bounds?.traceLength;
+    const maxFork = current
+      ? generation?.backend === "alloy"
+        ? Math.min(current.states, Math.max(1, bound ?? current.states) - 1)
+        : current.states - 1
+      : 0;
+    state.disabled = !ready || !active; state.max = String(Math.max(0, maxFork));
+    if (document.activeElement !== state) {
+      state.value = this.#stateDraft ?? String(Math.min(1, Math.max(0, maxFork)));
+    }
     this.get<HTMLButtonElement>(".trace-fork").disabled = !ready || !active || !state.validity.valid || !Number.isSafeInteger(state.valueAsNumber);
     this.get<HTMLButtonElement>(".trace-config").disabled = !ready || !active;
     this.get<HTMLButtonElement>(".trace-active").hidden = !current || active;
-    const bound = generation?.bounds?.traceLength;
     if (document.activeElement !== length) length.value = this.#lengthDraft ?? (bound == null ? "" : String(bound));
     length.disabled = !ready; length.max = generation?.backend === "z3" ? "1000" : "2147483647";
     this.get<HTMLButtonElement>(".trace-set").disabled = !ready || !length.validity.valid || !Number.isSafeInteger(length.valueAsNumber);

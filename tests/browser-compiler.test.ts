@@ -47,15 +47,19 @@ test("one Compile prepares native representations and metadata without extra req
 test("diagnostics navigate only their captured revision while valid artifacts remain inspectable", async t => {
   const { page } = await pageFor(t);
   await page.locator("#compile").click(); await waitStatus(page, /Compilation complete/);
+  assert.equal(await page.locator("#format").inputValue(), "html");
+  await page.frameLocator(".artifact-preview").locator("body").waitFor();
+  await page.locator("#format").selectOption("json");
   const good = await page.locator(".artifact-content pre").innerText();
+  await page.locator("#format").selectOption("html");
   await edit(page, "Device\n  [ missing ]\n");
   await page.locator("#compile").click(); await waitStatus(page, /Compilation failed/);
-  assert.equal(await page.locator(".artifact-content pre").innerText(), good);
-  assert.match(await page.locator("#result-origin").innerText(), /Previous successful/);
-  await page.locator("#format").selectOption("html");
   await page.frameLocator(".artifact-preview").locator("body").waitFor();
   assert.match(await page.frameLocator(".artifact-preview").locator("body").innerText(), /missing/);
   assert.match(await page.locator(".artifact-toolbar").innerText(), /diagnostic/i);
+  await page.locator("#format").selectOption("json");
+  assert.equal(await page.locator(".artifact-content pre").innerText(), good);
+  assert.match(await page.locator("#result-origin").innerText(), /Previous successful/);
   const before = await boxes(page);
   await page.locator("#problems").click(); assert.deepEqual(await boxes(page), before);
   await page.getByRole("button", { name: "Device.cfr:2:5", exact: true }).click();

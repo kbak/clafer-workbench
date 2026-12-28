@@ -40,8 +40,14 @@ export class SolverSessionClient {
     const response = await fetch(`${this.origin}/api/session/${route}`, { method: "POST",
       headers: { "Content-Type": "application/json", "X-Workbench-Session": this.workspace.sessionId },
       body: JSON.stringify({ ...body, ...(this.serviceId ? { serviceId: this.serviceId } : {}) }), signal: AbortSignal.timeout(10_000) });
-    const result = await response.json();
-    if (!response.ok) throw new ResponseError(response.status, result.error ?? "Solver service request failed");
+    const raw = await response.text();
+    let result: any;
+    try { result = JSON.parse(raw); }
+    catch {
+      if (!response.ok) throw new ResponseError(response.status, `Solver service request failed (${response.status}${response.statusText ? ` ${response.statusText}` : ""})`);
+      throw new Error("Solver service returned an invalid JSON response");
+    }
+    if (!response.ok) throw new ResponseError(response.status, (typeof result?.error === "string" && result.error) ? result.error : `Solver service request failed (${response.status})`);
     return result;
   }
   private async hello(): Promise<void> {

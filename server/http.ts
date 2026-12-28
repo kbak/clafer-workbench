@@ -23,6 +23,7 @@ export interface ServiceOptions {
   readonly port?: number;
   readonly basePath?: string;
   readonly allowedOrigins?: readonly string[];
+  readonly allowedModelUrls?: readonly string[];
   readonly maxConcurrentJobs?: number;
   readonly workbenchVersion?: string;
   readonly sessions?: Omit<SessionsOptions, "client">;
@@ -109,6 +110,81 @@ export async function startService(options: ServiceOptions) {
     allowedOriginSet.add(parsed.origin);
   }
   const allowedHostSet = new Set<string>([...allowedOriginSet].map(o => new URL(o).host));
+  const allowedModelPrefixes = (options.allowedModelUrls ?? []).map(raw => {
+    const parsed = new URL(raw);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error(`Invalid allowed model URL prefix: ${raw}`);
+    }
+    return { origin: parsed.origin, path: parsed.pathname.replace(/\/+$/u, "") };
+  });
+
+  function isAllowedModelUrl(parsed: URL): boolean {
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash) return false;
+    let decodedPath: string;
+    try { decodedPath = decodeURIComponent(parsed.pathname); }
+    catch { return false; }
+    if (decodedPath.includes("\\") || decodedPath.includes("\0") || /(?:^|\/)\.\.(?:\/|$)/u.test(decodedPath)) return false;
+    return allowedModelPrefixes.some(prefix =>
+      parsed.origin === prefix.origin &&
+      (prefix.path === "" || parsed.pathname === prefix.path || parsed.pathname.startsWith(`${prefix.path}/`)),
+    );
+  }
+
+  async function loadAllowedModelUrl(rawUrl: string, signal: AbortSignal): Promise<LoadedSource> {
+    let current: URL;
+    try { current = new URL(rawUrl); }
+    catch { throw new Error("A valid HTTP(S) model URL is required"); }
+    if (!isAllowedModelUrl(current)) {
+      throw new Error("This model URL is not permitted by WORKBENCH_ALLOWED_MODEL_URLS");
+    }
+    const maxBytes = 2 * 1024 * 1024;
+    for (let hops = 0; ; hops++) {
+      const response = await fetch(current.href, {
+        redirect: "manual",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+        headers: { "User-Agent": "clafer-workbench", Accept: "text/plain, */*" },
+      });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        await response.body?.cancel().catch(() => {});
+        const location = response.headers.get("location");
+        if (!location || hops >= 5) throw new Error("Too many or invalid redirects while loading model URL");
+        try { current = new URL(location, current); }
+        catch { throw new Error("Invalid redirect while loading model URL"); }
+        if (!isAllowedModelUrl(current)) {
+          throw new Error("Redirect target is not permitted by WORKBENCH_ALLOWED_MODEL_URLS");
+        }
+        continue;
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error(`Model download failed (${response.status})`);
+      }
+      const mediaType = (response.headers.get("content-type") ?? "").trim().toLowerCase();
+      if (/^(?:text\/html|application\/(?:xhtml\+xml|json|xml)|text\/xml)(?:;|$)/u.test(mediaType)) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error("The URL returned an HTML, JSON or XML document instead of a Clafer model");
+      }
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      if (response.body) {
+        const reader = response.body.getReader();
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => {});
+            throw new Error("The model exceeds the 2 MiB source limit");
+          }
+          chunks.push(value);
+        }
+      }
+      const text = new TextDecoder("utf-8").decode(Buffer.concat(chunks));
+      const basename = path.posix.basename(decodeURIComponent(current.pathname));
+      const entry = /\.cfr$/iu.test(basename) && !/[\\:\0]/.test(basename) ? basename : "model.cfr";
+      return { title: entry, entry, files: { [entry]: text }, importBase: current.href };
+    }
+  }
 
   async function loadBundledExample(rawUrl: string): Promise<LoadedSource | null> {
     let parsed: URL;
@@ -292,6 +368,7 @@ export async function startService(options: ServiceOptions) {
         ? await (async () => {
             const bundled = await loadBundledExample(body.url as string);
             if (bundled) return bundled;
+            if (allowedModelPrefixes.length > 0) return loadAllowedModelUrl(body.url as string, controller.signal);
             if (!options.client.loadSourceUrl) throw new RequestError(501, "URL loading is unavailable");
             return options.client.loadSourceUrl!(body.url as string, runOptions);
           })()

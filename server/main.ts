@@ -17,10 +17,12 @@ const service = await startService({
   port: config.port,
   basePath: config.basePath,
   allowedOrigins: config.allowedOrigins,
+  allowedModelUrls: config.allowedModelUrls,
   maxConcurrentJobs: config.maxConcurrentJobs,
   sessions: config.sessions,
 });
 console.log(`Clafer Workbench: ${service.baseUrl}`);
 console.log(`Toolchain: ${verified.compiler} | ${verified.solver}`);
 if (config.allowedOrigins.length) console.log(`Allowed external origins: ${config.allowedOrigins.join(", ")}`);
+if (config.allowedModelUrls.length) console.log(`Allowed model URL prefixes: ${config.allowedModelUrls.join(", ")}`);
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => { void service.close(); });

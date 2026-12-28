@@ -37,8 +37,10 @@ export class NativeClient implements AnalysisClient {
     try {
       const response = await fetch(`${this.origin}/api/${kind}`, { method: "POST", headers, body: JSON.stringify({ ...body, requestId, cancelRequested: options.signal.aborted }) });
       if (!response.ok) {
-        const error = await response.json() as { error?: string };
-        throw new Error(error.error ?? `Request failed (${response.status})`);
+        const raw = await response.text().catch(() => "");
+        let message: string | undefined;
+        try { const parsed = JSON.parse(raw) as { error?: unknown }; if (typeof parsed?.error === "string" && parsed.error) message = parsed.error; } catch { /* non-JSON proxy error */ }
+        throw new Error(message ?? `Request failed (${response.status}${response.statusText ? ` ${response.statusText}` : ""})`);
       }
       if (!response.body) throw new Error("The native output stream is unavailable");
       reader = response.body.getReader();

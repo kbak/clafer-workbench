@@ -77,7 +77,7 @@ export async function renderSolution(installation: ToolchainInstallation, input:
     const native = decode(await readFile(output));
     const graph = async (name: string, text: string, dot: string): Promise<SolutionViewArtifacts> => {
       const file = path.join(directory, name + ".dot"); await writeFile(file, dot);
-      const rendered = await runProcess("dot", ["-Tsvg", file], { cwd: directory, ...(options.signal ? { signal: options.signal } : {}), timeoutMs: options.timeoutMs ?? 15_000, maxOutputBytes: MAX_BYTES });
+      const rendered = await runProcess("dot", ["-Tsvg", "-Gfontsize=9", "-Nfontsize=9", "-Efontsize=9", file], { cwd: directory, ...(options.signal ? { signal: options.signal } : {}), timeoutMs: options.timeoutMs ?? 15_000, maxOutputBytes: MAX_BYTES });
       return { text, dot, svg: rendered.end === "exited" && rendered.code === 0 ? rendered.stdout : null,
         previewError: rendered.end === "exited" && rendered.code === 0 ? null : `Graph preview unavailable: ${rendered.error ?? (rendered.stderr || rendered.end)}. DOT and text remain available.` };
     };
