@@ -63,6 +63,10 @@ COPY --from=app-builder /app/server /app/server
 COPY --from=app-builder /app/examples /app/examples
 COPY --from=app-builder /app/THIRD_PARTY_NOTICES.md /app/THIRD_PARTY_NOTICES.md
 
+# The immutable checkout is owned by root; trust only this repository for the
+# non-root startup revision/cleanliness checks, including with a read-only root.
+RUN git config --system --add safe.directory /opt/clafer-toolchain
+
 WORKDIR /app
 USER workbench
 

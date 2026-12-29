@@ -43,11 +43,16 @@ docker run --rm -p 127.0.0.1:4173:4173 \
   clafer-workbench:0.6.2
 ```
 
+The toolchain stays root-owned and read-only to the runtime user. The image configures Git trust for that exact checkout so startup can verify its pinned revision and clean state without writing configuration at runtime.
+
+Run `npm run test:container` to build and smoke-test the actual image with Docker. This requires Node 24 and Docker; the image builds its own toolchain and dependencies. The check starts the default entrypoint as its non-root user, then repeats under a read-only root filesystem with a writable temporary mount and a `/clafer` mount prefix. It verifies the image healthcheck, health/version endpoints, legacy pages/assets and native compilation plus Choco/Z3 solving. CI runs it as the separate **Container build and smoke** check; it is not part of `npm test`. To check an already-built image, use `npm run test:container -- clafer-workbench:0.6.2`.
+
 ### Security and execution isolation
 
 - By default the server binds strictly to `127.0.0.1` and rejects foreign `Host` and `Origin` headers (`403`).
 - Native Alloy/Choco/Z3 escape blocks (`[alloy| ... |]`, etc.) and external compiler passes are executable tool input; workspace path validation is not an untrusted-code sandbox.
 - For shared or public deployments, run the container with non-root UID, read-only root filesystem (writable `/tmp` only), `--cap-drop=ALL`, CPU/memory/PID limits, outbound egress controls (restricting URL imports to public networks), and TLS termination plus authentication/rate limiting at the reverse proxy.
+- The temporary mount must permit executable mappings for extracted native solver libraries. For example, use `--read-only --tmpfs /tmp:rw,exec,nosuid,size=256m`; a `noexec` temporary mount prevents Z3 from loading. Size the temporary mount and container limits for the intended workload.
 
 ## 4. Compatibility routing and legacy entry points
 
