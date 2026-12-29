@@ -32,7 +32,8 @@ npm run browser:install
 | Run unit tests (no Java/browser) | `npm run test:unit` | Pure contract, protocol, exact arithmetic, workspace, matrix, chart, saved-result, route and config tests |
 | Run native 0.6.2 integration tests | `npm run test:integration` | Real compiler, Choco/Alloy/Z3 REPL, import capture, assertions, temporal, optimization cache, corpus and deployment service tests (requires `CLAFER_TOOLCHAIN_ROOT`) |
 | Run Chromium browser tests | `npm run test:browser` | End-to-end Playwright workflows across Compact Dock, Matrix, IDE, Configure, Optimize charts, 500-declaration/12-level models and the 10,000-variant PT1 dataset |
-| Run full verification suite | `npm test` (or `bash scripts/check.sh`) | Type-check, build, and all unit + integration + browser tests |
+| Run native/browser verification suite | `npm test` (or `bash scripts/check.sh`) | Type-check, build, and all unit + integration + browser tests |
+| Build and smoke-test the container | `npm run test:container` | Requires Docker and Node 24; builds its own dependencies/toolchain and tests default and read-only deployments, health/version, legacy pages and native compile/solve. Separate CI job; not included in `npm test` |
 | Run local server | `npm start` | Starts `server/main.ts` with `CLAFER_TOOLCHAIN_ROOT` and optional `WORKBENCH_*` env vars (see `docs/deployment.md`) |
 
 ## External IntentBond workflow
