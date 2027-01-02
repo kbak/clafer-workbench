@@ -9,6 +9,54 @@ import { ClaferToolchain, installationFromRoot } from "../server/toolchain.ts";
 import { ImportCache } from "../server/import-cache.ts";
 import { NativeClient } from "../src/client/native-client.ts";
 import type { AnalysisClient } from "../src/workspace/operations.ts";
+import { renderSolution } from "../server/solution-view.ts";
+import { TOOLCHAIN } from "../src/toolchain/contract.ts";
+import type { SolutionViewRequest } from "../src/results/views.ts";
+
+// [utest->req~shell-transport~1]
+// [utest->req~solution-render~1]
+// [utest->req~result-schema~1]
+test("solution-view requests reject schema and cumulative decimal expansion before native launch", async () => {
+  const client: AnalysisClient = {
+    compile: async () => { throw new Error("Unexpected compile"); },
+    solve: async () => { throw new Error("Unexpected solve"); },
+    // Missing Java ensures that a preflight regression cannot launch expensive
+    // native rendering, and produces a different error than the expected limit.
+    solutionViews: (view, options) => renderSolution({ ...installationFromRoot("/unavailable"), java: "/unavailable/java" }, view, options),
+  };
+  const service = await startService({ client, assets: path.resolve("dist") });
+  const view: SolutionViewRequest = {
+    association: { identity: { runId: "run", documentId: "document", revision: 1, sourceDigest: "source", toolchainRevision: TOOLCHAIN.revision }, closureDigest: "closure" },
+    backend: "z3", ordinal: 1, previous: null, record: { kind: "instance", json: '{"elements":[]}' },
+    declarations: { error: null, declarations: [{ uid: "value", path: ["value"], abstract: false,
+      shape: { parent: null, super: null, cardinality: { min: 0, max: -1 }, groupCardinality: { min: 0, max: -1, keyword: false },
+        reference: { primitive: "decimal", targets: [], set: false }, wireReference: "decimal" } }] },
+  };
+  const state = (count: number) => ({ formatVersion: 2, elements: Array.from({ length: count }, (_, i) =>
+    ({ uid: `value$${i}`, declarationUid: "value", elements: [], value: "1e1000000" })) });
+  const record = (count: number) => ({ kind: "instance" as const, json: JSON.stringify(state(count)) });
+  const chain = Array.from({ length: 1500 }, (_, i) => ({ uid: `D${i}`, path: [`D${i}`], abstract: true,
+    shape: { parent: null, super: i ? `D${i - 1}` : null, cardinality: { min: 1, max: 1 }, groupCardinality: { min: 0, max: -1, keyword: false }, reference: null, wireReference: null } }));
+  const cases: [SolutionViewRequest, RegExp][] = [
+    [{ ...view, declarations: { error: null, declarations: chain } }, /Declaration expansion exceeds/],
+    [{ ...view, record: record(20) }, /cumulative 16 MiB/],
+    [{ ...view, ordinal: 2, previous: record(10), record: record(10) }, /cumulative 16 MiB/],
+    [{ ...view, record: { kind: "trace", json: JSON.stringify({ states: [state(10), state(10)], loop: 0 }) } }, /cumulative 16 MiB/],
+  ];
+  try {
+    for (const [input, expected] of cases) {
+      const before = JSON.stringify(input);
+      const response = await fetch(`${service.origin}/api/solution-views`, { method: "POST",
+        headers: { "Content-Type": "application/json", "X-Workbench-Session": crypto.randomUUID() },
+        body: JSON.stringify({ requestId: crypto.randomUUID(), view: input }) });
+      const events = (await response.text()).trim().split("\n").map(line => JSON.parse(line));
+      assert.equal(events.at(-1).type, "error"); assert.match(events.at(-1).message, expected);
+      assert.equal(JSON.stringify(input), before, "rejection preserves the exact input records");
+      const health = await (await fetch(`${service.origin}/api/health`)).json() as { jobs: { active: number } };
+      assert.equal(health.jobs.active, 0, "rejected requests release their job slots");
+    }
+  } finally { await service.close(); }
+});
 
 // [utest->req~shell-transport~1]
 test("reject foreign origins, malformed bodies and oversized requests before native invocation", async () => {
