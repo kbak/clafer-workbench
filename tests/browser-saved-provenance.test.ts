@@ -48,7 +48,6 @@ test("saved exports use acknowledged run changes and retain original identity th
 
   const draft = model + "// keep unsaved draft\n";
   await edit(page, draft);
-  await page.locator("#replace-draft").uncheck();
   const requests: string[] = [];
   page.on("request", request => { if (request.method() === "POST" && request.url().includes("/api/")) requests.push(request.url()); });
   let bundle = completed;
@@ -56,7 +55,8 @@ test("saved exports use acknowledged run changes and retain original identity th
     const chooser = page.waitForEvent("filechooser");
     await page.locator("#open-saved-run").click();
     await (await chooser).setFiles({ name: "Provenance.clafer-run.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bundle)) });
-    if (cycle) { await page.locator("#confirm").waitFor({ state: "visible" }); await page.locator("#confirm-accept").click(); }
+    await page.locator("#confirm").waitFor({ state: "visible" });
+    await page.locator(cycle === 0 ? "#confirm-alternate" : "#confirm-accept").click();
     await page.waitForURL(/configure\/reference/);
     await page.waitForFunction(() => document.querySelector("#run-state")?.textContent?.includes("Saved run"));
     bundle = await exportRun(page);

@@ -345,6 +345,15 @@ export class Workspace {
     if (destination.tool === this.active.tool && destination.slot === this.active.slot) throw new TypeError("Copy destination must be a different document");
     return this.proposeOpen(contentOf(this.require(this.active)), destination, true);
   }
+  proposeAlternate(id: string): OpenProposal | null {
+    const pending = this.proposals.get(id);
+    if (!pending) return null;
+    const altSlot: Slot = pending.proposal.destination.slot === "draft" ? "reference" : "draft";
+    const altTarget: Target = { tool: pending.proposal.destination.tool, slot: altSlot };
+    return pending.savedRun
+      ? this.proposeSavedRun(pending.savedRun, altTarget)
+      : this.proposeOpen(pending.content, altTarget, pending.unsaved);
+  }
   cancelOpen(id: string): void { this.proposals.delete(id); }
   private stamp(target: Target): string {
     const doc = this.find(target);

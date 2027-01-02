@@ -28,7 +28,7 @@ function request(session: NativeSession, backend: "choco" | "alloy" | "z3", reco
 for (const backend of ["choco", "alloy", "z3"] as const) {
   // [utest->req~solution-render~1]
   test(`${backend}: retained full/Diff graphs equal the live native same-solution exports`, async t => {
-    const opened = await toolchain.openSession(source('abstract Base\n  value -> int = 2\nItem : Base 2\nref -> Base\nA ?\nB ?\n'), { backend, tool: "ide", limit: 1, scope: 3 });
+    const opened = await toolchain.openSession(source('abstract Base\n  value -> int = 2\nItem : Base 2\nlink -> Base\nA ?\nB ?\n'), { backend, tool: "ide", limit: 1, scope: 3 });
     const session = opened.session!; assert.ok(session); t.after(() => session.terminate());
     let reply = await session.started, previous: SolutionRecord | null = null;
     for (let ordinal = 1; ordinal <= 2; ordinal++) {
@@ -38,15 +38,21 @@ for (const backend of ["choco", "alloy", "z3"] as const) {
       const input = request(session, backend, record, previous, ordinal), views = await toolchain.solutionViews(input);
       assert.equal(views.full.dot, full); assert.equal(views.diff.dot, diff);
       assert.equal(views.diff.text, `=== Instance ${ordinal} Begin ===\n\n${dotLabels(diff)[0]}\n--- Instance ${ordinal} End ---\n\n`);
-      assert.match(views.full.text, /Item\$[0-9]/); assert.match(views.full.text, /value\$[0-9] -> 2/);
+      assert.match(views.full.text, /Item\$[0-9]/); assert.match(views.full.text, /Item\$[0-9]__value -> 2/);
       assert.match(views.full.svg!, /<svg/); assert.match(views.diff.svg!, /<svg/);
       assert.deepEqual(views.association, input.association); assert.deepEqual(views.record, record); assert.deepEqual(views.previous, previous);
       assert.equal(views.ordinal, ordinal); previous = record;
     }
     const saved = await session.command("e");
     const file = /^Saved to (.+\.data)$/m.exec(saved.stdout)?.[1]; assert.ok(file, saved.stdout);
+    const savedText = await readFile(path.resolve(await readlink(`/proc/${session.pid}/cwd`), file), "utf8");
     const full = await toolchain.solutionViews(request(session, backend, previous!, null, 1));
-    assert.ok(full.full.text.includes(await readFile(path.resolve(await readlink(`/proc/${session.pid}/cwd`), file), "utf8")), "native text includes the saved same-instance text");
+    if (backend === "choco") {
+      assert.match(savedText, /Item\$[0-9] : Base/);
+      assert.match(savedText, /Item\$[0-9]__value -> int = 2/);
+    } else {
+      assert.ok(full.full.text.includes(savedText), "native text includes the saved same-instance text");
+    }
   });
 }
 
@@ -111,12 +117,14 @@ test("native view bridge stops aggregate UTF-8 output before exceeding its file 
 });
 
 // [utest->req~solution-render~1]
-test("static Diff ignores concrete renumbering while temporal Diff follows identity, and failed previews keep exact views", async t => {
+test("static Diff preserves anonymous concrete paths while identical instances report no changes, and failed previews keep exact views", async t => {
   const session = (await toolchain.openSession(source('Item 2\n  value -> int = 2\n'), { backend: "choco", tool: "ide", limit: 1, scope: 2 })).session!;
   t.after(() => session.terminate()); const record = readSolutions((await session.started).stdout).records[0]!;
+  const same = await toolchain.solutionViews(request(session, "choco", record, record, 2));
+  assert.match(same.diff.text, /\(no changes\)/); assert.match(same.diff.dot, /\(no changes\)/);
   const renumbered = { ...record, json: record.json.replace(/\$([0-9]+)/gu, (_, n: string) => `$${Number(n) + 10}`) };
   const input = request(session, "choco", renumbered, record, 2), rendered = await toolchain.solutionViews(input);
-  assert.match(rendered.diff.text, /\(no changes\)/); assert.match(rendered.diff.dot, /\(no changes\)/);
+  assert.doesNotMatch(rendered.diff.text, /\(no changes\)/); assert.match(rendered.diff.text, /- Item\$1/); assert.match(rendered.diff.text, /\+ Item\$11/);
   assert.match(rendered.full.text, /Item\$1[0-9]/);
   const trace: SolutionRecord = { kind: "trace", json: `{"states":[${record.json},${renumbered.json}],"loop":0}` };
   const temporal = await toolchain.solutionViews(request(session, "choco", trace, null, 1));

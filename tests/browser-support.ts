@@ -35,12 +35,28 @@ export async function edit(page: Page, text: string): Promise<void> {
   await page.waitForFunction(expected => (window as any).ace.edit("editor").getValue() === expected, text, { timeout: 5000 });
 }
 export async function open(page: Page, text: string, name = "Test.cfr", reference = false): Promise<void> {
-  await page.locator("#replace-draft").setChecked(!reference);
+  const activeSlot = await page.locator('[data-slot="reference"]').getAttribute("aria-pressed") === "true" ? "reference" : "draft";
+  const wantSlot = reference ? "reference" : "draft";
+  const expectConfirm = (await source(page)).length > 0 || activeSlot === "reference";
   const chooser = page.waitForEvent("filechooser"); await page.locator("#open-source").click();
   await (await chooser).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
-  await page.waitForFunction(expected => (document.querySelector("#confirm") as HTMLDialogElement).open || (window as any).ace.edit("editor").getValue() === expected, text);
-  if (await page.locator("#confirm").isVisible()) await page.locator("#confirm-accept").click();
-  await page.waitForFunction(expected => (window as any).ace.edit("editor").getValue() === expected, text);
+  if (expectConfirm) {
+    await page.locator("#confirm").waitFor({ state: "visible" });
+    await page.locator(wantSlot === activeSlot ? "#confirm-accept" : "#confirm-alternate").click();
+  } else {
+    await page.waitForFunction(({ expected, slot }) =>
+      (document.querySelector("#confirm") as HTMLDialogElement).open ||
+      (document.querySelector(`[data-slot="${slot}"]`)?.getAttribute("aria-pressed") === "true" && (window as any).ace.edit("editor").getValue() === expected),
+      { expected: text, slot: wantSlot });
+    if (await page.locator("#confirm").isVisible()) {
+      await page.locator(wantSlot === activeSlot ? "#confirm-accept" : "#confirm-alternate").click();
+    }
+  }
+  await page.waitForFunction(({ expected, slot }) =>
+    !(document.querySelector("#confirm") as HTMLDialogElement).open &&
+    document.querySelector(`[data-slot="${slot}"]`)?.getAttribute("aria-pressed") === "true" &&
+    (window as any).ace.edit("editor").getValue() === expected,
+    { expected: text, slot: wantSlot });
   if (rawPages.has(page) && await page.locator('[data-tool="ide"]').getAttribute("aria-pressed") === "true") await page.locator('[data-view="solutions"]').click();
 }
 export async function waitStatus(page: Page, pattern: RegExp): Promise<void> {

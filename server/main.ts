@@ -1,12 +1,13 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { TOOLCHAIN } from "../src/toolchain/contract.ts";
 import { parseServiceConfig } from "./config.ts";
 import { startService } from "./http.ts";
 import { ClaferToolchain, installationFromRoot } from "./toolchain.ts";
 
 // [impl->req~deployment-rollout~1]
 const root = process.env.CLAFER_TOOLCHAIN_ROOT;
-if (!root) throw new Error("Set CLAFER_TOOLCHAIN_ROOT to the prepared, pinned 0.6.2 toolchain");
+if (!root) throw new Error(`Set CLAFER_TOOLCHAIN_ROOT to the prepared, pinned ${TOOLCHAIN.version} toolchain`);
 const config = parseServiceConfig(process.env);
 const client = new ClaferToolchain(installationFromRoot(root), { allowedModelUrls: config.allowedModelUrls });
 const verified = await client.verifyInstallation();

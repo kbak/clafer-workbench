@@ -43,7 +43,7 @@ test('Configure matrix filters, exact inspection, removal/undo and working expor
   assert.deepEqual(await boxes(page), initial);
   const removed = Number((await page.locator('.matrix-remove').getAttribute('aria-label'))!.match(/\d+/)![0]);
   await page.getByRole('button', { name: /^Inspect Device\/cost, variant/ }).click();
-  assert.match(await page.locator('#overlay-body').innerText(), /Concrete path: Device\$.*cost\$/);
+  assert.match(await page.locator('#overlay-body').innerText(), /Concrete path: Device(?:\$\d+)?\/(?:Device(?:\$\d+)?__)?cost(?:\$\d+)?/);
   assert.match(await page.locator('#overlay-body').innerText(), /Exact mathematical value: 2/);
   assert.deepEqual(await boxes(page), initial); await page.keyboard.press('Escape');
   await page.locator('.matrix-remove').click();
@@ -119,11 +119,11 @@ test('matrix handles hundreds of native declarations and deep paths, inherited r
   const initial = await boxes(page); await page.locator('.matrix-name').filter({ hasText: /^d11$/ }).click();
   assert.ok((await page.locator('#overlay-body').innerText()).includes(fullPath)); assert.deepEqual(await boxes(page), initial); await page.keyboard.press('Escape');
   await page.locator('.matrix-search').fill(`${fullPath}, Root/f486`); assert.equal(await page.locator('.matrix-table tbody tr').count(), 2); await anchors(page);
-  await open(page, 'abstract Base\n  value -> int = 2\nItem : Base 2\nref -> Base\n');
+  await open(page, 'abstract Base\n  value -> int = 2\nItem : Base 2\nlink -> Base\n');
   await page.locator('#scope').fill('3'); await page.locator('#run').click(); await matrixReady(page, 1);
   await page.getByRole('button', { name: /^Inspect Item\/value, variant/ }).click();
   assert.equal(await page.locator('#overlay-body section').count(), 2); assert.match(await page.locator('#overlay-body').innerText(), /Declaration: Base\/value/);
-  await page.keyboard.press('Escape'); await page.getByRole('button', { name: /^Inspect ref, variant/ }).click();
+  await page.keyboard.press('Escape'); await page.getByRole('button', { name: /^Inspect link, variant/ }).click();
   await page.getByRole('button', { name: /^Inspect target Item/ }).click();
   assert.match(await page.locator('#overlay-title').innerText(), /Reference target · Item/); await anchors(page);
 });

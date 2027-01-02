@@ -48,14 +48,13 @@ test("native repeated-name and imported deep paths use the chosen containment pr
   assert.deepEqual(occurrenceCounts(constrained, "B/branch/inner/f"), new Set([0]));
 });
 // [utest->req~feature-constraints~1]
-test("reference-traversing export rejects a native counterexample that selects the target's child instead", async () => {
-  const source = "Target\n  f ?\nref -> Target\n  f ?\n";
-  const model = await load(source); model.setFilter(row(model, "ref/f").key, { choice: "require" });
-  assert.deepEqual(occurrenceCounts(model, "ref/f"), new Set([1]));
-  const report = featureConstraints(model); assert.equal(report.text, null); assert.match(report.issues[0]!.message, /reference-valued ref/);
-  const legacyPath = await load(source + "[ some root.ref.f ]\n");
-  assert.deepEqual(occurrenceCounts(legacyPath, "ref/f"), new Set([0, 1]), "this path must not be advertised as the captured containment filter");
-  assert.deepEqual(occurrenceCounts(legacyPath, "Target/f"), new Set([1]));
+test("reference-traversing export rejects choices under reference-valued clafers where native navigation can dereference targets", async () => {
+  const source = "Target\n  f ?\n  g ?\nlink -> Target\n  f ?\n";
+  const model = await load(source); model.setFilter(row(model, "link/f").key, { choice: "require" });
+  assert.deepEqual(occurrenceCounts(model, "link/f"), new Set([1]));
+  const report = featureConstraints(model); assert.equal(report.text, null); assert.match(report.issues[0]!.message, /reference-valued link/);
+  const targetNav = await load(source + "[ some root.link.g ]\n");
+  assert.deepEqual(occurrenceCounts(targetNav, "Target/g"), new Set([1]), "native dot navigation across link can dereference Target");
 });
 // [utest->req~feature-constraints~1]
 test("generated constraints exclude quality/value filters even when those filters hide all remaining variants", async () => {
@@ -94,22 +93,16 @@ test("presence choices on optional valued leaves remain presence constraints eve
 });
 
 // [utest->req~feature-constraints~1]
-test("nested clafers named ref are rejected consistently with native dereference resolution", async () => {
-  const source = "Item\n  ref ?\n";
-  const model = await load(source); model.setFilter(row(model, "Item/ref").key, { choice: "require" });
-  const report = featureConstraints(model); assert.equal(report.text, null);
-  assert.match(report.issues[0]!.message, /"ref" cannot be exported/);
-  const compiled = await native.compile({ documentId: "nested-ref", revision: 0, entry: "model.cfr", files: { "model.cfr": source + "[ some root.Item.ref ]\n" } });
-  assert.notEqual(compiled.process.code, 0);
-  const topSource = "ref ?\n";
-  const topModel = await load(topSource); topModel.setFilter(row(topModel, "ref").key, { choice: "require" });
-  const topReport = featureConstraints(topModel); assert.equal(topReport.text, "[ some root.ref ]\n");
-  const topConstrained = await load(topSource + topReport.text);
-  assert.deepEqual(occurrenceCounts(topConstrained, "ref"), new Set([1]));
+test("clafers named ref are rejected consistently with 0.7.0 dereference reservation", async () => {
+  for (const [id, source] of [["nested-ref", "Item\n  ref ?\n"], ["top-ref", "ref ?\n"]] as const) {
+    const compiled = await native.compile({ documentId: id, revision: 0, entry: "model.cfr", files: { "model.cfr": source } });
+    assert.notEqual(compiled.process.code, 0);
+    assert.match(compiled.process.stderr + compiled.process.stdout, /reserved for reference dereferencing/);
+  }
 });
 
 // [utest->req~feature-constraints~1]
-test("valid non-reserved 0.6.2 identifiers export cleanly and recompile natively", async () => {
+test("valid non-reserved 0.7.0 identifiers export cleanly and recompile natively", async () => {
   const names = ["H", "O", "P", "R", "S", "T", "previously", "release"];
   const source = names.map(name => `${name} ?\n`).join("") + names.slice(1).map(name => `[ H <=> ${name} ]\n`).join("");
   const model = await load(source);

@@ -76,9 +76,10 @@ test("imported Z3 line selection shows combined positions and stays with Referen
   t.after(() => rm(directory, { recursive: true, force: true }));
   await writeFile(path.join(directory, "main.cfr"), "//# OPTIONS --import=lib.cfr\nA ?\nassert [some A]\n");
   await writeFile(path.join(directory, "lib.cfr"), "B ?\n// library\nassert [some B]\n");
-  await page.locator("#replace-draft").uncheck(); await page.locator("#source-files").click();
+  await page.locator("#source-files").click();
   const chooser = page.waitForEvent("filechooser"); await page.locator("#open-folder").click(); await (await chooser).setFiles(directory);
   await page.locator("#bundle-entry").selectOption("main.cfr"); await page.locator("#accept-bundle").click();
+  await page.locator("#confirm").waitFor({ state: "visible" }); await page.locator("#confirm-alternate").click();
   await page.waitForURL(/reference/); await page.locator("#backend").selectOption("z3"); await page.locator("#run").click(); await status(page, "Batch complete");
   const before = await geometry(page);
   await page.locator("#check-line").fill("3"); await page.locator("#check-line-run").click(); await checked(page, 1);

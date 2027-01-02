@@ -86,10 +86,10 @@ test("folder authoring, independent companion edits and bundle downloads preserv
   const entry = '//# OPTIONS --import="../parts/base.cfr"\nDevice : Base\n';
   await writeFile(path.join(directory, "nested/root.cfr"), entry);
   await writeFile(path.join(directory, "parts/base.cfr"), "abstract Base\n  value -> integer = 3\n");
-  await page.locator("#replace-draft").uncheck();
   const before = await boxes(page); await page.locator("#source-files").click(); assert.deepEqual(await boxes(page), before);
   const chooser = page.waitForEvent("filechooser"); await page.locator("#open-folder").click(); await (await chooser).setFiles(directory);
   await page.locator("#bundle-entry").selectOption("nested/root.cfr"); await page.locator("#accept-bundle").click();
+  await page.locator("#confirm").waitFor({ state: "visible" }); await page.locator("#confirm-alternate").click();
   await page.waitForURL(/ide\/reference/); assert.equal(await source(page), entry);
   assert.match(await page.locator("#entry-file-label").innerText(), /nested\/root.cfr/);
   await page.locator("#source-file").selectOption("parts/base.cfr");
@@ -148,14 +148,16 @@ test("late URL loads retain their chosen target and reject edits to that target 
     await route.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({ type: "started", requestId: request.requestId }) + "\n" +
       JSON.stringify({ type: "result", kind: "load-url", value: { title: "Remote.cfr", entry: "Remote.cfr", files: { "Remote.cfr": "Remote\n" }, importBase: request.url } }) + "\n" });
   });
-  await edit(page, "Draft\n"); await page.locator("#replace-draft").uncheck(); await page.locator("#source-files").click();
+  await edit(page, "Draft\n"); await open(page, "InitialRef\n", "InitialRef.cfr", true);
+  await page.locator("#source-files").click();
   await page.locator("#source-url").fill("https://example.org/Remote.cfr"); await page.locator("#load-url").click(); await waiting;
-  await page.keyboard.press("Escape"); await edit(page, "Draft with later changes\n"); release();
+  await page.keyboard.press("Escape"); await page.locator('[data-slot="draft"]').click(); await edit(page, "Draft with later changes\n"); release();
+  await page.locator("#confirm").waitFor({ state: "visible" }); await page.locator("#confirm-accept").click();
   await page.waitForURL(/ide\/reference/); assert.equal(await source(page), "Remote\n");
   await page.locator("#source-files").click(); assert.equal(await page.locator("#import-base").inputValue(), "https://example.org/Remote.cfr");
   await page.keyboard.press("Escape"); await page.locator('[data-slot="draft"]').click(); assert.equal(await source(page), "Draft with later changes\n");
   waiting = new Promise<void>(resolve => { arrived = resolve; });
-  await page.locator("#replace-draft").check(); await page.locator("#source-files").click();
+  await page.locator("#source-files").click();
   await page.locator("#source-url").fill("https://example.org/Another.cfr"); await page.locator("#load-url").click(); await waiting;
   await page.keyboard.press("Escape"); await edit(page, "Keep this edit\n"); release();
   await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("destination changed"));

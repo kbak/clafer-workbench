@@ -1,6 +1,6 @@
 # Deployment, Configuration, Compatibility Routing and Rollback
 
-Clafer Workbench packages the shared IDE, Configurator and Optimization web service over the pinned Clafer **0.6.2** compiler and solver toolchain (`src/toolchain/contract.ts`).
+Clafer Workbench packages the shared IDE, Configurator and Optimization web service over the pinned Clafer **0.7.0** compiler and solver toolchain (`src/toolchain/contract.ts`).
 
 ## 1. Service configuration
 
@@ -8,7 +8,7 @@ The Node 24 server (`server/main.ts`) verifies the pinned external toolchain che
 
 | Environment variable | Default | Allowed range / format | Purpose |
 |---|---|---|---|
-| `CLAFER_TOOLCHAIN_ROOT` | *(required)* | Absolute path outside checkout | Prepared, clean checkout of the pinned 0.6.2 toolchain |
+| `CLAFER_TOOLCHAIN_ROOT` | *(required)* | Absolute path outside checkout | Prepared, clean checkout of the pinned 0.7.0 toolchain |
 | `WORKBENCH_HOST` | `127.0.0.1` | Hostname or IP (`127.0.0.1`, `0.0.0.0`, `::1`, `::`) | Network interface to bind; loopback by default |
 | `WORKBENCH_PORT` | `4173` | Integer `0`–`65535` | HTTP listen port |
 | `WORKBENCH_BASE_PATH` | `""` | Clean path prefix (e.g. `/clafer`) | Optional mount prefix injected into `<meta name="workbench-base">`, asset URLs, example URLs and API paths |
@@ -27,25 +27,25 @@ Invalid configuration fails fast at startup rather than silently falling back to
 Both endpoints accept `GET` and `HEAD` (returning `Cache-Control: no-store`):
 
 - **`GET ${WORKBENCH_BASE_PATH}/api/health`** — returns `200 OK` with live service status, current `serviceId` epoch, active/retained solver session counts, configured session limits and active finite job counts.
-- **`GET ${WORKBENCH_BASE_PATH}/api/version`** — returns `200 OK` with the workbench package version, active `basePath`, pinned toolchain repository/revision/language revision, and verified `--version` strings reported by the installed 0.6.2 compiler and solver JARs.
+- **`GET ${WORKBENCH_BASE_PATH}/api/version`** — returns `200 OK` with the workbench package version, active `basePath`, pinned toolchain repository/revision/language revision, and verified `--version` strings reported by the installed 0.7.0 compiler and solver JARs.
 
-The browser header badge displays `0.6.2` and enriches its hover tooltip from `${basePath}/api/version` without shifting workspace geometry.
+The browser header badge displays `0.7.0` and enriches its hover tooltip from `${basePath}/api/version` without shifting workspace geometry.
 
 ## 3. Reproducible container build
 
-Build and run the multi-stage container (`Dockerfile`), which compiles the exact pinned 0.6.2 toolchain from `src/toolchain/contract.ts`, builds the browser bundle and native bridges, installs Graphviz and runs as a non-root user with an integrated `/api/health` check:
+Build and run the multi-stage container (`Dockerfile`), which compiles the exact pinned 0.7.0 toolchain from `src/toolchain/contract.ts`, builds the browser bundle and native bridges, installs Graphviz and runs as a non-root user with an integrated `/api/health` check:
 
 ```bash
-docker build -t clafer-workbench:0.6.2 .
+docker build -t clafer-workbench:0.7.0 .
 docker run --rm -p 127.0.0.1:4173:4173 \
   -e WORKBENCH_BASE_PATH="" \
   -e WORKBENCH_ALLOWED_ORIGINS="https://clafer.example.org" \
-  clafer-workbench:0.6.2
+  clafer-workbench:0.7.0
 ```
 
 The toolchain stays root-owned and read-only to the runtime user. The image configures Git trust for that exact checkout so startup can verify its pinned revision and clean state without writing configuration at runtime.
 
-Run `npm run test:container` to build and smoke-test the actual image with Docker. This requires Node 24 and Docker; the image builds its own toolchain and dependencies. The check starts the default entrypoint as its non-root user, then repeats under a read-only root filesystem with a writable temporary mount and a `/clafer` mount prefix. It verifies the image healthcheck, health/version endpoints, legacy pages/assets and native compilation plus Choco/Z3 solving. CI runs it as the separate **Container build and smoke** check; it is not part of `npm test`. To check an already-built image, use `npm run test:container -- clafer-workbench:0.6.2`.
+Run `npm run test:container` to build and smoke-test the actual image with Docker. This requires Node 24 and Docker; the image builds its own toolchain and dependencies. The check starts the default entrypoint as its non-root user, then repeats under a read-only root filesystem with a writable temporary mount and a `/clafer` mount prefix. It verifies the image healthcheck, health/version endpoints, legacy pages/assets and native compilation plus Choco/Z3 solving. CI runs it as the separate **Container build and smoke** check; it is not part of `npm test`. To check an already-built image, use `npm run test:container -- clafer-workbench:0.7.0`.
 
 ### Security and execution isolation
 
@@ -110,7 +110,7 @@ When deploying under a sub-path (for example `/clafer`), set `WORKBENCH_BASE_PAT
 
 ### Pre-cutover validation
 
-1. Verify `GET /api/health` returns `200 OK` (`status: "ok"`) and `GET /api/version` reports the expected `0.6.2` compiler/solver versions and pinned commit SHA.
+1. Verify `GET /api/health` returns `200 OK` (`status: "ok"`) and `GET /api/version` reports the expected `0.7.0` compiler/solver versions and pinned commit SHA.
 2. Verify each legacy entry route (`/ClaferIDE/`, `/ClaferConfigurator/`, `/ClaferMooVisualizer/`, `/ide/`, `/config/`, `/moo/`) loads the expected tool with zero 404 assets.
 3. Click an existing ClaferWiki **IDE**, **Configurator** and **MOO** handoff button (`?claferFileURL=...`) and verify the whole model opens in the intended tool without overwriting edited drafts.
 4. Smoke-test one real workflow per mode: IDE static/temporal/assertion run, Configure batch + constraint export, and Optimize front + `pt10000.data` + `.data`/`.clafer-run.json` export.

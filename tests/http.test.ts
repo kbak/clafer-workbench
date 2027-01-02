@@ -213,7 +213,7 @@ test("retained solution rendering crosses HTTP without invoking search and prese
     const client = new NativeClient(service.origin, crypto.randomUUID()), options = { signal: new AbortController().signal, onOutput: () => assert.fail("Rendering must not append solver output") };
     const rendered = await client.solutionViews(view, options);
     assert.deepEqual(rendered.association, view.association); assert.deepEqual(rendered.record, view.record);
-    assert.match(rendered.full.text, /value\$[0-9]+ -> 3/); assert.match(rendered.full.svg!, /<svg/);
+    assert.match(rendered.full.text, /value(?:\$[0-9]+)? -> 3/); assert.match(rendered.full.svg!, /<svg/);
     await assert.rejects(client.solutionViews({ ...view, ordinal: 2 }, options), /immediate predecessor/);
     await assert.rejects(client.solutionViews({ ...view, declarations: { declarations: [], error: "missing" } }, options), /metadata unavailable/);
     await assert.rejects(client.solutionViews(view, { ...options, signal: AbortSignal.abort() }), /cancelled/);

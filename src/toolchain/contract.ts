@@ -1,10 +1,10 @@
 import type { DeclarationMetadata } from "../sessions/contract.ts";
 
 export const TOOLCHAIN = Object.freeze({
-  version: "0.6.2",
-  repository: "https://github.com/gsdlab/chocosolver.git",
-  revision: "78720d28247f5d48294c465e096c2105d9f31211",
-  languageRevision: "8aaddbf0c309c6e065305396df04885547d8f2c5",
+  version: "0.7.0",
+  repository: "https://github.com/gsdlab/clafer-java.git",
+  revision: "feeb224b371fcd199b1791c174dae1e0bed1418b",
+  languageRevision: "60b3d3c91e8d25b046baa2913628b4959fa9155e",
 });
 
 export type Backend = "auto" | "choco" | "alloy" | "z3";

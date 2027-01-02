@@ -18,9 +18,9 @@ export function featureConstraints(model: MatrixModel): FeatureConstraints {
   // Names originate in native declaration metadata. Match the pinned lexer's
   // letters/digits/apostrophes and reject keywords/special names so exports stay valid.
   const name = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ0-9_']*$/u;
-  // Reserved words from pinned 0.6.2 ClaferLexer.Keywords plus built-in special and primitive names.
+  // Reserved words from pinned 0.7.0 ClaferLexer.Keywords plus built-in special and primitive names.
   const reserved = new Set([
-    "root", "this", "parent", "children", "dref", "noclafer", "clafer",
+    "root", "this", "parent", "children", "dref", "ref", "noclafer", "clafer",
     "decimal", "double", "int", "integer", "real", "string",
     "F", "G", "U", "W", "X",
     "abstract", "after", "all", "always", "and", "assert", "before", "between", "disj", "each",
@@ -49,7 +49,7 @@ export function featureConstraints(model: MatrixModel): FeatureConstraints {
       if (parent !== null && schema.reference(parent)) {
         error = `The path crosses reference-valued ${names.join("/")}; native navigation may follow its target instead of this child. Write this constraint manually or change the choice.`; break;
       }
-      if (!name.test(segment) || reserved.has(segment) || /^bv[1-9][0-9]*$/u.test(segment) || (parent !== null && segment === "ref")) {
+      if (!name.test(segment) || reserved.has(segment) || /^bv[1-9][0-9]*$/u.test(segment)) {
         error = `The name ${JSON.stringify(segment)} cannot be exported as a Clafer path.`; break;
       }
       const matches: readonly ResultDeclaration[] = declarationsAt(parent).filter(d => d.path.at(-1) === segment);

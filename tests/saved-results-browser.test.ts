@@ -121,17 +121,18 @@ test("browser exports explicit all, working, matching and selected sets and reop
   assert.equal(savedRunDl.filename, "Tradeoff.selected.clafer-run.json");
   await page.keyboard.press("Escape");
 
-  // Mutate Draft unsaved, uncheck Replace Draft, reject corrupt saved run atomically without changing Draft.
+  // Mutate Draft unsaved and reject corrupt saved run atomically without changing Draft.
   await edit(page, tradeoffModel + "// unsaved draft edit\n");
-  await page.locator("#replace-draft").uncheck();
   const requestsBeforeReopen = apiPaths.length;
   await openSavedRunFile(page, "corrupt.clafer-run.json", savedRunDl.text.slice(0, -15));
   await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("Invalid result JSON"));
   assert.equal(await source(page), tradeoffModel + "// unsaved draft edit\n");
   assert.equal(await page.locator('[data-slot="draft"]').getAttribute("aria-pressed"), "true");
 
-  // Open valid paired saved run into Reference: restores 3 selected variants without invoking any solver API.
+  // Open valid paired saved run into Reference via confirmation dialog: restores 3 selected variants without invoking any solver API.
   await openSavedRunFile(page, savedRunDl.filename, savedRunDl.text);
+  await page.locator("#confirm").waitFor({ state: "visible" });
+  await page.locator("#confirm-alternate").click();
   await page.waitForFunction(() => document.querySelector('[data-slot="reference"]')?.getAttribute("aria-pressed") === "true");
   await page.waitForFunction(() => document.querySelector(".matrix-counts")?.textContent?.includes("3 matching / 3 working · 3 retained"));
   assert.equal(apiPaths.length, requestsBeforeReopen, "Reopening a paired saved run must not call the server or start a solver");

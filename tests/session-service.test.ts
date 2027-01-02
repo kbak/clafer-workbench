@@ -39,7 +39,7 @@ for (const backend of ["choco", "alloy", "z3"] as const) {
     assert.equal(zero.snapshot.generation.bounds!.named.A, 0); assert.equal(zero.snapshot.generation.boundsRevision, 1);
     const empty = await act({ kind: "next", count: 1 });
     const last = empty.events.filter(event => event.kind === "solutions").at(-1)!;
-    assert.equal(last.records[0]!.json, '{"elements":[]}'); assert.equal(last.bounds!.named.A, 0);
+    assert.equal(last.records[0]!.json, '{"formatVersion":2,"elements":[]}'); assert.equal(last.bounds!.named.A, 0);
     assert.deepEqual(empty.events.find(event => event.kind === "solutions"), original, "old results keep their original bounds");
     await act({ kind: "increment-scope", uid: "A", delta: 1 });
     const global = await act({ kind: "default-scope", value: backend === "choco" ? 2 : 0 });

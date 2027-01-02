@@ -26,8 +26,9 @@ assert.equal(reported.basePath, basePath);
 assert.equal(reported.toolchain.revision, revision);
 assert.equal(reported.toolchain.languageRevision, languageRevision);
 assert.equal(reported.toolchain.version, version);
-assert.match(reported.toolchain.compiler, /\bv0\.6\.2(?:\.|\s|$)/);
-assert.match(reported.toolchain.solver, /\bv0\.6\.2(?:\.|\s|$)/);
+const expectedVersion = new RegExp(`\\bv${version.replaceAll(".", "\\.")}(?:\\.|\\s|$)`);
+assert.match(reported.toolchain.compiler, expectedVersion);
+assert.match(reported.toolchain.solver, expectedVersion);
 for (const route of ["/ClaferIDE/", "/ClaferConfigurator/", "/ClaferMooVisualizer/"]) {
   assert.match(await (await get(route)).text(), /<title>Clafer Workbench<\/title>/);
 }

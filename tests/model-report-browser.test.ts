@@ -73,9 +73,10 @@ test("delayed imported Reference inspection keeps its captured target and native
   await writeFile(path.join(directory, "main.cfr"), "//# OPTIONS --import=lib.cfr\nA\n[no A]\n");
   await writeFile(path.join(directory, "lib.cfr"), "B ?\n");
   assert.equal(await page.locator("#clafer-model").isDisabled(), true);
-  await page.locator("#replace-draft").uncheck(); await page.locator("#source-files").click();
+  await page.locator("#source-files").click();
   const chooser = page.waitForEvent("filechooser"); await page.locator("#open-folder").click(); await (await chooser).setFiles(directory);
   await page.locator("#bundle-entry").selectOption("main.cfr"); await page.locator("#accept-bundle").click();
+  await page.locator("#confirm").waitFor({ state: "visible" }); await page.locator("#confirm-alternate").click();
   await page.waitForURL(/reference/); await page.locator("#backend").selectOption("alloy"); await page.locator("#run").click(); await ready(page);
   const before = await geometry(page);
   let release!: () => void, intercepted!: () => void;

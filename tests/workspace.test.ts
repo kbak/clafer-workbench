@@ -549,3 +549,31 @@ test("explicit Configure Reload captures loaded source/imports across editor cha
   assert.equal(w.sessionEvents(reset.ticket, committed), true);
   assert.throws(() => w.beginLoadedReload(original.ticket), /captured, ready/);
 });
+
+// [utest->req~workspace-handoff~1]
+test("proposeAlternate opens into Reference without replacing Draft and checks destination staleness", () => {
+  const w = new Workspace(source("InitialDraft\n"));
+  const primary = w.proposeOpen(source("Incoming\n"));
+  assert.equal(primary.destination.slot, "draft");
+  assert.equal(primary.requiresConfirmation, true);
+  const alt = w.proposeAlternate(primary.id);
+  assert.ok(alt);
+  assert.equal(alt.destination.slot, "reference");
+  assert.equal(alt.requiresConfirmation, false);
+  w.cancelOpen(primary.id);
+  assert.equal(w.open(alt.id, false), "opened");
+  assert.equal(w.active.slot, "reference");
+  assert.equal(text(w, { tool: "ide", slot: "draft" }), "InitialDraft\n");
+  assert.equal(text(w, { tool: "ide", slot: "reference" }), "Incoming\n");
+
+  const refPrimary = w.proposeOpen(source("Second\n"));
+  assert.equal(refPrimary.destination.slot, "reference");
+  const draftAlt = w.proposeAlternate(refPrimary.id);
+  assert.ok(draftAlt);
+  assert.equal(draftAlt.destination.slot, "draft");
+  assert.equal(draftAlt.requiresConfirmation, true);
+  w.editFile("model.cfr", "ChangedDraft\n", { tool: "ide", slot: "draft" });
+  assert.equal(w.open(draftAlt.id, true), "stale");
+  w.cancelOpen(refPrimary.id);
+  assert.equal(text(w, { tool: "ide", slot: "draft" }), "ChangedDraft\n");
+});

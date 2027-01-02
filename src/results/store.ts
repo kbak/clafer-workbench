@@ -126,16 +126,29 @@ export class ResultState {
       if (this.#byId.has(id)) throw new Error(`Duplicate concrete identity: ${id}`);
       const projectionPath = Object.freeze([...(parent?.projectionPath ?? []), declaration.uid]);
       if (!schema.hasChild(parent?.declarationUid ?? null, declaration.uid)) throw new Error(`Unknown declaration path: ${JSON.stringify(projectionPath)}`);
+      const sameWireReference = (actual: JsonValue | undefined, expected: string | null): boolean => {
+        const raw = actual ?? null;
+        if (raw === expected) return true;
+        const intAlias = (a: string, b: string) => (a === "int" || a === "integer") && (b === "int" || b === "integer");
+        if (typeof raw === "string" && typeof expected === "string") return intAlias(raw, expected);
+        if (expected === null && typeof raw === "string") {
+          const resolved = schema.reference(declaration.uid);
+          if (!resolved) return false;
+          if (resolved.primitive !== null) return raw === resolved.primitive || intAlias(raw, resolved.primitive);
+          if (resolved.targets.length === 1) return raw === resolved.targets[0];
+        }
+        return false;
+      };
       if (formatVersion === 2) {
         if ((item.ident !== undefined && string(item.ident) !== declaration.path.at(-1)) ||
           (item.super !== undefined && (item.super ?? null) !== shape.super) ||
-          (item.reference !== undefined && (item.reference ?? null) !== shape.wireReference) ||
+          (item.reference !== undefined && !sameWireReference(item.reference, shape.wireReference)) ||
           (item.cardMin !== undefined && integer(item.cardMin) !== shape.cardinality.min) ||
           (item.cardMax !== undefined && integer(item.cardMax) !== shape.cardinality.max)) {
           throw new Error(`Result metadata disagrees with declaration ${declaration.uid}`);
         }
       } else if (string(item.ident) !== declaration.path.at(-1) || (item.super ?? null) !== shape.super ||
-        (item.reference ?? null) !== shape.wireReference || integer(item.cardMin) !== shape.cardinality.min || integer(item.cardMax) !== shape.cardinality.max) {
+        !sameWireReference(item.reference, shape.wireReference) || integer(item.cardMin) !== shape.cardinality.min || integer(item.cardMax) !== shape.cardinality.max) {
         throw new Error(`Result metadata disagrees with declaration ${declaration.uid}`);
       }
       const node = Object.freeze({ id, parent: parent?.id ?? null, declarationUid: declaration.uid,

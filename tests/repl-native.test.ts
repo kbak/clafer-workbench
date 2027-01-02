@@ -59,7 +59,7 @@ for (const backend of ["choco", "alloy", "z3"] as const) {
     assert.match(replies[4]!.stdout, /A(?: scope)? = 0/);
     assert.match(replies[7]!.stdout, /A(?: scope)? = 1/);
     assert.equal(readSolutions(replies[5]!.stdout).records.length, 1);
-    assert.equal(readSolutions(replies[5]!.stdout).records[0]!.json, '{"elements":[]}');
+    assert.equal(readSolutions(replies[5]!.stdout).records[0]!.json, '{"formatVersion":2,"elements":[]}');
     if (backend === "alloy") assert.match(replies[13]!.stdout, /Integer range = -16\.\.15/);
     if (backend === "choco") assert.match(replies[14]!.stdout, /axInt\s+8/);
     for (const [index, reply] of replies.entries()) {

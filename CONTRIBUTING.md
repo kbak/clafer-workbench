@@ -14,7 +14,7 @@ Read `docs/intent.md`, the affected requirements in `docs/spec.md`, `docs/design
 npm run toolchain:prepare
 ```
 
-This checks out and builds the exact `chocosolver` / `clafer-frontend` **0.6.2** commit pinned in `src/toolchain/contract.ts`. Existing checkouts must match the pin and be clean. Set `MAVEN_EXECUTABLE` if Maven is not on `PATH`.
+This checks out and builds the exact `clafer-java` / `clafer-frontend` **0.7.0** commit pinned in `src/toolchain/contract.ts`. Existing checkouts must match the pin and be clean. Set `MAVEN_EXECUTABLE` if Maven is not on `PATH`.
 
 - Install Node dependencies and Chromium once:
 
@@ -30,7 +30,7 @@ npm run browser:install
 | Type-check TypeScript | `npm run typecheck` | Strict `tsc --noEmit` across `src/`, `server/`, `scripts/` and `tests/` |
 | Build bridges & shell | `npm run build` | Runs `scripts/build-native.ts` (`javac` against pinned JARs) and `scripts/build.ts` (`esbuild` bundle into `dist/`, ignored by git) |
 | Run unit tests (no Java/browser) | `npm run test:unit` | Pure contract, protocol, exact arithmetic, workspace, matrix, chart, saved-result, route and config tests |
-| Run native 0.6.2 integration tests | `npm run test:integration` | Real compiler, Choco/Alloy/Z3 REPL, import capture, assertions, temporal, optimization cache, corpus and deployment service tests (requires `CLAFER_TOOLCHAIN_ROOT`) |
+| Run native 0.7.0 integration tests | `npm run test:integration` | Real compiler, Choco/Alloy/Z3 REPL, import capture, assertions, temporal, optimization cache, corpus and deployment service tests (requires `CLAFER_TOOLCHAIN_ROOT`) |
 | Run Chromium browser tests | `npm run test:browser` | End-to-end Playwright workflows across Compact Dock, Matrix, IDE, Configure, Optimize charts, 500-declaration/12-level models and the 10,000-variant PT1 dataset |
 | Run native/browser verification suite | `npm test` (or `bash scripts/check.sh`) | Type-check, build, and all unit + integration + browser tests |
 | Build and smoke-test the container | `npm run test:container` | Requires Docker and Node 24; builds its own dependencies/toolchain and tests default and read-only deployments, health/version, legacy pages and native compile/solve. Separate CI job; not included in `npm test` |

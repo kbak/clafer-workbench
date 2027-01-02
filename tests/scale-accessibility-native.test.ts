@@ -22,7 +22,7 @@ function doc(id: string, entry: string, text: string): SourceDocument {
 }
 
 // [utest->req~scale-accessibility~1]
-test("complete 0.6.2 parity corpus covers static, relational, temporal, numeric and 1–5 objective catalogues", async () => {
+test("complete 0.7.0 parity corpus covers static, relational, temporal, numeric and 1–5 objective catalogues", async () => {
   const tc = toolchain();
 
   // 1. Static feature model (Configure catalogue)

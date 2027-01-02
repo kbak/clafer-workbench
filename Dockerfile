@@ -1,5 +1,5 @@
-# Reproducible multi-stage container build for Clafer Workbench (Clafer 0.6.2).
-# Stage 1 builds the pinned external 0.6.2 compiler and solver checkout from src/toolchain/contract.ts.
+# Reproducible multi-stage container build for Clafer Workbench (Clafer 0.7.0).
+# Stage 1 builds the pinned external 0.7.0 compiler and solver checkout from src/toolchain/contract.ts.
 FROM eclipse-temurin:21-jdk-noble AS toolchain-builder
 
 RUN apt-get update \
@@ -43,7 +43,7 @@ COPY THIRD_PARTY_NOTICES.md ./
 ENV CLAFER_TOOLCHAIN_ROOT=/opt/clafer-toolchain
 RUN npm run build && npm prune --omit=dev
 
-# Stage 3: minimal runtime image with Node 24, Java 21, Graphviz and the verified 0.6.2 toolchain.
+# Stage 3: minimal runtime image with Node 24, Java 21, Graphviz and the verified 0.7.0 toolchain.
 FROM eclipse-temurin:21-jdk-noble AS runtime
 
 RUN apt-get update \

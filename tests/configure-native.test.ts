@@ -57,17 +57,17 @@ for (const backend of ["choco", "alloy", "z3", "auto"] as const) {
 }
 for (const backend of ["alloy", "auto"] as const) {
   // [utest->req~configuration-batches~1]
-  test(`${backend}: final-only native Alloy reductions stay static in both finite and persistent configuration`, async t => {
+  test(`${backend}: final-only temporal Alloy models run as length-1 traces in both finite and persistent configuration`, async t => {
     const sessions = new SolverSessions({ client: native }); t.after(() => sessions.close());
     const model = source("final Feature\n[ G some Feature ]\n");
     const run = start(sessions, backend, model, 3), loaded = await run.ready();
     assert.equal(loaded.snapshot.generation.backend, "alloy"); assert.equal(loaded.snapshot.generation.declarations!.temporal, true);
-    assert.equal(loaded.snapshot.generation.declarations!.alloyTemporal, false); assert.equal(loaded.snapshot.generation.temporal, false);
-    assert.equal(loaded.snapshot.generation.bounds!.traceLength, undefined); assert.equal(records(loaded).length, 1);
-    assert.ok(records(loaded).every(r => r.kind === "instance")); assert.equal(loaded.snapshot.generation.outcome, "exhausted");
+    assert.equal(loaded.snapshot.generation.declarations!.alloyTemporal, true); assert.equal(loaded.snapshot.generation.temporal, true);
+    assert.equal(loaded.snapshot.generation.bounds!.traceLength, 1); assert.equal(records(loaded).length, 1);
+    assert.ok(records(loaded).every(r => r.kind === "trace")); assert.equal(loaded.snapshot.generation.outcome, "exhausted");
     const finite = await native.solve(model, { backend, tool: "configure", scope: 1, limit: 3 });
     assert.equal(finite.outcome.kind, "exhausted", JSON.stringify(finite)); assert.equal(finite.records.length, 1);
-    assert.ok(finite.records.every(r => r.kind === "instance"));
+    assert.ok(finite.records.every(r => r.kind === "trace"));
   });
 }
 // [utest->req~configuration-batches~1]

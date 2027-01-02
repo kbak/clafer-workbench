@@ -13,6 +13,7 @@ type LegacySeparator = "->" | "->=" | "=" | null;
 interface ParsedTextNode {
   readonly rawId: string;
   readonly canonicalId: string;
+  readonly qualified: boolean;
   readonly declaration: ResultDeclaration;
   readonly declaredType: string | null;
   readonly rawValue: string | null;
@@ -144,8 +145,6 @@ function parseLegacyLine(line: string): {
   indent: number;
   indentChar: " " | "\t" | null;
   rawId: string;
-  rawName: string;
-  counter: string | null;
   declaredType: string | null;
   rawValue: string | null;
   separator: LegacySeparator;
@@ -162,9 +161,9 @@ function parseLegacyLine(line: string): {
   if (!tokenMatch) throw new Error(`Malformed line in legacy saved data: ${rest.trim()}`);
   const rawId = tokenMatch[1]!;
   let tail = tokenMatch[2]!.trimStart();
-  const idParts = /^([^$]+)(?:\$([0-9]+))?$/u.exec(rawId);
-  if (!idParts) throw new Error(`Invalid concrete identity in legacy saved data: ${rawId}`);
-  const rawName = idParts[1]!, counter = idParts[2] ?? null;
+  if (!/^[^$]+(?:\$[0-9]+)?(?:__[^$]+(?:\$[0-9]+)?)*$/u.test(rawId)) {
+    throw new Error(`Invalid concrete identity in legacy saved data: ${rawId}`);
+  }
 
   let declaredType: string | null = null;
   let rawValue: string | null = null;
@@ -205,7 +204,7 @@ function parseLegacyLine(line: string): {
       throw new Error(`Unexpected trailing syntax in legacy saved data: ${rest.trim()}`);
     }
   }
-  return { indent, indentChar, rawId, rawName, counter, declaredType, rawValue, separator };
+  return { indent, indentChar, rawId, declaredType, rawValue, separator };
 }
 
 function serializeNode(node: ParsedTextNode, schema: ResultSchema, idMap: ReadonlyMap<string, string>, budget: ExpansionBudget): string {
@@ -214,6 +213,7 @@ function serializeNode(node: ParsedTextNode, schema: ResultSchema, idMap: Readon
     `"ident":${JSON.stringify(d.path.at(-1)!)}`,
     `"uid":${JSON.stringify(node.canonicalId)}`,
   ];
+  if (node.qualified) parts.push(`"declarationUid":${JSON.stringify(d.uid)}`);
   if (shape.super !== null) parts.push(`"super":${JSON.stringify(shape.super)}`);
   if (shape.wireReference !== null) parts.push(`"reference":${JSON.stringify(shape.wireReference)}`);
   parts.push(`"cardMin":${shape.cardinality.min}`, `"cardMax":${shape.cardinality.max}`);
@@ -282,14 +282,23 @@ function parseLegacyBlock(text: string, startAt: number, schema: ResultSchema, b
       }
     }
     const parentNode = stack.at(-1)?.node ?? null;
-    const declaration = resolveDeclaration(parsed.rawName, parentNode?.declaration.uid ?? null, schema);
-    const canonicalId = parsed.counter !== null ? `${declaration.uid}$${parsed.counter}` : declaration.uid;
+    const qualifiedPrefix = parentNode ? `${parentNode.rawId}__` : null;
+    const qualified = qualifiedPrefix !== null && parsed.rawId.startsWith(qualifiedPrefix);
+    const localToken = qualified ? parsed.rawId.slice(qualifiedPrefix!.length) : parsed.rawId;
+    const idParts = /^([^$]+)(?:\$([0-9]+))?$/u.exec(localToken);
+    if (!idParts) throw new Error(`Invalid concrete identity in legacy saved data: ${parsed.rawId}`);
+    const rawName = idParts[1]!, counter = idParts[2] ?? null;
+    const declaration = resolveDeclaration(rawName, parentNode?.declaration.uid ?? null, schema);
+    const canonicalId = qualified
+      ? parsed.rawId
+      : counter !== null ? `${declaration.uid}$${counter}` : declaration.uid;
     if (seenCanonical.has(canonicalId)) throw new Error(`Duplicate concrete identity in legacy instance ${instanceNumber}: ${canonicalId}`);
     seenCanonical.add(canonicalId);
     if (!idMap.has(parsed.rawId)) idMap.set(parsed.rawId, canonicalId);
     const node: ParsedTextNode = {
       rawId: parsed.rawId,
       canonicalId,
+      qualified,
       declaration,
       declaredType: parsed.declaredType,
       rawValue: parsed.rawValue,

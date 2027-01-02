@@ -18,10 +18,11 @@ test("browser switches per-tool catalogues, loads Reference without losing Draft
   await page.locator("#copy-example-import").click();
   await page.waitForFunction(() => document.querySelector("#notice")?.textContent?.includes("//# OPTIONS --import=Examples/simplePerson.cfr"));
 
-  // Preserve an edited Draft by loading an example into Reference.
+  // Preserve an edited Draft by loading an example into Reference via the confirmation dialog.
   await edit(page, "//# OPTIONS --import=Examples/simplePerson.cfr\nExtraNote ?\n");
-  await page.locator("#replace-draft").uncheck();
   await page.locator("#load-example").click();
+  await page.locator("#confirm").waitFor({ state: "visible" });
+  await page.locator("#confirm-alternate").click();
   await page.waitForFunction(() => document.querySelector('[data-slot="reference"]')?.getAttribute("aria-pressed") === "true");
   assert.equal(await page.locator("#filename").innerText(), "simplePerson.cfr");
 
@@ -38,7 +39,6 @@ test("browser switches per-tool catalogues, loads Reference without losing Draft
   assert.equal(await page.locator("#example-select option").count(), 15);
 
   // Selecting PT1 2000 Instances disables Import directive (dataset, not a .cfr import) and loads pt.cfr + 2000 instances without starting a solver.
-  await page.locator("#replace-draft").check();
   await page.locator("#example-select").selectOption("pt2000.data");
   assert.equal(await page.locator("#copy-example-import").isDisabled(), true);
   assert.equal(await page.locator("#copy-example-url").isEnabled(), true);
@@ -85,11 +85,11 @@ test("legacy base-prefixed routes and Wiki ?claferFileURL handoffs open the inte
   assert.equal(await source(page), wikiModel);
   assert.match(await page.locator("#notice").innerText(), /Opened linked model Vehicle\.cfr/);
 
-  // Header version badge enriches its tooltip from /clafer/api/version with verified 0.6.2 toolchain metadata.
+  // Header version badge enriches its tooltip from /clafer/api/version with verified 0.7.0 toolchain metadata.
   await page.waitForFunction(() => (document.querySelector(".version")?.getAttribute("title") ?? "").includes("Workbench"));
   const badgeTitle = await page.locator(".version").getAttribute("title");
   assert.match(badgeTitle ?? "", /Workbench /);
-  assert.match(badgeTitle ?? "", /v0\.6\.2/);
+  assert.match(badgeTitle ?? "", /v0\.7\.0/);
   assert.match(badgeTitle ?? "", /rev /);
 
   // Copy URL under /clafer base path retains the deployment prefix.

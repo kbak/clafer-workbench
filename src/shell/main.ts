@@ -35,12 +35,12 @@ const root = document.querySelector<HTMLElement>("#app")!;
 root.innerHTML = `
 <header class="header"><a class="brand" href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer <span>Workbench</span></a>
 <nav aria-label="Clafer tools"><button data-tool="ide" aria-pressed="true">IDE</button><button data-tool="configure" aria-pressed="false">Configure</button><button data-tool="optimize" aria-pressed="false">Optimize</button></nav>
-<span class="spacer"></span><span class="version">0.6.2</span><button id="help">Help</button></header>
+<span class="spacer"></span><span class="version">${TOOLCHAIN.version}</span><button id="help">Help</button></header>
 <div class="filebar"><button id="new-source">New</button><button id="open-source">Open model…</button><input id="file" type="file" accept=".cfr,.CFR" hidden>
 <button id="open-saved-run" title="Open a paired .clafer-run.json saved run into Draft or Reference">Open saved run…</button><input id="saved-run-file" type="file" accept=".json,.clafer-run.json" hidden>
 <button id="source-files">Files &amp; imports…</button><input id="folder" type="file" webkitdirectory multiple hidden>
 <span class="divider"></span><select id="example-select" aria-label="Tool examples"></select><button id="load-example" disabled>Load</button><button id="copy-example-url" title="Copy selected example URL" disabled>URL</button><button id="copy-example-import" title="Copy //# OPTIONS --import directive" disabled>Import</button>
-<span class="divider"></span><label class="check"><input id="replace-draft" type="checkbox" checked>Replace Draft</label><button id="save-source">Save source</button>
+<span class="divider"></span><button id="save-source">Save source</button>
 <span class="divider"></span><label>Copy source to <select id="copy-target" aria-label="Copy source destination"><option value="configure">Configure</option><option value="optimize">Optimize</option><option value="ide">IDE</option></select></label><button id="copy-source">Copy…</button>
 <span class="spacer"></span><button id="restore-layout">Restore layout</button></div>
 <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -49,7 +49,7 @@ root.innerHTML = `
 <div class="source-tabs" role="group" aria-label="Source document"><button data-slot="draft" aria-pressed="true">Draft</button><button data-slot="reference" aria-pressed="false" disabled>Reference</button><span class="spacer"></span><button id="undo" aria-label="Undo source edit">Undo</button><button id="redo" aria-label="Redo source edit">Redo</button></div>
 <label id="source-file-row" class="source-file-row" hidden>File <select id="source-file"></select><span id="entry-file-label" class="muted"></span></label><div id="editor" class="editor"></div><div class="source-foot"><span id="source-state"></span><button id="source-help" class="text-button">Source help</button></div></section>
 <section class="controls" aria-label="Compiler and solver"><div class="panelhead"><strong>Compiler &amp; solver</strong><span class="spacer"></span><button id="settings">Settings…</button></div>
-<div class="control-body"><div class="control-row"><label>Backend <select id="backend"><option value="auto" title="Delegate backend selection to native Clafer 0.6.2 (Choco for static integer/string models; Z3 for real/double; Alloy for temporal models)">Auto</option><option value="choco" title="Choco solver: static integer, decimal and string models in IDE, Configure and Optimize">Choco</option><option value="alloy" title="Alloy solver: static and temporal models (including Fork and Clafer Model) in IDE and Configure">Alloy</option><option value="z3" title="Z3 SMT solver: static, real/double, bitvector and temporal models in IDE, Configure and Optimize; no UI Max integer control">Z3</option></select></label><button id="compile">Compile</button><label id="run-optimization-label" hidden><input id="run-optimization" type="checkbox" checked>Run optimization</label><label id="use-cache-label" hidden><input id="use-cache" type="checkbox">Use cached results</label><button id="run" class="primary">Run</button><button id="cancel" title="Cancel compilation or model loading" disabled>Cancel</button></div>
+<div class="control-body"><div class="control-row"><label>Backend <select id="backend"><option value="auto" title="Delegate backend selection to native Clafer ${TOOLCHAIN.version} (Choco for static integer/string models; Z3 for real/double; Alloy for temporal models)">Auto</option><option value="choco" title="Choco solver: static integer, decimal and string models in IDE, Configure and Optimize">Choco</option><option value="alloy" title="Alloy solver: static and temporal models (including Fork and Clafer Model) in IDE and Configure">Alloy</option><option value="z3" title="Z3 SMT solver: static, real/double, bitvector and temporal models in IDE, Configure and Optimize; no UI Max integer control">Z3</option></select></label><button id="compile">Compile</button><label id="run-optimization-label" hidden><input id="run-optimization" type="checkbox" checked>Run optimization</label><label id="use-cache-label" hidden><input id="use-cache" type="checkbox">Use cached results</label><button id="run" class="primary">Run</button><button id="cancel" title="Cancel compilation or model loading" disabled>Cancel</button></div>
 <div class="control-row"><label id="scope-override-label" hidden><input id="scope-override" type="checkbox">Override scope</label><label>Scope <input id="scope" type="number" min="1" value="1"></label><button id="set-scope">Set</button><label id="scope-step-label">Step <input id="scope-step" type="number" value="1"></label><button id="inc-scope" title="Increment global scope by Step">Inc</button><label id="limit-label">Batch limit <input id="limit" type="number" min="1" value="1"></label><label id="integer-override-label" hidden><input id="integer-override" type="checkbox">Override integer</label><label id="integer-label" hidden>Max integer <input id="maxint" type="number"></label><button id="set-maxint">Set integer</button><button id="bounds">Scopes…</button></div>
 <div class="control-row" id="session-actions"><button id="add-instances" hidden>Add instances…</button><input id="saved-data" type="file" accept=".data,.json" hidden><button id="next">Next</button><button id="reload-model" title="Reload the loaded source and retained solver settings; clear configurations and feature choices">Reload</button><button id="check-all">Check all</button><label id="check-line-label">Line <input id="check-line" type="number" aria-label="Native assertion line" placeholder="all"></label><button id="check-line-run">Check line</button><button id="clafer-model">Clafer Model</button><button id="stop">Stop batch</button><button id="quit">Quit</button><button id="kill">Kill</button><button id="reconnect" hidden>Reconnect</button></div>
 <div id="effective-bounds" class="run-state"></div><div id="session-state" class="run-state" role="status"></div>
@@ -64,8 +64,8 @@ root.innerHTML = `
 </section></div>
 <div id="output-resizer" class="resizer horizontal" tabindex="0" role="separator" aria-label="Resize output" aria-orientation="horizontal" aria-valuemin="120" aria-valuemax="600" aria-valuenow="190"></div>
 <section class="output" aria-label="Output"><div class="panelhead"><strong>Output</strong><button id="output-help" aria-label="Output help">?</button><span id="output-source" class="muted"></span><span id="output-version" class="muted"></span><span class="spacer"></span><label class="check"><input id="follow" type="checkbox" checked>Follow</label><button id="copy-output">Copy</button><button id="save-output">Save</button><button id="clear-output">Clear…</button><button id="expand-output">Expand</button></div><div id="output-body" class="output-body"></div></section></main>
-<footer><span id="footer-target">Draft</span><span>Clafer 0.6.2 · local workspace</span></footer>
-<dialog id="confirm"><form method="dialog"><h2 id="confirm-title">Replace source?</h2><p id="confirm-message"></p><div class="dialog-actions"><button value="cancel" autofocus>Cancel</button><button id="confirm-accept" value="confirm" class="primary">Replace</button></div></form></dialog>`;
+<footer><span id="footer-target">Draft</span><span>Clafer ${TOOLCHAIN.version} · local workspace</span></footer>
+<dialog id="confirm"><form method="dialog"><h2 id="confirm-title">Replace source?</h2><p id="confirm-message"></p><div class="dialog-actions"><button value="cancel" autofocus>Cancel</button><button id="confirm-alternate" value="alternate" hidden></button><button id="confirm-accept" value="confirm" class="primary">Replace</button></div></form></dialog>`;
 
 // Use the full dock width for controls, keeping source usable at laptop widths.
 root.querySelector(".main")!.prepend(root.querySelector(".controls")!);
@@ -611,22 +611,49 @@ function download(text: string | Uint8Array, name: string, type = "text/plain"):
   const link = document.createElement("a"); link.href = url; link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-async function confirmAction(title: string, message: string, action = "Replace"): Promise<boolean> {
+async function chooseConfirmAction(title: string, message: string, action = "Replace", alternate?: string): Promise<"cancel" | "confirm" | "alternate"> {
   const dialog = element<HTMLDialogElement>("confirm");
-  if (dialog.open) return false;
+  if (dialog.open) return "cancel";
   element("confirm-title").textContent = title; element("confirm-message").textContent = message;
-  button("confirm-accept").textContent = action; dialog.returnValue = "cancel"; dialog.showModal();
-  return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true }));
+  button("confirm-accept").textContent = action;
+  const altButton = button("confirm-alternate");
+  altButton.hidden = !alternate;
+  if (alternate) altButton.textContent = alternate;
+  dialog.returnValue = "cancel"; dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener("close", () => {
+    resolve(dialog.returnValue === "confirm" ? "confirm" : dialog.returnValue === "alternate" && alternate ? "alternate" : "cancel");
+  }, { once: true }));
 }
-async function acceptOpen(proposal: OpenProposal): Promise<boolean> {
+async function confirmAction(title: string, message: string, action = "Replace"): Promise<boolean> {
+  return (await chooseConfirmAction(title, message, action)) === "confirm";
+}
+async function acceptOpen(proposal: OpenProposal, allowAlternate = true): Promise<boolean> {
   const { destination } = proposal;
-  if (proposal.requiresConfirmation && !await confirmAction(`Replace ${labels[destination.tool]} ${destination.slot}?`,
-    `Open ${proposal.title} here? The destination's source history and results will be replaced, and its active work will be cancelled.`)) {
-    workspace.cancelOpen(proposal.id); return false;
+  let chosen = proposal;
+  if (proposal.requiresConfirmation) {
+    const alt = allowAlternate ? workspace.proposeAlternate(proposal.id) : null;
+    const slotLabel = destination.slot === "draft" ? "Draft" : "Reference";
+    const altSlotLabel = alt?.destination.slot === "reference" ? "Reference" : "Draft";
+    const altLabel = alt ? `${alt.requiresConfirmation ? "Replace" : "Open in"} ${altSlotLabel}` : undefined;
+    const message = alt
+      ? `Open ${proposal.title} here? Replacing ${destination.slot} clears its source history and results and cancels active work, or ${alt.requiresConfirmation ? "replace" : "open in"} ${altSlotLabel} to keep ${slotLabel}.`
+      : `Open ${proposal.title} here? The destination's source history and results will be replaced, and its active work will be cancelled.`;
+    const decision = await chooseConfirmAction(`Replace ${labels[destination.tool]} ${destination.slot}?`, message, allowAlternate ? `Replace ${slotLabel}` : "Replace", altLabel);
+    if (decision === "cancel") {
+      workspace.cancelOpen(proposal.id);
+      if (alt) workspace.cancelOpen(alt.id);
+      return false;
+    }
+    if (decision === "alternate" && alt) {
+      workspace.cancelOpen(proposal.id);
+      chosen = alt;
+    } else if (alt) {
+      workspace.cancelOpen(alt.id);
+    }
   }
-  const opened = workspace.open(proposal.id, proposal.requiresConfirmation);
+  const opened = workspace.open(chosen.id, chosen.requiresConfirmation);
   if (opened === "stale") { notify("The destination changed while confirmation was open. Open or copy the model again."); return false; }
-  notify(`Opened ${proposal.title} in ${labels[destination.tool]} ${destination.slot}.`);
+  notify(`Opened ${chosen.title} in ${labels[chosen.destination.tool]} ${chosen.destination.slot}.`);
   writeRoute(); lastResultsKey = ""; render();
   return true;
 }
@@ -678,7 +705,7 @@ button("load-example").onclick = () => safe(async () => {
   const entry = findExample(tool, file);
   if (!entry) return;
   if (exampleRequest) workspace.cancelLoad(exampleRequest);
-  const slot = input("replace-draft").checked ? "draft" : "reference";
+  const slot = workspace.active.slot;
   const request = workspace.prepareOpen({ tool, slot });
   exampleRequest = request;
   notify(`Loading ${entry.label}…`);
@@ -724,7 +751,7 @@ root.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach(b => b.addEventL
 }));
 button("open-source").onclick = () => {
   if (openRequest) workspace.cancelLoad(openRequest);
-  openRequest = workspace.prepareOpen({ tool: workspace.active.tool, slot: input("replace-draft").checked ? "draft" : "reference" });
+  openRequest = workspace.prepareOpen({ tool: workspace.active.tool, slot: workspace.active.slot });
   input("file").value = ""; input("file").click();
 };
 input("file").addEventListener("cancel", () => { if (openRequest) workspace.cancelLoad(openRequest); openRequest = undefined; });
@@ -738,16 +765,13 @@ input("file").onchange = () => safe(async () => {
   await acceptOpen(proposal);
 });
 // [impl->req~saved-results~1]
-let savedRunSlot: "draft" | "reference" | undefined;
 button("open-saved-run").onclick = () => {
-  savedRunSlot = input("replace-draft").checked ? "draft" : "reference";
   input("saved-run-file").value = "";
   input("saved-run-file").click();
 };
-input("saved-run-file").addEventListener("cancel", () => { savedRunSlot = undefined; });
 input("saved-run-file").onchange = () => safe(async () => {
-  const file = input("saved-run-file").files?.[0], slot = savedRunSlot ?? (input("replace-draft").checked ? "draft" : "reference");
-  input("saved-run-file").value = ""; savedRunSlot = undefined;
+  const file = input("saved-run-file").files?.[0];
+  input("saved-run-file").value = "";
   if (!file) return;
   if (file.size > SAVED_RUN_BYTES) throw new Error("Saved run exceeds the 64 MiB import limit; existing workspace retained.");
   const bytes = await file.arrayBuffer();
@@ -755,10 +779,10 @@ input("saved-run-file").onchange = () => safe(async () => {
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
   catch { throw new Error("Saved run must be valid UTF-8; existing workspace retained."); }
   const bundle = decodeSavedRun(text);
-  const proposal = workspace.proposeSavedRun(bundle, { tool: bundle.provenance.tool, slot });
+  const proposal = workspace.proposeSavedRun(bundle);
   await acceptOpen(proposal);
 });
-button("new-source").onclick = () => safe(() => acceptOpen(workspace.proposeOpen({ title: "Untitled", entry: "model.cfr", files: { "model.cfr": "" } })));
+button("new-source").onclick = () => safe(() => acceptOpen(workspace.proposeOpen({ title: "Untitled", entry: "model.cfr", files: { "model.cfr": "" } }), false));
 button("copy-source").onclick = () => safe(() => acceptOpen(workspace.proposeCopy({ tool: select("copy-target").value as Tool, slot: "draft" })));
 button("save-source").onclick = () => {
   const captured = workspace.prepareSave(editor.file);
@@ -1111,13 +1135,13 @@ function showSourceFiles(): void {
   };
   button("open-folder").onclick = () => {
     if (folderRequest) workspace.cancelLoad(folderRequest);
-    folderRequest = workspace.prepareOpen({ tool: workspace.active.tool, slot: input("replace-draft").checked ? "draft" : "reference" });
+    folderRequest = workspace.prepareOpen({ tool: workspace.active.tool, slot: workspace.active.slot });
     input("folder").value = ""; input("folder").click();
   };
   button("load-url").onclick = () => safe(async () => {
     const url = input("source-url").value.trim();
     if (urlLoad) { workspace.cancelLoad(urlLoad.request); urlLoad.controller.abort(); }
-    const loading = { controller: new AbortController(), request: workspace.prepareOpen({ tool: workspace.active.tool, slot: input("replace-draft").checked ? "draft" : "reference" }) };
+    const loading = { controller: new AbortController(), request: workspace.prepareOpen({ tool: workspace.active.tool, slot: workspace.active.slot }) };
     urlLoad = loading; notify("Loading model URL…");
     try {
       const loaded = await client.loadSourceUrl(url, { signal: loading.controller.signal, onOutput: () => {} });
@@ -1259,7 +1283,7 @@ button("settings").onclick = () => {
 function welcomeEnabled(): boolean { try { return localStorage.getItem("clafer.welcome") !== "off"; } catch { return true; } }
 function showHelp(section?: "source" | "output"): void {
   const body = showOverlay("Working with Clafer");
-  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. Turning off Replace Draft loads a file into Reference. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Backends, formats and settings</h3><p>Backend chooses Auto (delegates to native Clafer 0.6.2: Choco for static integer/string models, Z3 for real/double, Alloy for temporal), Choco (static integer, decimal and string), Alloy (static and temporal, including Fork and Clafer Model; not Optimize) or Z3 (static, real/double, bitvector and temporal; no UI Max integer control). Compiler formats expose HTML (self-contained rendering and error diagnostics), JSON IR, Rich Explicit Clafer, Core Explicit Clafer with provenance, Alloy (.als), Model graph and CVL graph. Open Settings… to adjust scope inference (Disable, Fast or native/source default), IDE startup trace length, or Z3 per-check and encoding time limits.</p><h3>Scopes, integer bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Scope bounds object populations; an empty result is meaningful only within the effective bounds. In a live IDE or Configure session, Set updates the default scope, Step and Inc increase all scopes together, Max integer and Set integer adjust Choco/Alloy integer bounds (omitted for Z3), and Scopes… searches and updates individual named declaration scopes by path or native UID.</p><h3>Reload after editing</h3><p>Compile reloads the session captured when compilation starts. Current results remain visible while scopes and integer settings are restored. Cancel reload keeps the old session; Quit or Kill also stops its pending replacement. Editing or switching documents does not redirect a reload. Run details records transferred, new and omitted scopes. Reload output includes provisional startup results. In IDE and Configure, the Reload button reloads the loaded source with preserved scopes and settings, including when the editor has newer edits; use Compile to load edits. Configure resets to an empty matrix after restoration; press Get instances to generate again. Feature choices, removals and display state reset, while compatible value filters remain with transfer details.</p><h3>Inspect IDE solutions</h3><p>Text and Graph show the same retained solution. Diff defaults on and uses native comparison: structure between static instances, identity between consecutive trace states. Select an older solution to pause Follow latest; enable it to resume following new results. Text, DOT and SVG downloads use the selected full/Diff view. Raw Results and Output preserve native JSON and messages. Rendering cancellation does not stop enumeration.</p><h3>Temporal exploration</h3><p>For temporal models, Fork keeps the states before the chosen zero-based state; Next configuration asks for another time-invariant configuration. These commands use the active trace. When reading an older trace, Return to active trace makes that target explicit. Set length starts new bounds; previous traces retain their original bounds, and Next generates a new active trace. No alternative for a fork or configuration is separate from exhaustion of ordinary enumeration. The startup override is in Settings; static models omit trace controls.</p><h3>Check assertions</h3><p>Check all uses the loaded model, including when the editor has newer edits. Check line preserves native selection: Choco/Alloy match local spans across source files, while Z3 uses starting lines in the combined model. Blank or non-positive means all. The Assertions view retains each check and its bounds; Text/Graph opens its matching witness. Witnesses do not replace the active trace used by Fork. No counterexample within bounds is not an unbounded proof, and an infeasible model makes those results vacuous. Quit waits for a check to finish; Kill interrupts it and retains completed output.</p><h3>Loaded Clafer Model</h3><p>For a loaded Alloy IDE or Configure session, Clafer Model prints its native source lines, scopes and unsat markings in Output and retains the report in Loaded model. Reading or downloading a report does not advance search. Reports keep their original bounds after settings or source edits. Missing unsat markings do not establish feasibility; Compiler contains the separate compilation exports.</p><h3>Configure batches</h3><p>Run generates the requested batch; Get instances appends another batch to the same loaded model. Batch progress counts received records for that request. Retained totals and matching matrix variants are separate. Feature/value filters and removed variants stay in place while results append. Stop finishes the current search and keeps the solver ready; Quit waits and closes it, while Kill interrupts. Constraints copies or downloads Require/Exclude choices from the loaded model; paste them at top level, Compile and Get instances. Value filters remain separate. Ambiguous and reference-traversing paths require a manual constraint. Static configurations have no states. Temporal configuration searches at length one; an empty search does not establish infeasibility at longer lengths.</p><h3>Saved optimization data</h3><p>Uncheck Run optimization and use Load model to establish a static model without solving. Add instances appends native JSON .data records, legacy text .data files or compatible saved runs to that captured model, including when the editor has newer edits. Native text does not escape multiline strings: use native JSON or a paired saved run for string-valued models, or JSON-quoted legacy strings after =. Each complete file is checked before any records are added; failure keeps the previous analysis. Imported records have unknown provenance and do not establish feasibility, optimality or a complete Pareto front. Finish or Quit a live optimization before adding files.</p><h3>Matrix, exports and examples</h3><p>Matrix Find uses case-insensitive OR across space- or comma-separated terms matching feature names, full paths, UIDs and matching valued cells. Matrix filters features (Any/Require/Exclude), reference values (case-sensitive regex with semicolon OR), exact numeric ranges and sorting without calling the solver or changing source. Reset filters clears feature, value, objective and Variant ID filters while keeping search, expansion, sort, removals and selection intact. Removing a variant hides it from the working set while retaining the original record; Undo removal restores its position and identity. Distinct dims uniform rows across all matching variants across every page without deleting variants. Export… chooses explicitly between All retained, Working, Matching and (in Optimize) Selected records, exporting lossless .data or a self-contained paired .clafer-run.json bundle that reopens via Open saved run… without starting a solver. Each tool provides its own example catalogue with Load, deployment-prefix-aware URL and //# OPTIONS --import=Examples/… Import actions.</p><h3>Optimize and Split View</h3><p>Optimize searches the full static Pareto front using Auto, Choco or Z3. Override scope and integer bounds explicitly, or uncheck each override to use native/source settings. The reported effective bounds belong to the retained front. Objectives shows every native goal, expression and min/max direction. Bubble, Parallel, Spider, Compare and Matrix share live hover, selection and exact filters; on desktop widths, toggle Split to view two coordinated Optimize views side by side (for example Bubble + Parallel or Bubble + Matrix). Stop finishes the current point; Continue resumes the same search. Quit or Kill retains completed points as a partial result unless exhaustion was already established. Models without objectives enumerate feasible instances. Compile inspects edited source without replacing an optimization; use a new Optimize run for changes.</p><h3 id="help-output-section">Arrange the workspace and Output</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. In Output, Follow tails new messages (scrolling or selecting text pauses Follow automatically), Copy copies displayed text, Save downloads it, Clear… clears the displayed log after confirmation without erasing Run details, and Expand gives Output more vertical space.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
+  body.innerHTML = `<h2>Source, analysis, output.</h2><p>Write a model on the left. Compile to inspect a representation, or run a bounded batch to generate results. Compiler and solver messages remain in Output.</p><h3 id="help-source-section">Keep your work separate</h3><p>Draft and Reference have independent source histories and results. When opening a model over a non-empty Draft, choose Open in Reference to keep Draft unchanged. IDE, Configure and Optimize retain their own workspaces; use Copy source to move a model explicitly.</p><h3>Backends, formats and settings</h3><p>Backend chooses Auto (delegates to native Clafer ${TOOLCHAIN.version}: Choco for static integer/string models, Z3 for real/double, Alloy for temporal), Choco (static integer, decimal and string), Alloy (static and temporal, including Fork and Clafer Model; not Optimize) or Z3 (static, real/double, bitvector and temporal; no UI Max integer control). Compiler formats expose HTML (self-contained rendering and error diagnostics), JSON IR, Rich Explicit Clafer, Core Explicit Clafer with provenance, Alloy (.als), Model graph and CVL graph. Open Settings… to adjust scope inference (Disable, Fast or native/source default), IDE startup trace length, or Z3 per-check and encoding time limits.</p><h3>Scopes, integer bounds and results</h3><p>A batch limit ends enumeration without proving exhaustion. Scope bounds object populations; an empty result is meaningful only within the effective bounds. In a live IDE or Configure session, Set updates the default scope, Step and Inc increase all scopes together, Max integer and Set integer adjust Choco/Alloy integer bounds (omitted for Z3), and Scopes… searches and updates individual named declaration scopes by path or native UID.</p><h3>Reload after editing</h3><p>Compile reloads the session captured when compilation starts. Current results remain visible while scopes and integer settings are restored. Cancel reload keeps the old session; Quit or Kill also stops its pending replacement. Editing or switching documents does not redirect a reload. Run details records transferred, new and omitted scopes. Reload output includes provisional startup results. In IDE and Configure, the Reload button reloads the loaded source with preserved scopes and settings, including when the editor has newer edits; use Compile to load edits. Configure resets to an empty matrix after restoration; press Get instances to generate again. Feature choices, removals and display state reset, while compatible value filters remain with transfer details.</p><h3>Inspect IDE solutions</h3><p>Text and Graph show the same retained solution. Diff defaults on and uses native comparison: structure between static instances, identity between consecutive trace states. Select an older solution to pause Follow latest; enable it to resume following new results. Text, DOT and SVG downloads use the selected full/Diff view. Raw Results and Output preserve native JSON and messages. Rendering cancellation does not stop enumeration.</p><h3>Temporal exploration</h3><p>For temporal models, Fork keeps the states before the chosen zero-based state; Next configuration asks for another time-invariant configuration. These commands use the active trace. When reading an older trace, Return to active trace makes that target explicit. Set length starts new bounds; previous traces retain their original bounds, and Next generates a new active trace. No alternative for a fork or configuration is separate from exhaustion of ordinary enumeration. The startup override is in Settings; static models omit trace controls.</p><h3>Check assertions</h3><p>Check all uses the loaded model, including when the editor has newer edits. Check line preserves native selection: Choco/Alloy match local spans across source files, while Z3 uses starting lines in the combined model. Blank or non-positive means all. The Assertions view retains each check and its bounds; Text/Graph opens its matching witness. Witnesses do not replace the active trace used by Fork. No counterexample within bounds is not an unbounded proof, and an infeasible model makes those results vacuous. Quit waits for a check to finish; Kill interrupts it and retains completed output.</p><h3>Loaded Clafer Model</h3><p>For a loaded Alloy IDE or Configure session, Clafer Model prints its native source lines, scopes and unsat markings in Output and retains the report in Loaded model. Reading or downloading a report does not advance search. Reports keep their original bounds after settings or source edits. Missing unsat markings do not establish feasibility; Compiler contains the separate compilation exports.</p><h3>Configure batches</h3><p>Run generates the requested batch; Get instances appends another batch to the same loaded model. Batch progress counts received records for that request. Retained totals and matching matrix variants are separate. Feature/value filters and removed variants stay in place while results append. Stop finishes the current search and keeps the solver ready; Quit waits and closes it, while Kill interrupts. Constraints copies or downloads Require/Exclude choices from the loaded model; paste them at top level, Compile and Get instances. Value filters remain separate. Ambiguous and reference-traversing paths require a manual constraint. Static configurations have no states. Temporal configuration searches at length one; an empty search does not establish infeasibility at longer lengths.</p><h3>Saved optimization data</h3><p>Uncheck Run optimization and use Load model to establish a static model without solving. Add instances appends native JSON .data records, legacy text .data files or compatible saved runs to that captured model, including when the editor has newer edits. Native text does not escape multiline strings: use native JSON or a paired saved run for string-valued models, or JSON-quoted legacy strings after =. Each complete file is checked before any records are added; failure keeps the previous analysis. Imported records have unknown provenance and do not establish feasibility, optimality or a complete Pareto front. Finish or Quit a live optimization before adding files.</p><h3>Matrix, exports and examples</h3><p>Matrix Find uses case-insensitive OR across space- or comma-separated terms matching feature names, full paths, UIDs and matching valued cells. Matrix filters features (Any/Require/Exclude), reference values (case-sensitive regex with semicolon OR), exact numeric ranges and sorting without calling the solver or changing source. Reset filters clears feature, value, objective and Variant ID filters while keeping search, expansion, sort, removals and selection intact. Removing a variant hides it from the working set while retaining the original record; Undo removal restores its position and identity. Distinct dims uniform rows across all matching variants across every page without deleting variants. Export… chooses explicitly between All retained, Working, Matching and (in Optimize) Selected records, exporting lossless .data or a self-contained paired .clafer-run.json bundle that reopens via Open saved run… without starting a solver. Each tool provides its own example catalogue with Load, deployment-prefix-aware URL and //# OPTIONS --import=Examples/… Import actions.</p><h3>Optimize and Split View</h3><p>Optimize searches the full static Pareto front using Auto, Choco or Z3. Override scope and integer bounds explicitly, or uncheck each override to use native/source settings. The reported effective bounds belong to the retained front. Objectives shows every native goal, expression and min/max direction. Bubble, Parallel, Spider, Compare and Matrix share live hover, selection and exact filters; on desktop widths, toggle Split to view two coordinated Optimize views side by side (for example Bubble + Parallel or Bubble + Matrix). Stop finishes the current point; Continue resumes the same search. Quit or Kill retains completed points as a partial result unless exhaustion was already established. Models without objectives enumerate feasible instances. Compile inspects edited source without replacing an optimization; use a new Optimize run for changes.</p><h3 id="help-output-section">Arrange the workspace and Output</h3><p>Drag a divider or focus it and use arrow keys. Widen and Expand keep source and Output present. Restore layout resets pane sizes. In Output, Follow tails new messages (scrolling or selecting text pauses Follow automatically), Copy copies displayed text, Save downloads it, Clear… clears the displayed log after confirmation without erasing Run details, and Expand gives Output more vertical space.</p><p>Find: Ctrl/Cmd+F in the editor. Undo/redo remain specific to each source. Close this panel with Escape.</p><label class="check"><input id="welcome-preference" type="checkbox">Show this help on startup</label><p><a href="https://gsdlab.github.io/clafer-website/" target="_blank" rel="noopener">Clafer documentation</a></p>`;
   if (section) element(`help-${section}-section`).scrollIntoView({ block: "start" });
   input("welcome-preference").checked = welcomeEnabled();
   input("welcome-preference").onchange = () => { try { localStorage.setItem("clafer.welcome", input("welcome-preference").checked ? "on" : "off"); } catch { notify("The browser could not save this preference."); } };
@@ -1304,7 +1328,7 @@ async function loadIncomingModelLink(rawUrl: string, targetTool: Tool): Promise<
           return;
         }
       } else {
-        await acceptOpen(proposal);
+        await acceptOpen(proposal, false);
         return;
       }
     }
@@ -1315,7 +1339,7 @@ async function loadIncomingModelLink(rawUrl: string, targetTool: Tool): Promise<
       notify(`Opened linked model ${loaded.title} from ${resolvedUrl} in ${labels[targetTool]} reference (Draft preserved).`);
       writeRoute(true); lastResultsKey = ""; render();
     } else {
-      await acceptOpen(fallback);
+      await acceptOpen(fallback, false);
     }
   } catch (error) {
     notify(`Could not load linked model (${resolvedUrl}): ${error instanceof Error ? error.message : String(error)}`);
@@ -1360,4 +1384,4 @@ void fetch(`${apiBase}/api/version`, { cache: "no-store" })
       outputVersion.title = summary;
     }
   })
-  .catch(() => { /* Keep static 0.6.2 indicator if offline. */ });
+  .catch(() => { /* Keep static version indicator if offline. */ });

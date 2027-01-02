@@ -108,8 +108,8 @@ async function withWorkspace<T>(source: SourceDocument, action: (entry: string, 
 }
 
 export function installationFromRoot(root: string): ToolchainInstallation {
-  return { sourceRoot: path.resolve(root), compilerJar: path.resolve(root, "frontend/target/clafer-frontend-0.6.2-jar-with-dependencies.jar"),
-    solverJar: path.resolve(root, "solver/target/clafersg-0.6.2-jar-with-dependencies.jar") };
+  return { sourceRoot: path.resolve(root), compilerJar: path.resolve(root, `frontend/target/clafer-frontend-${TOOLCHAIN.version}-jar-with-dependencies.jar`),
+    solverJar: path.resolve(root, `solver/target/clafersg-${TOOLCHAIN.version}-jar-with-dependencies.jar`) };
 }
 
 export class ClaferToolchain {
@@ -140,10 +140,11 @@ export class ClaferToolchain {
     }
     const changes = await runProcess("git", ["status", "--porcelain"], { cwd: this.installation.sourceRoot, timeoutMs: 10_000 });
     if (changes.code !== 0 || changes.stdout.trim() !== "") throw new Error("The installed toolchain source has local changes");
+    const expectedVersion = new RegExp(`\\bv${TOOLCHAIN.version.replaceAll(".", "\\.")}(?:\\.|\\s|$)`);
     const versions = await Promise.all([this.installation.compilerJar, this.installation.solverJar].map(async jar => {
       await access(jar);
       const result = await runProcess(this.installation.java ?? "java", ["-jar", jar, "--version"], { cwd: tmpdir(), timeoutMs: 10_000 });
-      if (result.end !== "exited" || result.code !== 0 || !/\bv0\.6\.2(?:\.|\s|$)/.test(result.stdout)) {
+      if (result.end !== "exited" || result.code !== 0 || !expectedVersion.test(result.stdout)) {
         throw new Error(`Expected Clafer ${TOOLCHAIN.version}: ${result.stderr || result.stdout || result.error || result.end}`);
       }
       return result.stdout.trim();

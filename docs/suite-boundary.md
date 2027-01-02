@@ -1,10 +1,10 @@
 # Clafer Suite Boundary
 
-Clafer Workbench unifies the three browser analysis applications—**Clafer IDE**, **Clafer Configurator**, and **Clafer Multi-Objective Visualizer (Optimize)**—over the pinned Clafer 0.6.2 toolchain. Adjacent authoring, literate-wiki, and automation tools stay separate and complementary.
+Clafer Workbench unifies the three browser analysis applications—**Clafer IDE**, **Clafer Configurator**, and **Clafer Multi-Objective Visualizer (Optimize)**—over the pinned Clafer 0.7.0 toolchain. Adjacent authoring, literate-wiki, and automation tools stay separate and complementary.
 
 ## Owned by Clafer Workbench
 
-- Unified browser shell (`IDE`, `Configure`, `Optimize`) with shared Draft/Reference source workspaces, raw native Output, and persistent Clafer 0.6.2 compiler/solver sessions.
+- Unified browser shell (`IDE`, `Configure`, `Optimize`) with shared Draft/Reference source workspaces, raw native Output, and persistent Clafer 0.7.0 compiler/solver sessions.
 - Legacy browser entry points and bookmarked routes:
   - `/ide`, `/ClaferIDE` → IDE
   - `/config`, `/ClaferConfigurator` → Configure
@@ -23,7 +23,7 @@ Clafer Workbench unifies the three browser analysis applications—**Clafer IDE*
 ### VS Code Extension & Language Server (parity row W04)
 
 - **Remains in `clafer-vscode` / `clafer-ls`:** Full IDE authoring, semantic jump-to-definition, workspace symbols, completion, inline diagnostics, and local project management.
-- **Boundary contract:** Both VS Code and Clafer Workbench target the same Clafer 0.6.2 `.cfr` syntax, `--import` conventions, compiler representations, and solver outputs. Models authored in VS Code open directly in the workbench via local file, folder bundle, or URL, and edited `.cfr` sources or generated constraints export back cleanly for VS Code.
+- **Boundary contract:** Both VS Code and Clafer Workbench target the same Clafer 0.7.0 `.cfr` syntax, `--import` conventions, compiler representations, and solver outputs. Models authored in VS Code open directly in the workbench via local file, folder bundle, or URL, and edited `.cfr` sources or generated constraints export back cleanly for VS Code.
 
 ### CLI & Agent Skills (parity row W05)
 

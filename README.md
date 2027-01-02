@@ -1,6 +1,6 @@
 # Clafer Workbench
 
-A shared web workbench for the **Clafer IDE**, **Clafer Configurator** and **Clafer Multi-Objective Visualizer (Optimize)**, targeting the pinned Clafer and chocosolver **0.6.2** toolchain.
+A shared web workbench for the **Clafer IDE**, **Clafer Configurator** and **Clafer Multi-Objective Visualizer (Optimize)**, targeting the pinned Clafer and `clafer-java` **0.7.0** toolchain.
 
 Compact Dock is the accepted workspace layout: explicit IDE, Configure and Optimize modes keep Source, applicable bounds/controls and raw Output visible and stationary across tool switches, errors, overlays and chart exploration. Draft and Reference retain independent edit histories, settings, output and results, with explicit confirmation before source replacement or cross-tool handoff.
 
@@ -17,7 +17,7 @@ Compact Dock is the accepted workspace layout: explicit IDE, Configure and Optim
 
 ### Local loopback server
 
-1. Prepare the pinned external 0.6.2 toolchain as described in [Contributing](CONTRIBUTING.md) (`CLAFER_TOOLCHAIN_ROOT=/abs/path/outside/repo npm run toolchain:prepare`).
+1. Prepare the pinned external 0.7.0 toolchain as described in [Contributing](CONTRIBUTING.md) (`CLAFER_TOOLCHAIN_ROOT=/abs/path/outside/repo npm run toolchain:prepare`).
 2. Install dependencies, build the browser bundle and native bridges, and start the service:
 
 ```bash
@@ -31,8 +31,8 @@ Open the loopback URL printed by the server (default `http://127.0.0.1:4173`). C
 ### Reproducible container
 
 ```bash
-docker build -t clafer-workbench:0.6.2 .
-docker run --rm -p 127.0.0.1:4173:4173 clafer-workbench:0.6.2
+docker build -t clafer-workbench:0.7.0 .
+docker run --rm -p 127.0.0.1:4173:4173 clafer-workbench:0.7.0
 ```
 
 ## Capabilities
@@ -46,13 +46,13 @@ docker run --rm -p 127.0.0.1:4173:4173 clafer-workbench:0.6.2
 
 | Area | Modules | Responsibility |
 |---|---|---|
-| Toolchain contract & protocol | `src/toolchain/{contract,commands,protocol}.ts` | Pinned 0.6.2 revision, backend defaults/validation, argv builders and conservative completion parsing |
+| Toolchain contract & protocol | `src/toolchain/{contract,commands,protocol}.ts` | Pinned 0.7.0 revision, backend defaults/validation, argv builders and conservative completion parsing |
 | Workspace & operations | `src/workspace/{workspace,operations}.ts` | Independent per-tool Draft/Reference histories, immutable operation captures, source-only handoffs and reload targeting |
 | Persistent sessions contract | `src/sessions/{contract,protocol,interruption,scope-transfer}.ts` | Typed REPL actions, bounds/outcome protocol, structured Z3/service interruption metadata and path-based scope transfer |
 | Result store, matrix & charts | `src/results/{json,exact,schema,store,analysis,matrix,constraints,selection,objectives,objective-model,range-bound,chart-scale,chart-viewport,bubble,parallel,spider,saved-data,saved-run,views}.ts` | Lossless JSON/exact arithmetic, declaration projection, shared matrix model, feature constraints, exact objective evaluation, chart models and `.data`/`.clafer-run.json` codecs |
 | Compatibility & catalogues | `src/compat/{catalogues,routes}.ts`, `examples/{ide,configure,optimize}/` | Migrated per-tool example catalogues, gzip-stored PT1 datasets, legacy route aliases, base-path handling and Wiki handoffs |
 | Browser transport & editor | `src/client/{native-client,solver-session}.ts`, `src/editor/clafer-mode.js` | NDJSON streaming operations, epoch-checked session polling/reconnect and Ace Clafer syntax/folding mode |
 | Compact Dock UI shell | `src/shell/{main,style.css,layout,editor,console,source-bundle,compiler-view,solution-view,assertions-view,model-report,matrix-view,optimization-view,objective-values-view,bubble-view,parallel-view,spider-view,comparison-view,chart-inspector}.ts` | Anchored Source/Output dock, ARIA dialog focus-trapped overlays, keyboard-accessible views and O(1) incremental chart updates |
-| Node service & native bridges | `server/{main,config,http,toolchain,compiler,imports,import-cache,declarations,examples,process,repl-process,native-session,sessions,session-transfer,temporal,assertions,model-report,solution-view,optimization-cache}.ts`, `server/native/org/clafer/**` | Validated deployment config, `/api/health` & `/api/version`, origin-checked HTTP transport, session/cache ownership and thin Java bridges over the pinned 0.6.2 JARs |
+| Node service & native bridges | `server/{main,config,http,toolchain,compiler,imports,import-cache,declarations,examples,process,repl-process,native-session,sessions,session-transfer,temporal,assertions,model-report,solution-view,optimization-cache}.ts`, `server/native/org/clafer/**` | Validated deployment config, `/api/health` & `/api/version`, origin-checked HTTP transport, session/cache ownership and thin Java bridges over the pinned 0.7.0 JARs |
 | Build & packaging | `scripts/{prepare-toolchain,build-native,build,check.sh}`, `Dockerfile`, `.dockerignore` | Pinned toolchain preparation, Java bridge compilation, esbuild bundling, CI check runner and multi-stage container build |
-| Verification suites | `tests/*.test.ts` | Unit, native 0.6.2 integration and Playwright Chromium acceptance suites covering every requirement and parity workflow |
+| Verification suites | `tests/*.test.ts` | Unit, native 0.7.0 integration and Playwright Chromium acceptance suites covering every requirement and parity workflow |

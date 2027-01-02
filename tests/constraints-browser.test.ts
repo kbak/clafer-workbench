@@ -80,8 +80,8 @@ test('ambiguous inherited and reference-traversing choices explain why complete 
   assert.equal(await page.getByRole('button', { name: 'Save constraints', exact: true }).isDisabled(), true);
   assert.equal(await source(page), model); assert.deepEqual(await boxes(page), before); await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('combobox', { name: 'Choice for Item/f', exact: true }).nth(1).inputValue(), 'require');
-  await configure(page, 'Target\n  f ?\nref -> Target\n  f ?\n');
-  await page.getByRole('combobox', { name: 'Choice for ref/f', exact: true }).selectOption('require');
-  assert.equal(await constraints(page), ''); assert.match(await page.locator('.constraint-issues').innerText(), /reference-valued ref/);
+  await configure(page, 'Target\n  f ?\nlink -> Target\n  f ?\n');
+  await page.getByRole('combobox', { name: 'Choice for link/f', exact: true }).selectOption('require');
+  assert.equal(await constraints(page), ''); assert.match(await page.locator('.constraint-issues').innerText(), /reference-valued link/);
   await anchors(page); assert.deepEqual(await boxes(page), before);
 });

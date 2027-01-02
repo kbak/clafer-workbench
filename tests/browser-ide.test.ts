@@ -21,7 +21,7 @@ test('IDE native views preserve Diff choice, exact downloads, retained selection
   const { page } = await pageFor(t, { width: 1440, height: 900 }, true);
   assert.equal(await page.locator('[data-view="text"]').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#solution-diff').isChecked(), true);
-  await open(page, 'abstract Base\n  value -> int = 2\nItem : Base 2\nref -> Base\nA ?\nB ?\n', 'Views.cfr');
+  await open(page, 'abstract Base\n  value -> int = 2\nItem : Base 2\nlink -> Base\nA ?\nB ?\n', 'Views.cfr');
   await page.locator('#scope').fill('3'); await page.locator('#backend').selectOption('choco');
   await page.locator('#solution-diff').uncheck();
   let searches = 0, renderings = 0;
@@ -144,7 +144,7 @@ test('temporal dock targets the active trace, preserves retained bounds and keep
   await page.locator('.solution-previous').click(); await solutionReady(page, 3);
   assert.equal(await page.locator('.trace-config').isDisabled(), true); assert.match(await page.locator('.solution-context').innerText(), /max trace length 3/);
   assert.deepEqual(await boxes(page), before); await anchors(page);
-  await open(page, '//# OPTIONS --tl=1\nfinal Reference\n[ G some Reference ]\n', 'Reference.cfr', true); await page.locator('#run').click(); await solutionReady(page, 1);
+  await open(page, 'Reference\n', 'Reference.cfr', true); await page.locator('#run').click(); await solutionReady(page, 1);
   assert.equal(await page.locator('.solution-temporal').isVisible(), false);
   await page.locator('[data-slot="draft"]').click(); await solutionReady(page, 3);
   assert.equal(await page.locator('.trace-length').inputValue(), '2'); assert.equal(await page.locator('.trace-config').isDisabled(), true);

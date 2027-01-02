@@ -25,7 +25,7 @@ for (const backend of ["choco", "alloy", "z3"] as const) {
   // [utest->req~result-schema~1]
   // [utest->req~result-store~1]
   test(`${backend}: native inheritance, repeated instances and concrete references share the captured schema`, async () => {
-    const result = await toolchain.solve(source("abstract Base\n  value -> int = 2\nItem : Base 2\nref -> Base\n"), { backend, tool: "ide", limit: 1, scope: 3 });
+    const result = await toolchain.solve(source("abstract Base\n  value -> int = 2\nItem : Base 2\nlink -> Base\n"), { backend, tool: "ide", limit: 1, scope: 3 });
     const data = dataset(result), state = data.records[0]!.states[0]!;
     const base = data.schema.declarations.find(d => d.path.join("/") === "Base")!;
     const item = data.schema.declarations.find(d => d.path.join("/") === "Item")!;
@@ -59,12 +59,12 @@ test("native Z3 exact integers, reals, decimals, doubles, strings and bitvectors
 // [utest->req~result-values~1]
 // [utest->req~matrix-filters~1]
 // [utest->req~objective-values~1]
-test("native Choco quoted decimals and Z3 numeric decimals agree across store, matrix, import, objectives and solution views", async () => {
+test("native Choco and Z3 decimals agree across store, matrix, import, objectives and solution views", async () => {
   const model = source("abstract Weight -> decimal\nx : Weight\n[ x = -2.5 || x = 0.1 || x = 1.25 ]\ny -> decimal = 0.1\n<< min x >>\n<< max x >>\n");
   const chocoResult = await toolchain.solve(model, { backend: "choco", tool: "optimize", limit: 10 });
   const z3Result = await toolchain.solve(model, { backend: "z3", tool: "optimize", limit: 10 });
-  // Confirm the native wire divergence itself: Choco quotes decimals while Z3 writes JSON numbers.
-  assert.match(chocoResult.records[0]!.json, /"value":"-?[0-9]+(?:\.[0-9]+)?"/u);
+  // Confirm both 0.7.0 backends write JSON numbers for decimals.
+  assert.match(chocoResult.records[0]!.json, /"value":-?[0-9]+(?:\.[0-9]+)?/u);
   assert.match(z3Result.records[0]!.json, /"value":-?[0-9]+(?:\.[0-9]+)?/u);
   const choco = dataset(chocoResult), z3 = dataset(z3Result);
   assert.equal(choco.records.length, 3); assert.equal(z3.records.length, 3);
@@ -87,12 +87,12 @@ test("native Choco quoted decimals and Z3 numeric decimals agree across store, m
   assert.deepEqual(chocoView.all, ["-2.5", "0.1", "1.25"]);
   assert.deepEqual(chocoView, z3View);
   assert.deepEqual(choco.exportRecords("retained"), chocoResult.records);
-  // Saved-data round trip preserves Choco's quoted records and atomically rejects malformed quoted decimals.
+  // Saved-data round trip preserves records and atomically rejects malformed quoted decimals (0.6.x compatibility).
   const exported = choco.exportRecords("retained").map(r => r.json).join("\n");
   const reimported = new ResultDataset(choco.association, chocoResult.declarations!);
   reimported.append(choco.association, savedData(exported));
   assert.deepEqual(reimported.exportRecords("retained"), chocoResult.records);
-  const corrupt = chocoResult.records[0]!.json.replace(/"value":"([^"]+)"/u, '"value":"not-a-decimal"');
+  const corrupt = chocoResult.records[0]!.json.replace(/"value":(-?[0-9]+(?:\.[0-9]+)?)/u, '"value":"not-a-decimal"');
   assert.throws(() => reimported.append(choco.association, savedData(corrupt)), /Invalid exact decimal/);
   assert.equal(reimported.records.length, 3);
   // Native SolutionView accepts Choco decimal records without error.
@@ -104,7 +104,7 @@ test("native Choco quoted decimals and Z3 numeric decimals agree across store, m
     record: chocoResult.records[0]!,
     previous: null,
   });
-  assert.match(rendered.full.text, /y\$\d+ -> 0\.1/u);
+  assert.match(rendered.full.text, /y(?:\$\d+)? -> 0\.1/u);
   assert.ok(rendered.full.svg);
 });
 
@@ -116,8 +116,8 @@ test("native inherited and union references retain omitted annotations and unava
   assert.equal(inherited.schema.declaration(node.declarationUid).shape.wireReference, null);
   assert.equal(inherited.schema.reference(node.declarationUid)!.primitive, "int");
   assert.equal(node.value.kind, "number");
-  const union = dataset(await toolchain.solve(source("A\nB\nref -> A ++ B\n"), { backend: "choco", tool: "ide", limit: 1 }));
-  const ref = union.schema.declarations.find(d => d.path[0] === "ref")!;
+  const union = dataset(await toolchain.solve(source("A\nB\nlink -> A ++ B\n"), { backend: "choco", tool: "ide", limit: 1 }));
+  const ref = union.schema.declarations.find(d => d.path[0] === "link")!;
   assert.equal(ref.shape.wireReference, null); assert.deepEqual(ref.shape.reference!.targets, ["A", "B"]);
   assert.deepEqual(union.records[0]!.states[0]!.nodes.find(n => n.declarationUid === ref.uid)!.value, { kind: "unavailable" });
 });

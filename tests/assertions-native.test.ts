@@ -116,7 +116,7 @@ test("unknown witness identities fail correlation while earlier results and the 
     const opened = await native.openSession(...args);
     if (opened.session) {
       const command = opened.session.command.bind(opened.session);
-      opened.session.command = async line => { const reply = await command(line); return line === "check" ? { ...reply, stdout: reply.stdout.replace(/A\$[0-9]+/g, "Unknown$1") } : reply; };
+      opened.session.command = async line => { const reply = await command(line); return line === "check" ? { ...reply, stdout: reply.stdout.replace(/"declarationUid":"A"/g, '"declarationUid":"Unknown"').replace(/"uid":"A(?:\$[0-9]+)?"/g, '"uid":"Unknown$1"') } : reply; };
     }
     return opened;
   } } }); t.after(() => sessions.close());

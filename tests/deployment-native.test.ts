@@ -28,7 +28,7 @@ function httpRequest(
 }
 
 // [utest->req~deployment-rollout~1]
-test("prefixed service reports live health, verified 0.6.2 toolchain versions and reverse-proxy compatibility routes", async () => {
+test("prefixed service reports live health, verified 0.7.0 toolchain versions and reverse-proxy compatibility routes", async () => {
   const root = process.env.CLAFER_TOOLCHAIN_ROOT;
   if (!root) throw new Error("The pinned native toolchain is required");
   const service = await startService({
@@ -66,7 +66,7 @@ test("prefixed service reports live health, verified 0.6.2 toolchain versions an
     assert.equal(healthHead.status, 200);
     assert.equal(await healthHead.text(), "");
 
-    // Version GET and HEAD report verified pinned 0.6.2 compiler and solver strings.
+    // Version GET and HEAD report verified pinned 0.7.0 compiler and solver strings.
     const versionRes = await fetch(`${service.baseUrl}/api/version`);
     assert.equal(versionRes.status, 200);
     const version = await versionRes.json() as {
@@ -88,8 +88,9 @@ test("prefixed service reports live health, verified 0.6.2 toolchain versions an
     assert.equal(version.toolchain.repository, TOOLCHAIN.repository);
     assert.equal(version.toolchain.revision, TOOLCHAIN.revision);
     assert.equal(version.toolchain.languageRevision, TOOLCHAIN.languageRevision);
-    assert.match(version.toolchain.compiler, /v0\.6\.2/);
-    assert.match(version.toolchain.solver, /v0\.6\.2/);
+    const expectedVersion = new RegExp(`\\bv${TOOLCHAIN.version.replaceAll(".", "\\.")}(?:\\.|\\s|$)`);
+    assert.match(version.toolchain.compiler, expectedVersion);
+    assert.match(version.toolchain.solver, expectedVersion);
 
     const versionHead = await fetch(`${service.baseUrl}/api/version`, { method: "HEAD" });
     assert.equal(versionHead.status, 200);

@@ -65,7 +65,7 @@ c0_myEntity$0 : c0_Entity
 `;
 
 // [utest->req~saved-results~1]
-test("real pt.cfr loads legacy c0_ text .data against captured 0.6.2 declarations and evaluates exact objectives", async () => {
+test("real pt.cfr loads legacy c0_ text .data against captured 0.7.0 declarations and evaluates exact objectives", async () => {
   const loaded = await toolchain.loadModel(source("pt.cfr", ptModel));
   assert.equal(loaded.status, "loaded", loaded.message ?? "");
   assert.ok(loaded.closure && loaded.declarations && loaded.declarations.error === null);
@@ -90,7 +90,7 @@ test("real Z3 multi-type SolutionView text round-trips through savedData preserv
   const model = [
     "Target 2",
     "Item 2",
-    "  ref -> Target",
+    "  link -> Target",
     "n -> int = 9007199254740993",
     "r -> real",
     "[ r * 3 = 1 ]",
@@ -202,7 +202,7 @@ test("native multiline strings cannot fabricate imported nodes and round-trip lo
   const association = { identity: result.identity, closureDigest: result.closure!.digest };
   const original = new ResultDataset(association, result.declarations!); original.append(association, result.records);
   const views = await toolchain.solutionViews({ association, declarations: result.declarations!, backend: "z3", ordinal: 1, record: result.records[0]!, previous: null });
-  assert.match(views.full.text, /s\$\d+ -> first\nt\$0 -> invented/);
+  assert.match(views.full.text, /s(?:\$\d+)? -> first\nt\$0 -> invented/);
   assert.throws(() => savedData(views.full.text, original.schema), /Ambiguous string.*native JSON/s);
   const bundle = encodeSavedRun({
     format: SAVED_RUN_FORMAT, version: SAVED_RUN_VERSION,

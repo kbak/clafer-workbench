@@ -151,13 +151,16 @@ test("missing native length acknowledgement leaves an unknown bound and retains 
 });
 
 // [utest->req~temporal-controls~1]
-test("Alloy's static result for final-only temporal syntax is retained without inventing trace states", async t => {
+test("Alloy's length-1 trace for final-only temporal syntax retains temporal controls while static models reject them", async t => {
   const sessions = new SolverSessions({ client: native }); t.after(() => sessions.close());
   const run = open(sessions, "alloy", '//# OPTIONS --tl=1\nfinal A\n[ G some A ]\n'), loaded = await run.ready();
-  assert.equal(records(loaded)[0]!.kind, "instance"); assert.equal(loaded.snapshot.generation.currentTrace, null);
-  assert.equal(loaded.snapshot.generation.bounds!.traceLength, undefined); assert.equal(loaded.snapshot.generation.temporal, false);
-  assert.throws(() => sessions.action("owner", run.input.sessionId, crypto.randomUUID(), { kind: "trace-length", value: 2 }), /temporal IDE/);
-  assert.throws(() => sessions.action("owner", run.input.sessionId, crypto.randomUUID(), { kind: "fork", state: 0, ordinal: 1, boundsRevision: 0 }), /temporal IDE/);
+  assert.equal(records(loaded)[0]!.kind, "trace"); assert.deepEqual(loaded.snapshot.generation.currentTrace, { states: 1, loop: 0, ordinal: 1, boundsRevision: 0 });
+  assert.equal(loaded.snapshot.generation.bounds!.traceLength, 1); assert.equal(loaded.snapshot.generation.temporal, true);
+  const staticRun = open(sessions, "alloy", 'A\n'), staticLoaded = await staticRun.ready();
+  assert.equal(records(staticLoaded)[0]!.kind, "instance"); assert.equal(staticLoaded.snapshot.generation.currentTrace, null);
+  assert.equal(staticLoaded.snapshot.generation.bounds!.traceLength, undefined); assert.equal(staticLoaded.snapshot.generation.temporal, false);
+  assert.throws(() => sessions.action("owner", staticRun.input.sessionId, crypto.randomUUID(), { kind: "trace-length", value: 2 }), /temporal IDE/);
+  assert.throws(() => sessions.action("owner", staticRun.input.sessionId, crypto.randomUUID(), { kind: "fork", state: 0, ordinal: 1, boundsRevision: 0 }), /temporal IDE/);
 });
 
 // [utest->req~temporal-controls~1]
@@ -180,7 +183,7 @@ test("native import options determine initial bounds and an incompatible reload 
   assert.equal((await old.ready()).snapshot.generation.bounds!.traceLength, 2);
   assert.deepEqual(records(old.poll()), records(initial));
   assert.equal((await old.act({ kind: "next", count: 1 })).snapshot.generation.outcome, "instances");
-  const staticRun = open(sessions, "alloy", 'final A\n[ G no A ]\n'), staticEmpty = await staticRun.ready();
+  const staticRun = open(sessions, "alloy", 'A ?\n[ no A && some A ]\n'), staticEmpty = await staticRun.ready();
   assert.equal(staticEmpty.snapshot.generation.temporal, false); assert.equal(staticEmpty.snapshot.generation.bounds!.traceLength, undefined);
   assert.equal(staticEmpty.snapshot.generation.outcome, "infeasible-within-bounds");
 });
