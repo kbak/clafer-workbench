@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Worker } from "node:worker_threads";
 import { binary64, compareExact, decimal, rational } from "../src/results/exact.ts";
 import { JsonNumber, losslessJson, object } from "../src/results/json.ts";
 import { ResultSchema } from "../src/results/schema.ts";
@@ -116,6 +117,50 @@ test("schema interpretation rejects missing shape, ambiguous IDs, cycles, unknow
     [element("B$0"), element("ref$0", { reference: "A", value: "B$0" })],
   ]) assert.throws(() => data.append(association, [record(nodes)]));
   assert.equal(data.records.length, 0);
+});
+
+// [utest->req~result-schema~1]
+test("compact inheritance chains and inherited-child fanout reject within bounded work", async () => {
+  const chain = Array.from({ length: 1500 }, (_, i) => declaration(`D${i}`, [`D${i}`], { super: i ? `D${i - 1}` : null }, true));
+  const fanout = [declaration("Base", ["Base"], {}, true),
+    ...Array.from({ length: 1000 }, (_, i) => declaration(`child${i}`, ["Base", `child${i}`], { parent: "Base" })),
+    ...Array.from({ length: 1000 }, (_, i) => declaration(`Item${i}`, [`Item${i}`], { super: "Base" }))];
+  for (const declarations of [chain, fanout]) {
+    // Run adversarial metadata in a disposable worker so a regression cannot
+    // hang or exhaust the test runner itself.
+    const worker = new Worker(`
+      const { parentPort, workerData } = require('node:worker_threads');
+      import(workerData.module).then(({ ResultSchema }) => {
+        try { new ResultSchema(workerData.declarations); parentPort.postMessage(null); }
+        catch (error) { parentPort.postMessage(error.message); }
+      });
+    `, { eval: true, workerData: { module: new URL("../src/results/schema.ts", import.meta.url).href, declarations },
+      resourceLimits: { maxOldGenerationSizeMb: 128 } });
+    try {
+      const error = await new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Schema validation exceeded its deadline")), 5000);
+        worker.once("message", (message: string) => { clearTimeout(timer); resolve(message); });
+        worker.once("error", error => { clearTimeout(timer); reject(error); });
+      });
+      assert.match(error, /Declaration expansion exceeds.*relationship limit/);
+    } finally { await worker.terminate(); }
+  }
+});
+
+// [utest->req~result-schema~1]
+// [utest->req~matrix-rows~1]
+test("bounded schema expansion preserves large flat models and direct-before-inherited order", () => {
+  const flat = Array.from({ length: 5000 }, (_, i) => declaration(`D${i}`));
+  assert.deepEqual(new ResultSchema(flat).children(null).map(d => d.uid), flat.map(d => d.uid));
+  const chain = Array.from({ length: 1000 }, (_, i) => declaration(`D${i}`, [`D${i}`], { super: i ? `D${i - 1}` : null }, true));
+  assert.deepEqual(new ResultSchema(chain).lineage("D999").map(d => d.uid), chain.map(d => d.uid).reverse());
+  const schema = new ResultSchema([
+    declaration("baseChild", ["Base", "baseChild"], { parent: "Base" }),
+    declaration("Base", ["Base"], {}, true), declaration("Item", ["Item"], { super: "Base" }),
+    declaration("ownChild", ["Item", "ownChild"], { parent: "Item" }),
+  ]);
+  assert.deepEqual(schema.children("Item").map(d => d.uid), ["ownChild", "baseChild"]);
+  assert.deepEqual(schema.project(["Item", "baseChild"]).map(d => d.uid), ["Item", "baseChild"]);
 });
 
 // [utest->req~result-values~1]

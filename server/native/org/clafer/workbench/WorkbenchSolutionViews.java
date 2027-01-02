@@ -20,6 +20,7 @@ import org.clafer.ig.SolutionView;
 
 /** Adapts validated typed records to the pinned native view library; no solver is invoked. */
 public final class WorkbenchSolutionViews {
+    private static final int MaxBytes = 16 * 1024 * 1024;
     private WorkbenchSolutionViews() { }
     private static int count(DataInputStream in) throws IOException {
         int value = in.readInt();
@@ -33,7 +34,12 @@ public final class WorkbenchSolutionViews {
         return new String(bytes, StandardCharsets.UTF_8);
     }
     private static void text(DataOutputStream out, String text) throws IOException {
+        // Enforce the aggregate file budget before each write. The Node-side
+        // post-exit stat is too late to protect temporary storage.
+        if (text.length() > MaxBytes) throw new IOException("Native solution views exceed 16 MiB");
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        if ((long) out.size() + Integer.BYTES + bytes.length > MaxBytes)
+            throw new IOException("Native solution views exceed 16 MiB");
         out.writeInt(bytes.length); out.write(bytes);
     }
     private static Clafer node(DataInputStream in, int depth) throws IOException {

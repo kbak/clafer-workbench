@@ -10,6 +10,8 @@ function interval(value: unknown): value is DeclarationShape["cardinality"] {
 }
 function nullableId(value: unknown): value is string | null { return value === null || (typeof value === "string" && value.length > 0); }
 
+const MAX_SCHEMA_RELATIONSHIPS = 1_000_000;
+
 // [impl->req~result-schema~1]
 /** Declaration, containment and inheritance identities stay separate from concrete IDs. */
 export class ResultSchema {
@@ -20,6 +22,14 @@ export class ResultSchema {
   readonly #lineages = new Map<string, readonly ResultDeclaration[]>();
   constructor(input: readonly Declaration[]) {
     if (!Array.isArray(input)) throw new Error("Invalid declaration metadata");
+    // Bound derived work as well as input size: a short inheritance chain can
+    // otherwise expand quadratically before the native process deadline exists.
+    let relationships = 0;
+    const charge = (count: number): void => {
+      relationships += count;
+      if (relationships > MAX_SCHEMA_RELATIONSHIPS) throw new Error("Declaration expansion exceeds the 1,000,000 relationship limit; raw records remain available");
+    };
+    const directChildren = new Map<string | null, ResultDeclaration[]>();
     for (const item of input) {
       const s = item?.shape;
       if (!item || typeof item.uid !== "string" || !item.uid || /[\s$\0]/u.test(item.uid) || this.#byUid.has(item.uid) ||
@@ -33,6 +43,10 @@ export class ResultSchema {
         cardinality: Object.freeze({ ...s.cardinality }), groupCardinality: Object.freeze({ ...s.groupCardinality }),
         reference: s.reference === null ? null : Object.freeze({ ...s.reference, targets: Object.freeze([...s.reference.targets]) }) }) });
       this.#byUid.set(copy.uid, copy);
+      if (!copy.abstract) {
+        const children = directChildren.get(copy.shape.parent) ?? [];
+        children.push(copy); directChildren.set(copy.shape.parent, children);
+      }
     }
     this.declarations = Object.freeze([...this.#byUid.values()]);
     for (const d of this.declarations) {
@@ -47,18 +61,27 @@ export class ResultSchema {
       }
       const path: string[] = [], seen = new Set<string>();
       for (let at: ResultDeclaration | null = d; at; at = at.shape.parent === null ? null : this.declaration(at.shape.parent)) {
-        if (seen.has(at.uid)) throw new Error("Cyclic declaration containment"); seen.add(at.uid); path.unshift(at.path.at(-1)!);
+        charge(1);
+        if (seen.has(at.uid)) throw new Error("Cyclic declaration containment"); seen.add(at.uid); path.push(at.path.at(-1)!);
       }
+      path.reverse();
       if (JSON.stringify(path) !== JSON.stringify(d.path)) throw new Error("Declaration path disagrees with containment");
       const lineage: ResultDeclaration[] = []; seen.clear();
       for (let at: ResultDeclaration | null = d; at; at = at.shape.super === null ? null : this.declaration(at.shape.super)) {
+        charge(1);
         if (seen.has(at.uid)) throw new Error("Cyclic declaration inheritance"); seen.add(at.uid); lineage.push(at);
       }
       this.#lineages.set(d.uid, Object.freeze(lineage));
     }
     for (const parent of [null, ...this.declarations.map(d => d.uid)]) {
       const parents = parent === null ? [null] : this.lineage(parent).map(d => d.uid);
-      const list = Object.freeze(parents.flatMap(uid => this.declarations.filter(d => !d.abstract && d.shape.parent === uid)));
+      const children: ResultDeclaration[] = [];
+      for (const uid of parents) {
+        const direct = directChildren.get(uid) ?? [];
+        charge(direct.length);
+        for (const child of direct) children.push(child);
+      }
+      const list = Object.freeze(children);
       this.#children.set(parent, list);
       this.#childMaps.set(parent, new Map(list.map(d => [d.uid, d])));
     }

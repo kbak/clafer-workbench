@@ -1,13 +1,15 @@
 import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile, readlink } from "node:fs/promises";
+import { readFile, readlink, mkdtemp, writeFile, stat, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { ClaferToolchain, installationFromRoot } from "../server/toolchain.ts";
 import type { NativeSession } from "../server/native-session.ts";
 import type { SolutionViewRequest } from "../src/results/views.ts";
 import type { SourceDocument, SolutionRecord } from "../src/toolchain/contract.ts";
 import { renderSolution } from "../server/solution-view.ts";
 import { readSolutions } from "../src/toolchain/protocol.ts";
+import { runProcess } from "../server/process.ts";
 const root = process.env.CLAFER_TOOLCHAIN_ROOT;
 if (!root) throw new Error("Solution views require the pinned native toolchain");
 const toolchain = new ClaferToolchain(installationFromRoot(root));
@@ -79,8 +81,33 @@ test("native view formatting preserves exact typed values and invalid/cancelled 
   const enormous = { ...record, json: record.json.replace(/"value":0\.1(?=,)/u, '"value":1e1000001') };
   assert.notEqual(enormous.json, record.json);
   await assert.rejects(toolchain.solutionViews({ ...input, record: enormous }), /Decimal text expansion/);
+  const zero = { ...record, json: record.json.replace(/"value":0\.1(?=,)/u, '"value":0e1000000') };
+  assert.notEqual(zero.json, record.json);
+  assert.match((await toolchain.solutionViews({ ...input, record: zero })).full.text, / -> 0\.0/);
   await assert.rejects(toolchain.solutionViews(input, { signal: AbortSignal.abort() }), /cancelled/);
   assert.equal((await session.command("n")).end, "ready"); assert.deepEqual(input, before);
+});
+
+// [utest->req~solution-render~1]
+test("native view bridge stops aggregate UTF-8 output before exceeding its file budget", async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), "clafer-view-limit-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const input = path.join(directory, "input.bin"), output = path.join(directory, "views.bin");
+  const chunks: Buffer[] = [];
+  const int = (n: number) => { const bytes = Buffer.alloc(4); bytes.writeInt32BE(n); chunks.push(bytes); };
+  const byte = (n: number) => chunks.push(Buffer.from([n]));
+  const text = (s: string) => { const bytes = Buffer.from(s); int(bytes.length); chunks.push(bytes); };
+  int(1); byte(1); int(1); int(1); text("value"); text("value"); byte(0);
+  byte(0); int(-1); int(1); int(1); text("value$0"); text("value"); byte(5);
+  text("é".repeat(2 * 1024 * 1024)); int(0);
+  await writeFile(input, Buffer.concat(chunks));
+  const result = await runProcess("java", ["-Xmx256m", "-cp", [path.resolve("dist/native"), installationFromRoot(root!).compilerJar].join(path.delimiter),
+    "org.clafer.workbench.WorkbenchSolutionViews", input, output], { cwd: directory, timeoutMs: 15_000 });
+  assert.equal(result.end, "exited"); assert.notEqual(result.code, 0);
+  assert.match(result.stderr, /Native solution views exceed 16 MiB/);
+  const bytes = (await stat(output)).size;
+  assert.ok(bytes > 4 * 1024 * 1024, "exercise cumulative artifacts, not a single oversized field");
+  assert.ok(bytes <= 16 * 1024 * 1024, "temporary output never exceeds the byte budget");
 });
 
 // [utest->req~solution-render~1]

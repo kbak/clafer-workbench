@@ -12,6 +12,7 @@ const MAX_BYTES = 16 * 1024 * 1024;
 /** Only bounded, already schema-validated values cross the native view bridge. */
 function encode(request: SolutionViewRequest, data: ResultDataset): Buffer {
   const chunks: Buffer[] = []; let bytes = 0;
+  let decimalCharacters = 0n;
   const add = (chunk: Buffer): void => { bytes += chunk.length; if (bytes > MAX_BYTES) throw new Error("Solution view input exceeds 16 MiB; raw records remain available"); chunks.push(chunk); };
   const int = (n: number): void => { const b = Buffer.alloc(4); b.writeInt32BE(n); add(b); };
   const byte = (n: number): void => add(Buffer.from([n]));
@@ -29,6 +30,17 @@ function encode(request: SolutionViewRequest, data: ResultDataset): Buffer {
             case "presence": case "unavailable": byte(0); break;
             case "number": {
               if (value.type === "decimal" && (value.exact.exponent > 1_000_000n || value.exact.exponent < -1_000_000n)) throw new Error("Decimal text expansion exceeds the solution view limit; raw records remain available");
+              if (value.type === "decimal") {
+                // Native BigDecimal renders plain text, including an integer's
+                // .0 suffix. Charge all states and both full/Diff inputs before
+                // invoking Java, without allocating the expanded decimal.
+                const { numerator, exponent } = value.exact;
+                const coefficient = numerator.toString(), sign = numerator < 0n ? 1n : 0n;
+                const digits = BigInt(coefficient.length) - sign;
+                decimalCharacters += numerator === 0n ? 3n : sign + (exponent >= 0n
+                  ? digits + exponent + 2n : digits + exponent > 0n ? digits + 1n : 2n - exponent);
+                if (decimalCharacters > BigInt(MAX_BYTES)) throw new Error("Decimal text expansion exceeds the cumulative 16 MiB solution view limit; raw records remain available");
+              }
               byte({ int: 1, decimal: 2, real: 3, double: 4 }[value.type]); text(value.text); break;
             }
             case "double-special": byte(4); text(value.text); break;
